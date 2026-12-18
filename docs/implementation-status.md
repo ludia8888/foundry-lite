@@ -63,7 +63,7 @@ ChatGPT Pilot 생성의 현재 경계: `project:<id>`를 선택한 Builder MCP �
 
 ### SQL 결과 범위와 CSV 내려받기 (partial)
 
-[SQL 권한 문서](https://www.palantir.com/docs/foundry/sql-warehousing/sql-permissions)와 [공식 결과 창](https://www.palantir.com/docs/foundry/sql-warehousing/sql-studio)에 맞춰 기본 1,000행, 확장 10,000행, 내려받기 1,000행을 구분한다. `GET /api/sql/permissions`가 화면의 한도를 정하며 서버가 매 요청에서 다시 확인한다. `sql_studio_service.py`와 `sql_preview.py`가 입력 버전을 고정하고 가려야 하는 열을 SQL 실행 전에 대체한다. `SqlDownload.tsx`는 `POST /api/sql/download`로 같은 버전을 다시 조회한다. 결과 지문이 같을 때만 CSV를 제공한다. 원래 쿼리 순서로 내려받고 화면의 임시 열 필터와 정렬은 적용하지 않는다. 감사와 후속 이벤트를 한 트랜잭션으로 기록하며 같은 요청의 재시도로 중복 기록하지 않는다.
+[SQL 권한 문서](https://www.palantir.com/docs/foundry/sql-warehousing/sql-permissions)와 [공식 결과 창](https://www.palantir.com/docs/foundry/sql-warehousing/sql-studio)에 맞춰 기본 1,000행, 확장 10,000행, 내려받기 1,000행을 구분한다. `GET /api/sql/permissions`가 화면의 한도를 정하며 서버가 매 요청에서 다시 확인한다. `libs/foundry_lite/application/services/sql_studio_service.py`와 `libs/foundry_lite/infrastructure/adapters/sql_preview.py`가 입력 버전을 고정하고 가려야 하는 열을 SQL 실행 전에 대체한다. `apps/foundry/src/features/sql-studio/SqlDownload.tsx`는 `POST /api/sql/download`로 같은 버전을 다시 조회한다. 결과 지문이 같을 때만 CSV를 제공한다. 원래 쿼리 순서로 내려받고 화면의 임시 열 필터와 정렬은 적용하지 않는다. 감사와 후속 이벤트를 한 트랜잭션으로 기록하며 같은 요청의 재시도로 중복 기록하지 않는다.
 
 `tests/integration/test_sql_studio_results.py`와 `tests/e2e-foundry/sql-results-flow.spec.ts`에서 12,500행 전체 합계, 명시적 표본, 페이지 이동, 역할 변경, CSV 수식 보호, 결과 불일치와 재시도를 확인한다. 로컬 역할 설정을 사용하며 조회 시간 5초와 결과 4 MiB 한도가 있다. 순서가 달라질 수 있는 쿼리는 서버 재검사에서 다시 실행하라는 안내가 나올 수 있다.
 
