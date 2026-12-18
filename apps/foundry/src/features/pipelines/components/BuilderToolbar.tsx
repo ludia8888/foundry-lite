@@ -279,7 +279,11 @@ export function BuilderToolbar({
               <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
               <SelectValue placeholder="브랜치 선택" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent
+              position="popper"
+              align="start"
+              className="max-h-[min(60vh,400px)] max-w-[min(28rem,92vw)]"
+            >
               {branches.map((item) => (
                 <SelectItem
                   key={item.id}

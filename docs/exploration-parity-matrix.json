@@ -824,7 +824,8 @@
         "apps/foundry/src/features/pipelines/use-pipeline-actions.ts",
         "apps/foundry/src/features/pipelines/use-pipeline-workbench.ts",
         "apps/foundry/src/features/pipelines/PipelinesPage.tsx",
-        "apps/foundry/src/features/document-intelligence/DocumentIntelligencePage.tsx"
+        "apps/foundry/src/features/document-intelligence/DocumentIntelligencePage.tsx",
+        "apps/foundry/src/features/pipelines/components/BuilderToolbar.tsx"
       ],
       "proofTests": [
         "tests/integration/test_pipeline_branch_receipts.py",

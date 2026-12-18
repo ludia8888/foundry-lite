@@ -130,3 +130,23 @@ test("a parked draft survives branch switching and another editor cannot be over
   await expect(nodes(page).filter({ hasText: "erp_orders" })).toHaveCount(0);
   await expect(nodes(page)).toHaveCount(1);
 });
+
+
+test("reselecting the active branch closes its menu and leaves the graph usable", async ({ page }) => {
+  const branch = await newBranch(page);
+  await page.goto(routeFor(branch.id));
+  const chooser = page.getByRole("combobox", { name: "파이프라인 브랜치" });
+  await expect(chooser).toContainText(branch.name);
+  const triggerBox = await chooser.boundingBox();
+  await chooser.click();
+  const current = page.getByRole("option", { name: branch.name, exact: true });
+  await expect(current).toHaveAttribute("aria-selected", "true");
+  const menu = page.getByRole("listbox");
+  const menuBox = await menu.boundingBox();
+  expect(menuBox!.y).toBeGreaterThanOrEqual(triggerBox!.y + triggerBox!.height);
+  await current.click();
+  await expect(menu).toBeHidden();
+  await expect(chooser).toHaveAttribute("aria-expanded", "false");
+  await button(page, "노드 카탈로그").click();
+  await expect(page.getByRole("region", { name: "Pipeline node catalog" })).toBeVisible();
+});
