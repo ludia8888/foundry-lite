@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from foundry_lite.application.services.project_references import ProjectReference
 from foundry_lite.application.services.quicksearch import QuicksearchService
 from foundry_lite.application.services.quicksearch_results import QuicksearchResult, SearchOptions
 from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
@@ -25,6 +26,12 @@ class ResourceWorkspace:
 
     def browse(self, *, ctx: RequestContext, include_trashed: bool = False) -> dict[str, object]:
         return self._resources.query_browser(ctx=ctx, include_trashed=include_trashed)
+
+    def add_reference(self, ref: ProjectReference, *, idempotency_key: str, ctx: RequestContext) -> dict[str, object]:
+        return self._resources.add_reference(ref, idempotency_key=idempotency_key, ctx=ctx)
+
+    def get_reference(self, rid: str, *, ctx: RequestContext) -> dict[str, str]:
+        return self._resources.get_reference(rid, ctx=ctx)
 
     def edit_entry(self, edit: CatalogEdit, *, idempotency_key: str, ctx: RequestContext) -> dict[str, object]:
         return self._resources.edit_entry(edit, idempotency_key=idempotency_key, ctx=ctx)

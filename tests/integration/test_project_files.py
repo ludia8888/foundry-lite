@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from foundry_lite.application.foundry import FoundryLite
+from foundry_lite.domain.context import demo_admin_context
 from foundry_lite.infrastructure import schema as db
 from foundry_lite_api import runtime
 from foundry_lite_api.main import app
@@ -245,3 +246,106 @@ def test_cross_project_move_needs_source_owner_and_destination_editor(api: TestC
     result = write(api, move, "move", projectId=other)
     assert result["resource"]["projectId"] == other
     assert result["resource"]["rid"] == item["rid"]
+
+
+def test_file_reference_rechecks_both_sides_without_copying_source_metadata(
+    api: TestClient, foundry: FoundryLite
+) -> None:
+    src = project(api, "Research")["id"]
+    dst = project(api, "Team")["id"]
+    item = register(api, src, "internal financial planning")
+    url = f"/api/projects/{dst}/references"
+    link = {"kind": "file", "target": item["rid"], "displayName": "Quarterly report"}
+    grant(api, dst, "writer", "editor")
+    grant(api, dst, "viewer", "viewer")
+    grant(api, src, "viewer", "viewer")
+    write(api, url, "viewer-denied", user="viewer", code=403, **link)
+    write(api, url, "source-denied", user="writer", code=403, **link)
+    grant(api, src, "writer", "viewer")
+    created = write(api, url, "create-ref", user="writer", **link)
+    assert write(api, url, "create-ref", user="writer", **link) == created
+    assert item["rid"] not in str(created) and "referenceTarget" not in str(created)
+    assert receipt_counts(foundry, "project.reference.added") == (1, 1)
+    write(api, url, "other-ref", code=409, **link)
+    rid = created["resource"]["rid"]
+    resolve = f"/api/resources/{rid}/reference"
+    assert api.get(resolve, headers={"X-User-ID": "viewer"}).json() == {
+        "kind": "file",
+        "rid": item["rid"],
+        "projectId": src,
+    }
+    assert api.get(resolve, headers={"X-User-ID": "outside"}).status_code == 403
+    assert api.get(resolve, headers={"X-Tenant-ID": "elsewhere"}).status_code == 404
+    write(api, f"/api/projects/{src}/grants/user/viewer", "remove-viewer", method="DELETE")
+    recipient = {"X-User-ID": "viewer"}
+    denied = api.get(resolve, headers=recipient)
+    assert denied.status_code == 403 and src not in denied.text
+    assert item["rid"] not in str(view(api, "viewer")) and item["displayName"] not in str(view(api, "viewer"))
+    write(api, f"/api/resources/{item['rid']}/trash", "archive-origin")
+    assert api.get(resolve).status_code == 409
+    write(api, f"/api/resources/{item['rid']}/restore", "recover-origin")
+    assert api.get(resolve).status_code == 200
+    write(api, f"/api/resources/{rid}/trash", "remove-link")
+    assert api.get(resolve).status_code == 409
+    assert api.get(f"/api/resources/{item['rid']}").json()["resource"]["status"] == "active"
+    write(api, f"/api/resources/{rid}/restore", "recover-link")
+    assert api.get(resolve).status_code == 200
+    assert receipt_counts(foundry, "project.reference.added") == (1, 1)
+    write(api, f"/api/projects/{dst}/grants/user/writer", "remove-writer", method="DELETE")
+    write(api, url, "create-ref", user="writer", code=403, **link)
+
+
+def test_no_self_references_chains_forged_targets_or_cross_project_moves(api: TestClient) -> None:
+    pid = project(api, "Source")["id"]
+    other = project(api, "Destination")["id"]
+    source = register(api, pid, "Specification")
+    link = {"kind": "file", "target": source["rid"], "displayName": "Read me"}
+    write(api, f"/api/projects/{pid}/references", "self", code=400, **link)
+    ref = write(api, f"/api/projects/{other}/references", "valid", **link)["resource"]
+    write(api, f"/api/projects/{pid}/references", "chain", code=400, **{**link, "target": ref["rid"]})
+    write(api, f"/api/resources/{ref['rid']}/move", "change-target-project", projectId=pid, code=400)
+    write(
+        api,
+        "/api/resources/register",
+        "fake",
+        code=400,
+        displayName="Poison",
+        projectId=pid,
+        sourceSurface="project_reference",
+        resourceType="file_reference",
+        sourceRef="private",
+        metadata={"referenceTarget": source["rid"]},
+    )
+    write(
+        api,
+        f"/api/projects/{other}/references",
+        "unknown",
+        kind="file",
+        target="ri.missing",
+        displayName="Invalid",
+        code=404,
+    )
+    assert len(view(api)["items"]) == 2
+
+
+def test_bookmark_never_grants_data_access(api: TestClient, foundry: FoundryLite) -> None:
+    dataset = foundry.datasets.create("raw.invoice_summary", ctx=demo_admin_context(), classification="RESTRICTED")
+    pid = project(api, "Orders")["id"]
+    location = folder(api, pid, "Analyses")
+    url = f"/api/projects/{pid}/references"
+    link = {"kind": "dataset", "target": dataset["id"], "displayName": "Invoices", "folderId": location["id"]}
+    grant(api, pid, "analyst", "editor")
+    restricted = {"X-User-ID": "analyst", "X-Roles": "viewer"}
+    assert api.post(url, headers={**restricted, "Idempotency-Key": "denied"}, json=link).status_code == 403
+    result = write(api, url, "dataset-link", **link)["resource"]
+    assert result["folderId"] == location["id"] and result["resourceType"] == "dataset_link"
+    assert dataset["id"] not in str(result)
+    resolve = f"/api/resources/{result['rid']}/reference"
+    assert api.get(resolve).json() == {
+        "kind": "dataset",
+        "datasetId": dataset["id"],
+        "datasetRef": "raw.invoice_summary",
+    }
+    assert api.get(resolve, headers=restricted).status_code == 403
+    assert api.get(resolve, headers={"X-User-ID": "analyst", "X-Roles": "data_engineer"}).status_code == 200
+    write(api, url, "bad-id", code=404, **{**link, "target": "not-a-dataset"})

@@ -12,6 +12,8 @@ import type {
 /** Project members and separately labeled workspace search results. */
 export type ResourceKind =
   | "dataset"
+  | "dataset_link"
+  | "file_reference"
   | "source"
   | "pipeline_branch"
   | "object_type"
@@ -68,6 +70,16 @@ export const RESOURCE_KIND_META: Record<ResourceKind, ResourceKindMeta> = {
     sourceSurface: "Ontology Manager",
     surfaceRoute: "/ontology",
   },
+  dataset_link: {
+    label: "데이터셋 링크",
+    sourceSurface: "원본 데이터셋",
+    surfaceRoute: "/datasets",
+  },
+  file_reference: {
+    label: "파일 참조",
+    sourceSurface: "원본 파일",
+    surfaceRoute: "/projects",
+  },
   registered: {
     label: "등록 리소스",
     sourceSurface: "Resource Catalog",
@@ -120,6 +132,8 @@ const SURFACE_ROW_DEFAULTS = {
 
 const KIND_BY_RESOURCE_TYPE: Record<string, ResourceKind> = {
   dataset: "dataset",
+  dataset_link: "dataset_link",
+  file_reference: "file_reference",
   source: "source",
   pipeline: "pipeline_branch",
   ontology: "ontology",

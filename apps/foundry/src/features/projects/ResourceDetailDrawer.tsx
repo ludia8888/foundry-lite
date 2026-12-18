@@ -42,7 +42,11 @@ import { RESOURCE_KIND_META, formatTimestamp } from "./resource-model";
 
 const ROOT_FOLDER_VALUE = "__root__";
 
+import { ReferenceButton } from "./ReferenceButton";
+import type { ResourceBrowserState } from "./use-resource-browser";
+
 interface ResourceDetailDrawerProps {
+  browser: ResourceBrowserState;
   row: ResourceRow;
   project: ResourceProject | null;
   folders: ProjectFolder[];
@@ -124,7 +128,7 @@ function DetailMetaSection({ row }: { row: ResourceRow }) {
           {formatTimestamp(row.updatedAt)}
         </span>
       </MetaRow>
-      {row.sourceRef ? (
+      {row.sourceRef && row.sourceSurface !== "project_reference" ? (
         <MetaRow label="원본 식별자">
           <span className="break-all font-mono text-[11px]">
             {row.sourceRef}
@@ -190,6 +194,7 @@ function DrawerActions(props: ResourceDetailDrawerProps) {
             {RESOURCE_KIND_META[row.kind].sourceSurface} 열기
           </Button>
         )}
+        {active && <ReferenceButton browser={props.browser} source={row} />}
         {row.projectId && active && (
           <Button
             size="sm"
@@ -242,17 +247,18 @@ function DrawerActions(props: ResourceDetailDrawerProps) {
             >
               {isPinned(row) ? "고정 해제" : "프로젝트에 고정"}
             </Button>
-            {project?.role === "owner" && (
-              <Button
-                size="sm"
-                className={common}
-                variant="outline"
-                onClick={onTransfer}
-                disabled={isPending}
-              >
-                위치 변경
-              </Button>
-            )}
+            {project?.role === "owner" &&
+              row.sourceSurface !== "project_reference" && (
+                <Button
+                  size="sm"
+                  className={common}
+                  variant="outline"
+                  onClick={onTransfer}
+                  disabled={isPending}
+                >
+                  위치 변경
+                </Button>
+              )}
             <Button
               size="sm"
               className={cn(common, "text-destructive")}

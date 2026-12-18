@@ -30,7 +30,8 @@ import {
   type ResourceRow,
 } from "./resource-model";
 
-export type WorkspaceNav = "files" | "catalog" | "trash" | "cover" | "usage";
+export type WorkspaceNav =
+  "files" | "catalog" | "references" | "trash" | "cover" | "usage" | "access";
 export type FilesScope = "all" | "projects" | "your" | "shared" | "data";
 export type Entry = {
   rid: string;
@@ -99,6 +100,8 @@ export function projectHref(
   return "/projects?" + params;
 }
 export function openTarget(row: ResourceRow) {
+  if (row.sourceSurface === "project_reference")
+    return "/projects?reference=" + encodeURIComponent(row.rid);
   const ref = encodeURIComponent(row.sourceRef ?? row.rid);
   if (row.kind === "dataset" && row.datasetNamespace && row.datasetName)
     return (
@@ -226,7 +229,7 @@ function useCatalogActions(
     rid: string,
     action: string,
     write: (options: { idempotencyKey: string }) => Promise<unknown>,
-    done: string,
+    done: string | null,
   ) {
     if (running.current.has(rid)) return false;
     running.current.add(rid);
@@ -241,7 +244,7 @@ function useCatalogActions(
       await retryWithBackoff(() => write(options));
       await reload();
       notifyFavorites();
-      toast.success(done);
+      if (done) toast.success(done, { position: "bottom-center" });
       return true;
     } catch (caught) {
       const error = normalizeFoundryLiteError(caught);
@@ -269,7 +272,7 @@ function useCatalogActions(
         was
           ? client.resources.favorites.delete(rid, opts)
           : client.resources.favorites.set(rid, opts),
-      was ? "즐겨찾기에서 해제했습니다." : "즐겨찾기에 추가했습니다.",
+      null,
     );
   }
   function changeStatus(rid: string, restore: boolean) {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Header, Query, Request
+from foundry_lite.application.services.project_references import ProjectReference, ReferenceKind
 from foundry_lite.application.services.quicksearch_results import SearchMode, SearchOptions
 from foundry_lite.application.services.resource_entry_details import CatalogEdit, EntryKind
 from foundry_lite.domain.errors import FoundryLiteError
@@ -47,6 +48,36 @@ def create_project(
             idempotency_key=idempotency_key,
             ctx=_ctx(request),
         )
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+class ProjectReferenceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: ReferenceKind
+    target: str = Field(min_length=1, max_length=512)
+    display_name: str = Field(alias="displayName", min_length=1, max_length=200)
+    folder_id: str | None = Field(default=None, alias="folderId", min_length=1, max_length=160)
+
+
+@router.post("/api/projects/{project_id}/references")
+def add_reference(
+    request: Request,
+    project_id: str,
+    payload: ProjectReferenceRequest,
+    idempotency_key: str = Header(alias="Idempotency-Key"),
+) -> JsonObject:
+    try:
+        ref = ProjectReference(project_id, payload.kind, payload.target, payload.display_name, payload.folder_id)
+        return runtime.foundry.resources.add_reference(ref, ctx=_ctx(request), idempotency_key=idempotency_key)
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.get("/api/resources/{rid}/reference")
+def get_reference(request: Request, rid: str) -> dict[str, str]:
+    try:
+        return runtime.foundry.resources.get_reference(rid, ctx=_ctx(request))
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
 

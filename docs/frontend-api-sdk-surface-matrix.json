@@ -2278,6 +2278,31 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "resources.projects.addReference",
+      "route": "POST /api/projects/{project_id}/references",
+      "productArea": "resource-browser",
+      "sdkSurface": "resources.projects.addReference",
+      "rawRequestPolicy": "named-sdk-only",
+      "requiresIdempotencyKey": true,
+      "operatorEvidence": "Check origin visibility and destination edit access before linking a file or dataset in a project. Require Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "resources.items.getReference",
+      "route": "GET /api/resources/{rid}/reference",
+      "productArea": "resource-browser",
+      "sdkSurface": "resources.items.getReference",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Check current member access and target visibility before returning a reference destination.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "resources.projects.revokeGrant",
       "route": "DELETE /api/projects/{project_id}/grants/{principal_type}/{principal_id}",
       "productArea": "resource-browser",

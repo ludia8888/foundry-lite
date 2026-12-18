@@ -93,6 +93,21 @@
       "id": "compass-navigation",
       "url": "https://www.palantir.com/docs/foundry/compass/use-project-navigation-panel",
       "contract": "Project navigation exposes a Markdown cover, Files, pinned entries, Trash and usage."
+    },
+    {
+      "id": "project-roles",
+      "url": "https://www.palantir.com/docs/foundry/security/projects-and-roles",
+      "contract": "Referencing a file across projects normally requires viewer access to its source and editor access in the destination."
+    },
+    {
+      "id": "contour-references",
+      "url": "https://www.palantir.com/docs/foundry/contour/project-references",
+      "contract": "Using a resource from another project's analysis depends on authorized project references."
+    },
+    {
+      "id": "access-check",
+      "url": "https://www.palantir.com/docs/foundry/security/checking-permissions",
+      "contract": "Inspect the relationships between project access requirements and principals in an interactive graph."
     }
   ],
   "capabilities": [
@@ -407,7 +422,7 @@
       ],
       "gaps": [
         "Documentation supports text and safe links without raw HTML, embedded remote media or embedded previews. Usage counts are inventory totals only.",
-        "No dedicated Autosaved or References tabs, access graph, permanent purge or scheduled trash cleanup."
+        "No dedicated Autosaved or external package References tab, permanent purge or scheduled trash cleanup."
       ]
     },
     {
@@ -434,6 +449,54 @@
       "gaps": [
         "Only user and role principals are resolved. Project-level controls do not implement group expansion, direct per-file grants, markings propagation or access requests.",
         "Cross-project moves require source ownership and destination edit access. Renaming is separate. Moving a resource does not transfer underlying source data or confer data access."
+      ]
+    },
+    {
+      "id": "project-references",
+      "publicBehavior": "Connect an active file from another project with source view and destination edit permission, list the project's references and resolve the original after rechecking both locations. Trashing a reference leaves the original active. A separate local dataset bookmark checks the dataset's tenant and classification directly.",
+      "sourceIds": [
+        "compass-navigation",
+        "project-roles",
+        "contour-references"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/projects/ReferenceButton.tsx",
+        "apps/foundry/src/features/projects/ResolveReference.tsx",
+        "libs/foundry_lite/application/services/project_references.py",
+        "libs/foundry_lite/application/services/resource_catalog_commands.py",
+        "apps/api/foundry_lite_api/routers/resources.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/project-library-flow.spec.ts",
+        "tests/integration/test_project_files.py"
+      ],
+      "gaps": [
+        "No automatic build-time import enforcement or external package management. The workspace dataset link is a local navigation shortcut, not a permission to import data across projects.",
+        "Target identity is omitted from catalog metadata. The manually supplied link label remains visible to destination project viewers. Missing or trashed targets must be recovered separately."
+      ]
+    },
+    {
+      "id": "project-access-graph",
+      "publicBehavior": "Inspect a project's grants and file inheritance visually, select individual users or roles, filter connections, manage grants and follow an inherited file to its location. Project owners can review grant changes in place.",
+      "sourceIds": [
+        "compass-navigation",
+        "access-check"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/projects/ProjectAccessGraph.tsx",
+        "apps/foundry/src/features/projects/ProjectSidebar.tsx",
+        "apps/foundry/src/features/projects/PermissionPanel.tsx",
+        "libs/foundry_lite/application/services/resource_catalog_policy.py",
+        "libs/foundry_lite/application/services/resource_catalog_service.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/project-library-flow.spec.ts",
+        "tests/integration/test_project_files.py"
+      ],
+      "gaps": [
+        "The graph represents project grants and file inheritance only. Other users' role memberships, nested groups, markings, effective source-data permissions and organization-wide access simulation are unavailable. Stored group grants are marked inactive."
       ]
     }
   ]

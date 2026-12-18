@@ -112,7 +112,7 @@ def resource_payload(row: ResourceRow, *, is_favorite: bool = False) -> dict[str
         "sourceRef": row["source_ref"],
         "operationsPath": row["operations_path"],
         "status": row["status"],
-        "metadata": dict(row["metadata"]),
+        "metadata": {key: value for key, value in row["metadata"].items() if key != "referenceTarget"},
         "isFavorite": is_favorite,
         "createdAt": row["created_at"],
         "updatedAt": row["updated_at"],
@@ -129,6 +129,10 @@ def resource_request(
     operations_path: str | None,
     metadata: Mapping[str, object],
 ) -> dict[str, object]:
+    if source_surface.strip() == "project_reference" or resource_type.strip() in {"dataset_link", "file_reference"}:
+        raise ValidationFailed("use the project references endpoint")
+    if "referenceTarget" in metadata:
+        raise ValidationFailed("reference targets are managed by the project")
     return {
         "resourceType": require_text(resource_type, "resource_type"),
         "displayName": require_text(display_name, "display_name"),

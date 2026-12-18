@@ -239,6 +239,7 @@ function scopeItems(browser: ResourceBrowserState, scope: FilesScope) {
     if (
       scope === "data" &&
       row.kind !== "dataset" &&
+      row.kind !== "dataset_link" &&
       row.kind !== "source" &&
       row.kind !== "ontology"
     )

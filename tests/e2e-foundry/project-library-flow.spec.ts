@@ -182,3 +182,124 @@ test("saved object set links stay within the selected scope on reload", async ({
   ).toBeVisible();
   await expect(page.getByRole("button", { name: /객체 열기:/ })).toHaveCount(0);
 });
+
+test("dataset bookmark uses the selected folder and opens only its checked destination", async ({
+  page,
+}) => {
+  const { projectUrl, parentUrl, child } = await workspace(page);
+  await page.goto(parentUrl);
+  await page.getByRole("button", { name: "참조 추가", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("searchbox")
+    .or(dialog.getByLabel("참조할 원본 검색"))
+    .fill("clean.orders");
+  await dialog.getByRole("button", { name: /clean\.orders/ }).click();
+  await dialog.getByLabel("저장할 폴더").selectOption(child.id);
+  await dialog.getByLabel("표시 이름").fill("동기화한 주문");
+  await dialog.getByRole("button", { name: "참조 추가" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "원본 데이터셋 열기" }),
+  ).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("folderId")).toBe(child.id);
+  await page.getByRole("button", { name: "원본 데이터셋 열기" }).click();
+  await expect(page).toHaveURL(/\/datasets\?ref=clean\.orders/);
+  await page.goto(projectUrl + "&view=references");
+  const table = page.getByRole("table");
+  const link = table.getByRole("button", { name: "동기화한 주문" });
+  await expect(link).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await link.dblclick();
+  await expect(page).toHaveURL(/\/datasets\?ref=clean\.orders/);
+  await page.goBack();
+  await expect(link).toBeVisible();
+  await page.goto("/projects?reference=unavailable");
+  await expect(
+    page.getByRole("heading", { name: "원본을 열 수 없습니다" }),
+  ).toBeVisible();
+});
+
+test("a project file reference survives reload and detects a trashed origin", async ({
+  page,
+}) => {
+  const src = await workspace(page);
+  const dst = await workspace(page);
+  await page.goto(dst.projectUrl);
+  await page.getByRole("button", { name: /^참조 \d+/ }).click();
+  await page.getByRole("button", { name: "참조 추가" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "다른 프로젝트의 파일" }).click();
+  await dialog.getByLabel("참조할 원본 검색").fill(src.key);
+  await dialog
+    .getByRole("button", { name: new RegExp(src.file.displayName) })
+    .click();
+  await dialog.getByLabel("표시 이름").fill("다른 팀의 주문 자료");
+  await dialog.getByRole("button", { name: "참조 추가" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  const open = page.getByRole("button", { name: "원본 파일 열기" });
+  await open.click();
+  await expect(
+    page.getByRole("row").filter({ hasText: src.file.displayName }),
+  ).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("rid")).toBe(src.file.rid);
+  const response = await page.request.post(
+    api + "/api/resources/" + src.file.rid + "/trash",
+    { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() } },
+  );
+  expect(response.ok(), await response.text()).toBe(true);
+  await page.goto(dst.projectUrl + "&view=references");
+  await page
+    .getByRole("row")
+    .filter({ hasText: "다른 팀의 주문 자료" })
+    .click();
+  await open.click();
+  await expect(
+    page.getByRole("heading", { name: "원본을 열 수 없습니다" }),
+  ).toBeVisible();
+});
+
+test("access graph reflects live grants, keyboard navigation, search and inherited file visibility", async ({
+  page,
+}) => {
+  const { projectUrl, key, file } = await workspace(page);
+  await page.goto(projectUrl);
+  await page
+    .getByRole("button", { name: "접근 권한 그래프", exact: true })
+    .click();
+  const graph = page.getByRole("region", { name: "접근 권한 그래프" });
+  const details = graph.getByRole("region", { name: "선택한 연결 정보" });
+  await graph
+    .getByRole("button", { name: "사용자 web-demo-operator" })
+    .press("Enter");
+  await expect(details).toContainText("web-demo-operator · 소유자");
+  await details.getByRole("button", { name: "권한 관리" }).click();
+  await page.getByLabel("공유 대상 ID").fill(key);
+  await page.getByRole("button", { name: "권한 부여", exact: true }).click();
+  await expect(
+    graph.getByRole("button", { name: "사용자 " + key }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "공유 닫기" }).click();
+  const search = graph.getByLabel("권한 그래프에서 찾기");
+  await search.fill("뷰어");
+  await graph.getByRole("button", { name: "사용자 " + key }).click();
+  await expect(details).toContainText(key + " · 뷰어");
+  await expect(
+    graph.getByRole("button", { name: "사용자 web-demo-operator" }),
+  ).toHaveCount(0);
+  await details.getByRole("button", { name: "권한 관리" }).click();
+  await page.getByRole("button", { name: key + " 권한 회수" }).click();
+  await page.getByRole("button", { name: "회수 확인" }).click();
+  await expect(graph.getByText("표시할 연결이 없습니다.")).toBeVisible();
+  await expect(details).not.toContainText(key + " · 뷰어");
+  await page.getByRole("button", { name: "공유 닫기" }).click();
+  await graph.getByRole("button", { name: "연결된 파일" }).click();
+  await graph.getByRole("button", { name: "파일 " + file.displayName }).click();
+  await expect(details).toContainText("권한 상속");
+  await details.getByRole("link", { name: "파일 보기" }).click();
+  await expect(
+    page.getByRole("button", { name: "정보 편집", exact: true }),
+  ).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("rid")).toBe(file.rid);
+});

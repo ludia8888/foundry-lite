@@ -123,11 +123,13 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
         ),
         resources=(
             OperationClientSurface(
-                "projects", ("list", "create", "get", "listGrants", "upsertGrant", "revokeGrant", "editEntry")
+                "projects",
+                ("list", "create", "get", "listGrants", "upsertGrant", "revokeGrant", "editEntry", "addReference"),
             ),
             OperationClientSurface("folders", ("list", "create", "move", "trash", "restore")),
             OperationClientSurface(
-                "items", ("search", "quicksearch", "browse", "get", "register", "move", "trash", "restore")
+                "items",
+                ("search", "quicksearch", "browse", "getReference", "get", "register", "move", "trash", "restore"),
             ),
             OperationClientSurface("favorites", ("set", "delete")),
             OperationClientSurface("trash", ("list", "restore")),

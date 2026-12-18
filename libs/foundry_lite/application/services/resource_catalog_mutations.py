@@ -301,6 +301,8 @@ def move_resource_mutation(
     before = svc._resource_by_rid(conn, ctx, rid)
     crosses_project = before["project_id"] != project_id
     svc._require_project(conn, ctx, before["project_id"], "owner" if crosses_project else "editor")
+    if crosses_project and before["source_surface"] == "project_reference":
+        raise ValidationFailed("add a separate reference in the destination project")
     svc._require_project(conn, ctx, project_id, "editor")
     require_active(before["status"])
     svc._require_parent_folder(conn, ctx, project_id, folder_id)

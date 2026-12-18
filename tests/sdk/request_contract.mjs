@@ -4103,6 +4103,16 @@ await expectSdkCall("resources.projects.editEntry", () =>
 });
 await expectSdkCall("resources.items.browse", () =>
   client.resources.items.browse({includeTrashed:true}), {path:"/api/resources/browser?includeTrashed=true"});
+const projectRef = {kind: "file", target:"ri.file.1", displayName:"Source"};
+await expectSdkCall("resources.projects.addReference", () =>
+  client.resources.projects.addReference("project 1", projectRef, {idempotencyKey:"add-reference"}), {
+  path: "/api/projects/project%201/references",
+  method: "POST",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": "add-reference" },
+  body: projectRef,
+});
+await expectSdkCall("resources.items.getReference", () =>
+  client.resources.items.getReference("ref 1"), {path:"/api/resources/ref%201/reference"});
 await expectSdkCall(
   "resources.folders.list",
   () => client.resources.folders.list("project_1", { includeTrashed: true }),
@@ -4307,6 +4317,11 @@ assertMissingIdempotencyFailFast(
   "resources.projects.revokeGrant",
   () => client.resources.projects.revokeGrant("project_1","user","reader"),
   "resources.projects.revokeGrant",
+);
+assertMissingIdempotencyFailFast(
+  "resources.projects.addReference",
+  () => client.resources.projects.addReference("project_1",projectRef),
+  "resources.projects.addReference",
 );
 assertMissingIdempotencyFailFast(
   "resources.projects.editEntry",

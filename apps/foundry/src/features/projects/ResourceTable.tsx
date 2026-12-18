@@ -34,6 +34,8 @@ import {
 
 const KIND_ICONS: Record<ResourceKind, typeof Table2> = {
   dataset: Table2,
+  dataset_link: Table2,
+  file_reference: Link2,
   source: Cable,
   pipeline_branch: GitBranch,
   object_type: Box,
@@ -47,6 +49,8 @@ const KIND_ICONS: Record<ResourceKind, typeof Table2> = {
 /** 리소스 종류별 아이콘 컬러 (Compass 리소스 아이콘 관례). */
 const KIND_ICON_COLOR: Record<ResourceKind, string> = {
   dataset: "text-[#2D72D2]",
+  dataset_link: "text-[#2D72D2]",
+  file_reference: "text-[#008075]",
   source: "text-[#C87619]",
   pipeline_branch: "text-[#0F9960]",
   object_type: "text-[#7961DB]",
@@ -272,7 +276,7 @@ function FileLine({ item, props }: { item: FileItem; props: TableProps }) {
   return (
     <tr
       className={cn(
-        "group h-10 border-b text-[12px] hover:bg-slate-50",
+        "group h-8 border-b text-[12px] hover:bg-slate-50",
         selected && "bg-blue-50 hover:bg-blue-50",
         !disabled && "cursor-pointer",
       )}
@@ -282,7 +286,7 @@ function FileLine({ item, props }: { item: FileItem; props: TableProps }) {
         if (!(e.target as Element).closest("button")) open();
       }}
     >
-      <td className="max-w-0 px-3 py-1.5">
+      <td className="max-w-0 px-3 py-1">
         <div className="flex min-w-0 items-center gap-2">
           <FileGlyph item={item} />
           <div className="min-w-0 flex-1">
@@ -396,7 +400,7 @@ export function ResourceTable(props: TableProps) {
     <div className="min-h-0 flex-1 overflow-auto rounded-[2px] border bg-white">
       <table className="w-full table-fixed border-collapse text-left">
         <thead className="sticky top-0 z-10 bg-[#fafbfd] text-[10.5px] font-medium text-slate-600 shadow-[0_1px_0_#d8dee5]">
-          <tr className="h-8">
+          <tr className="h-7">
             <th className="px-3 font-semibold">
               {header("displayName", "파일 이름")}
             </th>

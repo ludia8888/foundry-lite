@@ -1,8 +1,6 @@
 import type { ProjectFolder, ResourceProject } from "@foundry-lite/sdk";
 import {
-  ChartColumn,
   ChevronRight,
-  FileText,
   Folder,
   FolderInput,
   FolderPlus,
@@ -19,6 +17,9 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { ProjectCover, ProjectSummary } from "./ProjectInfo";
+import { ReferenceButton } from "./ReferenceButton";
+import { ProjectAccessGraph } from "./ProjectAccessGraph";
 import { ProjectSidebar } from "./ProjectSidebar";
 import { Documentation } from "./EntryEditor";
 import {
@@ -42,8 +43,10 @@ import {
   type WorkspaceNav,
 } from "./use-resource-browser";
 
+export type ProjectDashboardProps = Props;
 type Props = {
   browser: ResourceBrowserState;
+  accessRevision: number;
   project: ResourceProject;
   folder: ProjectFolder | null;
   nav: WorkspaceNav;
@@ -61,9 +64,11 @@ type Props = {
 const titles: Record<WorkspaceNav, string> = {
   files: "파일",
   catalog: "프로젝트 카탈로그",
+  references: "참조",
   trash: "휴지통",
   cover: "표지",
   usage: "프로젝트 사용 현황",
+  access: "접근 권한 그래프",
 };
 function DashboardHeader(props: Props & { toggleSidebar: () => void }) {
   const { browser, project, folder, nav, share, edit, toggleSidebar } = props;
@@ -160,82 +165,6 @@ function DashboardHeader(props: Props & { toggleSidebar: () => void }) {
         공유
       </Button>
     </header>
-  );
-}
-function ProjectSummary({ browser }: Pick<Props, "browser">) {
-  const group = new Map<string, number>();
-  for (const row of browser.rows) {
-    const name = typeOf({ type: "resource", row });
-    group.set(name, (group.get(name) ?? 0) + 1);
-  }
-  const labels = [
-    ["전체 파일", browser.rows.length],
-    ["폴더", browser.folders.filter((f) => f.status === "active").length],
-    ["휴지통 파일", browser.trashedRows.length],
-    ["즐겨찾기", browser.rows.filter((r) => r.isFavorite).length],
-  ];
-  return (
-    <article className="min-h-0 flex-1 overflow-auto rounded-sm border bg-white p-5">
-      <h2 className="flex items-center gap-2 text-sm font-semibold">
-        <ChartColumn className="size-4" />
-        프로젝트 사용 현황
-      </h2>
-      <p className="my-2 text-xs text-muted-foreground">
-        현재 등록된 파일과 폴더를 기준으로 계산합니다.
-      </p>
-      <div className="my-5 grid grid-cols-2 divide-x border-y py-3 md:grid-cols-4">
-        {labels.map(([title, n]) => (
-          <div key={title} className="space-y-1 px-3">
-            <span className="text-xs text-muted-foreground">{title}</span>
-            <p className="text-xl tabular-nums">{n}</p>
-          </div>
-        ))}
-      </div>
-      <div className="max-w-2xl space-y-3">
-        {[...group]
-          .sort((a, b) => b[1] - a[1])
-          .map(([type, n]) => (
-            <div key={type} className="flex items-center gap-3 text-xs">
-              <span className="w-32">{type}</span>
-              <span className="flex-1 bg-slate-100">
-                <span
-                  className="block h-3 bg-blue-500"
-                  style={{ width: (n / browser.rows.length) * 100 + "%" }}
-                />
-              </span>
-              <span>{n}개</span>
-            </div>
-          ))}
-      </div>
-    </article>
-  );
-}
-function ProjectCover({ project, edit }: Pick<Props, "project" | "edit">) {
-  return (
-    <article className="min-h-0 flex-1 overflow-auto rounded-sm border bg-white p-5">
-      <div className="mx-auto max-w-3xl">
-        <div className="mb-5 flex items-center gap-1.5 border-b pb-3 text-xs">
-          <FileText className="size-4" />
-          <h2 className="flex-1 text-sm font-semibold">
-            {project.displayName}
-          </h2>
-          {canEdit(project) && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => edit(projectEntry(project))}
-            >
-              표지 편집
-            </Button>
-          )}
-        </div>
-        <Documentation
-          text={
-            coverText(project) || project.description || "아직 표지가 없습니다."
-          }
-        />
-      </div>
-    </article>
   );
 }
 function Pinned({
@@ -360,7 +289,14 @@ function FolderFiles(props: Props) {
   const dirs: FileItem[] = browser.folders
     .filter((f) => (trash ? f.status === "trashed" : f.status === "active"))
     .map((folder) => ({ type: "folder", folder }));
-  const all = [...dirs, ...files];
+  const references = nav === "references";
+  const all = references
+    ? files.filter(
+        (item) =>
+          item.type === "resource" &&
+          item.row.sourceSurface === "project_reference",
+      )
+    : [...dirs, ...files];
   const pinned = all.filter((i) => isPinned(display(i)));
   const inside = all.filter(
     (i) =>
@@ -379,7 +315,15 @@ function FolderFiles(props: Props) {
   );
   return (
     <>
-      {!trash && !folder && <Pinned items={pinned} select={select} />}
+      {!trash && !folder && !references && (
+        <Pinned items={pinned} select={select} />
+      )}
+      {references && (
+        <p className="rounded-sm border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-slate-700">
+          다른 프로젝트의 파일과 작업 공간의 데이터셋을 연결합니다. 참조를
+          휴지통에 보내도 원본은 유지됩니다.
+        </p>
+      )}
       <FolderBar {...props} />
       <div className="flex shrink-0 flex-wrap items-center gap-1.5">
         <h2 className="mr-2 text-[13px] font-semibold">{titles[nav]}</h2>
@@ -425,6 +369,9 @@ function FolderFiles(props: Props) {
           </Button>
         )}
         {!trash && canEdit(project) && (
+          <ReferenceButton browser={browser} initialFolder={folder?.id} />
+        )}
+        {!trash && !references && canEdit(project) && (
           <Button
             type="button"
             size="sm"
@@ -482,7 +429,14 @@ export function ProjectDashboard(props: Props) {
           </div>
         )}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 bg-[#f6f8fa] p-3">
-          {nav === "cover" ? (
+          {nav === "access" ? (
+            <ProjectAccessGraph
+              browser={browser}
+              project={project}
+              share={share}
+              revision={props.accessRevision}
+            />
+          ) : nav === "cover" ? (
             <ProjectCover project={project} edit={edit} />
           ) : nav === "usage" ? (
             <ProjectSummary browser={browser} />

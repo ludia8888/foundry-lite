@@ -5,13 +5,15 @@ import {
   FolderClosed,
   FolderPlus,
   Library,
+  Link2,
   Trash2,
   FileText,
   ChartColumn,
+  ChartNetwork,
   Users,
   Files,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, Fragment } from "react";
 import {
   Select,
   SelectContent,
@@ -125,9 +127,18 @@ export function ProjectSidebar({
     ["cover", "표지", FileText],
     ["files", "파일", Files, browser.rows.length],
     ["catalog", "프로젝트 카탈로그", Library, browser.rows.length],
+    [
+      "references",
+      "참조",
+      Link2,
+      browser.rows.filter((r) => r.sourceSurface === "project_reference")
+        .length,
+    ],
     ["trash", "휴지통", Trash2, trashCount],
     ["usage", "프로젝트 사용 현황", ChartColumn],
   ];
+  if (active.role === "owner")
+    sections.push(["access", "접근 권한 그래프", ChartNetwork]);
   return (
     <aside
       aria-label="프로젝트 탐색"
@@ -158,23 +169,35 @@ export function ProjectSidebar({
       )}
       <nav className="space-y-0.5 border-y py-2">
         {sections.map(([id, label, Icon, count]) => (
-          <button
-            key={id}
-            type="button"
-            className={cn(
-              "flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left hover:bg-slate-100",
-              nav === id &&
-                "bg-blue-50 font-medium text-blue-700 hover:bg-blue-50",
+          <Fragment key={id}>
+            {id === "cover" && (
+              <p className="px-2 pb-1 font-semibold text-slate-700">미리보기</p>
             )}
-            aria-current={nav === id ? "page" : undefined}
-            onClick={() => go(id)}
-          >
-            <Icon className="size-3.5" />
-            {label}
-            {count !== undefined && (
-              <span className="ml-auto text-[11px] tabular-nums">{count}</span>
+            {id === "files" && (
+              <p className="mt-2 border-t px-2 pt-3 pb-1 font-semibold text-slate-700">
+                프로젝트
+              </p>
             )}
-          </button>
+            {id === "usage" && <div className="mt-1.5 border-t pt-1.5" />}
+            <button
+              type="button"
+              className={cn(
+                "flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left hover:bg-slate-100",
+                nav === id &&
+                  "bg-blue-50 font-medium text-blue-700 hover:bg-blue-50",
+              )}
+              aria-current={nav === id ? "page" : undefined}
+              onClick={() => go(id)}
+            >
+              <Icon className="size-3.5" />
+              {label}
+              {count !== undefined && (
+                <span className="ml-auto text-[11px] tabular-nums">
+                  {count}
+                </span>
+              )}
+            </button>
+          </Fragment>
         ))}
         <button
           className="flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left hover:bg-slate-100"

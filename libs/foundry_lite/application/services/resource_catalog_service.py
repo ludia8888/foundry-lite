@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import asdict
 
 from foundry_lite.application.ports import RuntimeRepository, TransactionContext
@@ -13,27 +13,29 @@ from foundry_lite.application.ports.resource_catalog_repository import (
     ResourceCatalogRepository,
     ResourceRow,
 )
-from foundry_lite.application.primitives import _now
 from foundry_lite.application.services import resource_catalog_access as catalog_access
 from foundry_lite.application.services import resource_catalog_mutations as catalog_mutations
 from foundry_lite.application.services.base import CoreService
+from foundry_lite.application.services.project_references import (
+    ProjectReference,
+    ReferenceResolver,
+    create_reference_mutation,
+)
 from foundry_lite.application.services.resource_browser import (
     browse_catalog,
-    lock_for_change,
     visible_items,
     visible_projects,
 )
+from foundry_lite.application.services.resource_catalog_commands import MutationWriter, execute_once
 from foundry_lite.application.services.resource_catalog_payloads import (
     folder_payload,
     grant_payload,
     parse_principal_type,
     parse_project_role,
     project_payload,
-    replay_or_conflict,
     require_text,
     resource_payload,
     resource_request,
-    stable_request_hash,
 )
 from foundry_lite.application.services.resource_catalog_policy import (
     can_discover,
@@ -47,13 +49,17 @@ from foundry_lite.application.services.resource_entry_details import (
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import PermissionDenied
 
-MutationWriter = Callable[[TransactionContext, RequestContext, str], dict[str, object]]
-
 
 class ResourceCatalogService(CoreService):
     """Project-grant-backed resource catalog service."""
 
-    required_dependencies = ("engine", "resource_catalog_repository", "runtime_repository")
+    required_dependencies = (
+        "engine",
+        "resource_catalog_repository",
+        "runtime_repository",
+        "policy",
+        "dataset_repository",
+    )
     required_collaborators = ()
 
     resource_catalog_repository: ResourceCatalogRepository
@@ -246,6 +252,22 @@ class ResourceCatalogService(CoreService):
     ) -> dict[str, object]:
         return self._folder_status(project_id, folder_id, "active", "projects.folders.restore", idempotency_key, ctx)
 
+    def add_reference(self, ref: ProjectReference, *, ctx: RequestContext, idempotency_key: str) -> dict[str, object]:
+        resolver = ReferenceResolver(self, self.dataset_repository, self.policy)
+        return self._mutation(
+            ctx,
+            "projects.references.add",
+            idempotency_key,
+            ref.request(),
+            lambda conn, actor, now: create_reference_mutation(resolver, conn, actor, ref, idempotency_key, now),
+        )
+
+    def get_reference(self, rid: str, *, ctx: RequestContext) -> dict[str, str]:
+        with self.engine.begin() as conn:
+            return ReferenceResolver(self, self.dataset_repository, self.policy).resolve_project_reference(
+                conn, ctx, rid
+            )
+
     def register_resource(
         self,
         *,
@@ -413,30 +435,8 @@ class ResourceCatalogService(CoreService):
     ) -> dict[str, object]:
         actor = self._ctx(ctx)
         require_text(idempotency_key, "idempotency_key")
-        request_hash = stable_request_hash(
-            {"actor": actor.actor_user_id, "app": actor.application_id, "request": request}
-        )
         with self.engine.begin() as conn:
-            lock_for_change(self.resource_catalog_repository, conn, actor, request)
-            existing = self.resource_catalog_repository.idempotency_record(
-                transaction=conn, tenant_id=actor.tenant_id, scope=scope, idempotency_key=idempotency_key
-            )
-            if existing is not None:
-                response = replay_or_conflict(existing, request_hash)
-                catalog_access.require_replay_access(self, conn, actor, scope, response)
-                return response
-            now = _now()
-            response = writer(conn, actor, now)
-            self.resource_catalog_repository.store_idempotency_record(
-                transaction=conn,
-                tenant_id=actor.tenant_id,
-                scope=scope,
-                idempotency_key=idempotency_key,
-                request_hash=request_hash,
-                response_payload=response,
-                now=now,
-            )
-            return response
+            return execute_once(self, conn, actor, scope, idempotency_key, request, writer)
 
     def _resource_project_id(self, conn: TransactionContext, ctx: RequestContext, project_id: object, now: str) -> str:
         return catalog_access.resource_project_id(self, conn, ctx, project_id, now)

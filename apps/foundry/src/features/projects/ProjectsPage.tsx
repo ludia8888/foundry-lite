@@ -17,6 +17,7 @@ import {
 import { EntryEditor } from "./EntryEditor";
 import { FilesLanding, FilesTabs } from "./FilesLanding";
 import { PermissionPanel } from "./PermissionPanel";
+import { ResolveReference } from "./ResolveReference";
 import { ProjectDashboard } from "./ProjectDashboard";
 import { ResourceDetailDrawer } from "./ResourceDetailDrawer";
 import type { FileItem } from "./ResourceTable";
@@ -44,12 +45,19 @@ function area(value: string | null): WorkspaceNav {
   return value === "cover" ||
     value === "usage" ||
     value === "catalog" ||
+    value === "references" ||
+    value === "access" ||
     value === "trash"
     ? value
     : "files";
 }
 
 export default function ProjectsPage() {
+  const [params] = useSearchParams();
+  const rid = params.get("reference");
+  return rid ? <ResolveReference key={rid} rid={rid} /> : <FileBrowser />;
+}
+function FileBrowser() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const loc = useLocation();
@@ -73,6 +81,7 @@ export default function ProjectsPage() {
   const [transfer, move] = useState<LocationChange | null>(null);
   const [trashing, trash] = useState<ProjectFolder | null>(null);
   const [sharing, share] = useState(false);
+  const [accessRevision, refreshAccess] = useState(0);
   const [created, setCreated] = useState<{
     mode: CatalogCreateMode;
     id: string;
@@ -240,6 +249,7 @@ export default function ProjectsPage() {
         {project ? (
           <ProjectDashboard
             key={project.id}
+            accessRevision={accessRevision}
             browser={browser}
             project={project}
             folder={folder}
@@ -294,11 +304,15 @@ export default function ProjectsPage() {
             <PermissionPanel
               key={project.id}
               project={project}
-              onChanged={() => void browser.query.reload()}
+              onChanged={() => {
+                refreshAccess((v) => v + 1);
+                void browser.query.reload();
+              }}
             />
           </aside>
         ) : selected ? (
           <ResourceDetailDrawer
+            browser={browser}
             key={selected.rid}
             row={selected}
             project={rowProject}
