@@ -133,15 +133,12 @@ def resource_request(
 ) -> dict[str, object]:
     if source_surface.strip() == "project_reference" or resource_type.strip() in {"dataset_link", "file_reference"}:
         raise ValidationFailed("use the project references endpoint")
-    if (
-        source_surface.strip() == "data_lineage"
-        or resource_type.strip() == "data_lineage"
-        or "lineageDocument" in metadata
-    ):
+    reserved = {source_surface.strip(), resource_type.strip()}
+    if "data_lineage" in reserved or "lineageDocument" in metadata:
         raise ValidationFailed("use the lineage files endpoint")
-    if source_surface.strip() == "object_exploration" or resource_type.strip() == "object_exploration":
+    if "object_exploration" in reserved:
         raise ValidationFailed("use the saved explorations endpoint")
-    if source_surface.strip() == "sql_worksheet" or resource_type.strip() == "sql_worksheet":
+    if "sql_worksheet" in reserved:
         raise ValidationFailed("use the SQL worksheets endpoint")
     if "referenceTarget" in metadata:
         raise ValidationFailed("reference targets are managed by the project")

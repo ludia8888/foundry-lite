@@ -112,6 +112,8 @@ def test_private_exploration_summary_has_no_document_and_even_an_admin_cannot_op
     assert api.get("/api/resources/browser").json()["items"] == []
     opened = api.get(path).json()
     assert opened["document"]["layout"]["charts"][1]["target"] == "Customer"
+    assert opened["document"]["layout"]["charts"][0]["wide"] is True
+    assert "isWide" not in opened["document"]["layout"]["charts"][0]
     assert opened["document"]["layout"]["comparison"] == LAYOUT["comparison"]
     assert opened["document"]["objectIds"] is None
     write(api, BASE, "new", LIST, method="POST", status=409)

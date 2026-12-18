@@ -85,17 +85,22 @@ def _check_contract(engine: Engine) -> None:
             for r in repo.list_revisions(transaction=conn, tenant_id=TENANT, exploration_id="e1", before=2, limit=3)
         ] == [1]
         assert repo.set_favorite(
-            transaction=conn, tenant_id=TENANT, actor_user_id="alice", exploration_id="e1", active=True, now=TIME
+            transaction=conn, tenant_id=TENANT, actor_user_id="alice", exploration_id="e1", is_active=True, now=TIME
         )
         assert not repo.set_favorite(
-            transaction=conn, tenant_id=TENANT, actor_user_id="alice", exploration_id="e1", active=True, now=TIME
+            transaction=conn, tenant_id=TENANT, actor_user_id="alice", exploration_id="e1", is_active=True, now=TIME
         )
         assert repo.favorite_ids(transaction=conn, tenant_id=TENANT, actor_user_id="alice") == {"e1"}
         assert repo.favorite_ids(transaction=conn, tenant_id=TENANT, actor_user_id="bob") == set()
         assert repo.favorite_ids(transaction=conn, tenant_id="other", actor_user_id="alice") == set()
+        for tenant, actor in [("other", "alice"), (TENANT, "bob")]:
+            assert not repo.set_favorite(
+                transaction=conn, tenant_id=tenant, actor_user_id=actor, exploration_id="e1", is_active=False, now=TIME
+            )
+        assert repo.favorite_ids(transaction=conn, tenant_id=TENANT, actor_user_id="alice") == {"e1"}
     with pytest.raises(RuntimeError, match="rollback"), engine.begin() as conn:
         assert repo.set_favorite(
-            transaction=conn, tenant_id=TENANT, actor_user_id="alice", exploration_id="e1", active=False, now=TIME
+            transaction=conn, tenant_id=TENANT, actor_user_id="alice", exploration_id="e1", is_active=False, now=TIME
         )
         assert repo.advance_exploration(
             transaction=conn, tenant_id=TENANT, exploration_id="e1", expected_version=2, now=TIME
@@ -106,7 +111,7 @@ def _check_contract(engine: Engine) -> None:
         assert row and row["head"] == 2
         assert repo.favorite_ids(transaction=conn, tenant_id=TENANT, actor_user_id="alice") == {"e1"}
         assert repo.set_favorite(
-            transaction=conn, tenant_id=TENANT, actor_user_id="alice", exploration_id="e1", active=False, now=TIME
+            transaction=conn, tenant_id=TENANT, actor_user_id="alice", exploration_id="e1", is_active=False, now=TIME
         )
         assert repo.favorite_ids(transaction=conn, tenant_id=TENANT, actor_user_id="alice") == set()
 

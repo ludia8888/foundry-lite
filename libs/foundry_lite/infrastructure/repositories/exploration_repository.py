@@ -99,17 +99,15 @@ class SqlAlchemyExplorationRepository:
         return set(transaction.execute(statement).scalars())
 
     def set_favorite(
-        self, *, transaction: Any, tenant_id: str, actor_user_id: str, exploration_id: str, active: bool, now: str
+        self, *, transaction: Any, tenant_id: str, actor_user_id: str, exploration_id: str, is_active: bool, now: str
     ) -> bool:
         table = db.exploration_favorites
-        predicate = and_(
-            table.c.tenant_id == tenant_id,
-            table.c.actor_user_id == actor_user_id,
-            table.c.exploration_id == exploration_id,
-        )
-        if not active:
-            return bool(transaction.execute(delete(table).where(predicate)).rowcount == 1)
-        present = transaction.execute(select(table.c.created_at).where(predicate)).scalar_one_or_none()
+        account_file = and_(table.c.actor_user_id == actor_user_id, table.c.exploration_id == exploration_id)
+        if not is_active:
+            remove = delete(table).where(table.c.tenant_id == tenant_id, account_file)
+            return bool(transaction.execute(remove).rowcount == 1)
+        lookup = select(table.c.created_at).where(table.c.tenant_id == tenant_id, account_file)
+        present = transaction.execute(lookup).scalar_one_or_none()
         if present is not None:
             return False
         transaction.execute(

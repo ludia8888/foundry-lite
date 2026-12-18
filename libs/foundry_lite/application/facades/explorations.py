@@ -37,6 +37,6 @@ class Explorations:
         return self._service.save_exploration(change, ctx=ctx, idempotency_key=idempotency_key)
 
     def favorite(
-        self, exploration_id: str, active: bool, *, ctx: RequestContext, idempotency_key: str
+        self, exploration_id: str, is_active: bool, *, ctx: RequestContext, idempotency_key: str
     ) -> ExplorationReceipt:
-        return self._service.favorite(exploration_id, active, ctx=ctx, idempotency_key=idempotency_key)
+        return self._service.favorite(exploration_id, is_active, ctx=ctx, idempotency_key=idempotency_key)

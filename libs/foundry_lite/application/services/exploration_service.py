@@ -168,7 +168,7 @@ class ExplorationService(CoreService):
         )
 
     def favorite(
-        self, exploration_id: str, active: bool, *, ctx: RequestContext, idempotency_key: str
+        self, exploration_id: str, is_active: bool, *, ctx: RequestContext, idempotency_key: str
     ) -> ExplorationReceipt:
         self._require_reader(ctx)
         return self._write(
@@ -176,12 +176,12 @@ class ExplorationService(CoreService):
             "favorite",
             idempotency_key,
             exploration_id,
-            {"explorationId": exploration_id, "active": active},
-            lambda conn, actor, now: self._favorite(conn, actor, exploration_id, active, now, idempotency_key),
+            {"explorationId": exploration_id, "active": is_active},
+            lambda conn, actor, now: self._favorite(conn, actor, exploration_id, is_active, now, idempotency_key),
         )
 
     def _favorite(
-        self, conn: TransactionContext, ctx: RequestContext, exploration_id: str, active: bool, now: str, key: str
+        self, conn: TransactionContext, ctx: RequestContext, exploration_id: str, is_active: bool, now: str, key: str
     ) -> dict[str, object]:
         file = self._accessible(conn, ctx, exploration_id)
         self.exploration_repository.set_favorite(
@@ -189,10 +189,10 @@ class ExplorationService(CoreService):
             tenant_id=ctx.tenant_id,
             actor_user_id=ctx.actor_user_id,
             exploration_id=exploration_id,
-            active=active,
+            is_active=is_active,
             now=now,
         )
-        action = "favorited" if active else "unfavorited"
+        action = "favorited" if is_active else "unfavorited"
         return self._receipt(conn, ctx, action, exploration_id, file.row["head"], now, key)
 
     def _write(

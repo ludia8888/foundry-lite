@@ -14,12 +14,18 @@ from foundry_lite.domain.errors import FoundryLiteError
 from foundry_lite_api import runtime
 from foundry_lite_api.errors import _handle_error
 from foundry_lite_api.request_context import _ctx
-from foundry_lite_api.schemas_explorations import ExplorationSave, FavoriteRequest, NewExplorationRequest
+from foundry_lite_api.schemas_explorations import (
+    ExplorationSave,
+    FavoriteRequest,
+    FileList,
+    NewExplorationRequest,
+    OpenFile,
+)
 
 router = APIRouter()
 
 
-@router.get("/api/explorations")
+@router.get("/api/explorations", response_model=FileList)
 def list_explorations(request: Request) -> ExplorationList:
     try:
         return runtime.foundry.explorations.list_explorations(ctx=_ctx(request))
@@ -27,7 +33,7 @@ def list_explorations(request: Request) -> ExplorationList:
         raise _handle_error(exc, request) from exc
 
 
-@router.get("/api/explorations/{exploration_id}")
+@router.get("/api/explorations/{exploration_id}", response_model=OpenFile)
 def get_exploration(
     request: Request,
     exploration_id: str,
@@ -83,7 +89,7 @@ def favorite_exploration(
 ) -> ExplorationReceipt:
     try:
         return runtime.foundry.explorations.favorite(
-            exploration_id, payload.active, ctx=_ctx(request), idempotency_key=idempotency_key
+            exploration_id, payload.is_active, ctx=_ctx(request), idempotency_key=idempotency_key
         )
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc

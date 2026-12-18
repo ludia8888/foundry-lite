@@ -24,8 +24,8 @@ class ExplorationSummary(TypedDict):
     kind: ExplorationKind
     name: str
     objectType: str
-    createdByMe: bool
-    favorite: bool
+    isCreatedByMe: bool
+    isFavorite: bool
     projectId: str | None
     folderId: str | None
     rid: str | None
@@ -75,8 +75,8 @@ class AccessibleExploration:
             kind=row["kind"],
             name=resource["display_name"] if resource else row["display_name"],
             objectType=row["object_type"],
-            createdByMe=row["owner_user_id"] == actor_user_id,
-            favorite=row["id"] in favorites,
+            isCreatedByMe=row["owner_user_id"] == actor_user_id,
+            isFavorite=row["id"] in favorites,
             projectId=resource["project_id"] if resource else None,
             folderId=resource["folder_id"] if resource else None,
             rid=row["resource_rid"],
@@ -163,10 +163,13 @@ def _require_bounded_filter(root: dict[str, object]) -> None:
             if nodes > 512:
                 raise ValidationFailed("narrow the filter to 512 conditions and groups")
             pending.extend((child, depth + 1) for child in children if isinstance(child, dict))
-        value = node.get("value")
-        values = value if isinstance(value, list) else [value]
-        if any(isinstance(v, dict | list) or (isinstance(v, str) and "\x00" in v) for v in values):
-            raise ValidationFailed("invalid object filter value")
+        _require_filter_values(node.get("value"))
+
+
+def _require_filter_values(value: object) -> None:
+    values = value if isinstance(value, list) else [value]
+    if any(isinstance(v, dict | list) or (isinstance(v, str) and "\x00" in v) for v in values):
+        raise ValidationFailed("invalid object filter value")
 
 
 def _require_selection(ids: list[str] | None) -> None:

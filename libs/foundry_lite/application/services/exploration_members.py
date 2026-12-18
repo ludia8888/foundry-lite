@@ -64,7 +64,8 @@ class ExplorationMembers:
         """Replace only the part the editor can see. Receipts contain no member data."""
         visible = set(self.for_reader(object_type, current)["objectIds"] or [])
         retained = [key for key in current["objectIds"] or [] if key not in visible]
-        updated = list(dict.fromkeys([*(replacement["objectIds"] or []), *retained]))
+        selected: list[str] = replacement["objectIds"] or []
+        updated = list(dict.fromkeys(selected + retained))
         if len(updated) > MAX_MEMBERS:
             raise ValidationFailed("choose fewer objects or save to a new list")
         return ExplorationDocument(description=replacement["description"], layout=None, objectIds=updated)

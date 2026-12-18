@@ -5,8 +5,12 @@ from __future__ import annotations
 from typing import Literal, cast
 
 from foundry_lite.application.ports.exploration_repository import ExplorationKind, ExplorationLayout
-from foundry_lite.application.services.exploration_documents import ExplorationChange, ExplorationInput
-from pydantic import BaseModel, ConfigDict, Field
+from foundry_lite.application.services.exploration_documents import (
+    ExplorationChange,
+    ExplorationHistoryEntry,
+    ExplorationInput,
+)
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class _Request(BaseModel):
@@ -22,7 +26,7 @@ class FilterPill(_Request):
 class Chart(_Request):
     kind: Literal["bar", "distribution", "linked"]
     property: str = Field(min_length=1, max_length=256)
-    wide: bool = False
+    is_wide: bool = Field(default=False, validation_alias=AliasChoices("wide", "isWide"), serialization_alias="wide")
     metric: str = Field(default="count", max_length=280)
     stack_by: str | None = Field(alias="stackBy", default=None, min_length=1, max_length=256)
     link: str | None = Field(default=None, min_length=1, max_length=256)
@@ -60,7 +64,12 @@ class DocumentRequest(_Request):
     filter_ast: dict[str, object] | None = Field(default=None, alias="filter")
 
     def document(self) -> ExplorationInput:
-        layout = cast(ExplorationLayout, self.layout.model_dump(by_alias=True)) if self.layout else None
+        layout = None
+        if self.layout:
+            data = self.layout.model_dump(by_alias=True)
+            for chart in data["charts"] or []:
+                chart["isWide"] = chart.pop("wide")
+            layout = cast(ExplorationLayout, data)
         return ExplorationInput(self.description, layout, self.mode, self.object_ids, self.filter_ast)
 
 
@@ -84,4 +93,39 @@ class ExplorationSave(_Request):
 
 
 class FavoriteRequest(_Request):
-    active: bool
+    is_active: bool = Field(alias="active")
+
+
+class FileSummary(_Request):
+    id: str
+    kind: ExplorationKind
+    name: str
+    objectType: str
+    isCreatedByMe: bool = Field(serialization_alias="createdByMe")
+    isFavorite: bool = Field(serialization_alias="favorite")
+    projectId: str | None
+    folderId: str | None
+    rid: str | None
+    head: int
+    updatedAt: str
+    canEdit: bool
+
+
+class FileList(_Request):
+    items: list[FileSummary]
+    hasMore: bool
+    canCreate: bool
+
+
+class SavedDocument(_Request):
+    description: str
+    layout: Layout | None
+    objectIds: list[str] | None
+
+
+class OpenFile(_Request):
+    exploration: FileSummary
+    version: int
+    document: SavedDocument
+    history: list[ExplorationHistoryEntry]
+    hasMoreHistory: bool

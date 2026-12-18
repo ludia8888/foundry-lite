@@ -41,6 +41,8 @@ test("a search, comparison, hidden column and sort reopen with an ID-only link",
   await expect(
     page.getByRole("button", { name: /기준 · region = EU/ }),
   ).toContainText("1개");
+  await page.getByRole("button", { name: /레이아웃 기본/ }).click();
+  await page.getByRole("menuitem", { name: "한 열로 정렬" }).click();
   await btn(page, "결과").click();
   await page.getByRole("button", { name: /표시할 속성/ }).click();
   const columns = dialog(page).getByRole("checkbox");
@@ -68,6 +70,9 @@ test("a search, comparison, hidden column and sort reopen with an ID-only link",
   });
   expect(file.document.layout.sort.direction).toBe("asc");
   expect(file.document.layout.hiddenProperties).toHaveLength(1);
+  const charts = file.document.layout.charts;
+  expect(charts.length).toBeGreaterThan(0);
+  for (const chart of charts) expect(chart.wide).toBe(true);
   expect(file.document.objectIds).toBeNull();
   await btn(page, "공유").click();
   const link = await page.getByLabel("탐색 링크", { exact: true }).inputValue();
@@ -83,6 +88,9 @@ test("a search, comparison, hidden column and sort reopen with an ID-only link",
     page.getByRole("button", { name: /비교 · 전체 Customer/ }),
   ).toContainText("2개");
   await expect(btn(page, "표시할 속성 " + (oldCount - 1) + "개")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /레이아웃 사용자 지정/ }),
+  ).toBeVisible();
   await expect(
     page.getByRole("row").filter({ hasText: "Blue River Retail" }),
   ).toHaveCount(1);

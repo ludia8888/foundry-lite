@@ -19,7 +19,7 @@ class ExplorationPill(TypedDict):
 class ExplorationChart(TypedDict):
     kind: Literal["bar", "distribution", "linked"]
     property: str
-    wide: bool
+    isWide: bool
     metric: str
     stackBy: str | None
     link: str | None
@@ -125,6 +125,6 @@ class ExplorationRepository(Protocol):
         tenant_id: str,
         actor_user_id: str,
         exploration_id: str,
-        active: bool,
+        is_active: bool,
         now: str,
     ) -> bool: ...
