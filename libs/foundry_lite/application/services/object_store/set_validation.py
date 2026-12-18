@@ -146,6 +146,12 @@ def _search_around_result_type(
     return result_type
 
 
+def _requested_ids(object_ids: object) -> list[str]:
+    if not isinstance(object_ids, list) or not all(isinstance(item, str) and item for item in object_ids):
+        raise ValidationFailed("static object set ids must be non-empty strings")
+    return cast(list[str], object_ids)
+
+
 def _validate_static_ids(
     conn: TransactionContext,
     ctx: RequestContext,
@@ -154,9 +160,7 @@ def _validate_static_ids(
     object_set_repository: ObjectSetRepository,
     ontology: SetOntologyLookup,
 ) -> None:
-    if not isinstance(object_ids, list) or not all(isinstance(item, str) and item for item in object_ids):
-        raise ValidationFailed("static object set ids must be non-empty strings")
-    requested_ids = cast(list[str], object_ids)
+    requested_ids = _requested_ids(object_ids)
     scope = row_policy_scope(object_type, ctx.roles, ontology._properties_for_object_type(conn, object_type["id"]))
     if scope.is_unrestricted:
         existing = object_set_repository.active_object_ids(

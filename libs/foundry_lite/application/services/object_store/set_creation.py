@@ -51,6 +51,34 @@ class SetWrite:
 
 
 @dataclass(frozen=True)
+class SetSource:
+    name: str
+    type_name: str
+    set_type: str
+    definition: Mapping[str, object] | None
+    object_ids: list[str] | None
+    filter_ast: Mapping[str, object] | None
+    visibility: str | None
+    access_scope: str | None
+    lifecycle: str | None
+    ttl_seconds: int | None
+
+    def normalized_write(self) -> SetWrite:
+        normalized = normalize_object_set_definition(
+            self.name,
+            set_type=self.set_type,
+            definition=self.definition,
+            object_ids=self.object_ids,
+            filter_ast=self.filter_ast,
+            visibility=self.visibility,
+            access_scope=self.access_scope,
+            lifecycle=self.lifecycle,
+            ttl_seconds=self.ttl_seconds,
+        )
+        return SetWrite(self.name.strip(), self.type_name, self.set_type, normalized)
+
+
+@dataclass(frozen=True)
 class ObjectSetCreator:
     repository: ObjectSetRepository
     runtime: SetRuntimeBoundary
@@ -63,35 +91,14 @@ class ObjectSetCreator:
         self,
         conn: TransactionContext,
         ctx: RequestContext,
-        name: str,
-        type_name: str,
-        *,
-        set_type: str,
-        definition: Mapping[str, object] | None,
-        object_ids: list[str] | None,
-        filter_ast: Mapping[str, object] | None,
-        visibility: str | None,
-        access_scope: str | None,
-        lifecycle: str | None,
-        ttl_seconds: int | None,
+        source: SetSource,
         idempotency_key: str | None,
     ) -> str:
         if idempotency_key is not None:
             if not idempotency_key.strip() or len(idempotency_key) > 200 or "\x00" in idempotency_key:
                 raise ValidationFailed("invalid idempotency key")
             self.repository.lock_create(transaction=conn, tenant_id=ctx.tenant_id, key=idempotency_key)
-        normalized = normalize_object_set_definition(
-            name,
-            set_type=set_type,
-            definition=definition,
-            object_ids=object_ids,
-            filter_ast=filter_ast,
-            visibility=visibility,
-            access_scope=access_scope,
-            lifecycle=lifecycle,
-            ttl_seconds=ttl_seconds,
-        )
-        change = SetWrite(name.strip(), type_name, set_type, normalized)
+        change = source.normalized_write()
         object_type = self._validate(conn, ctx, change)
         if idempotency_key is None:
             return self._insert(conn, ctx, object_type, change, _now())
@@ -101,7 +108,7 @@ class ObjectSetCreator:
             ctx,
             "object_sets.create",
             idempotency_key,
-            change.request(ttl_seconds),
+            change.request(source.ttl_seconds),
             lambda transaction, actor, now: {"setId": self._insert(transaction, actor, object_type, change, now)},
         )
         return str(response["setId"])
@@ -142,6 +149,10 @@ class ObjectSetCreator:
                 created_at=now,
             ),
         )
+        self._record_creation(conn, ctx, change, set_id)
+        return set_id
+
+    def _record_creation(self, conn: TransactionContext, ctx: RequestContext, change: SetWrite, set_id: str) -> None:
         event_ref = {"name": change.name, "objectType": change.type_name, "setType": change.kind}
         self.runtime._audit(
             conn,
@@ -164,4 +175,3 @@ class ObjectSetCreator:
         )
         if event_id is None:
             raise ConflictDetected("could not record the object set creation event")
-        return set_id

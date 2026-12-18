@@ -655,7 +655,8 @@ def _client_type_lines(surface: SdkClientSurface) -> list[str]:
             "  objectSets: {",
             "    list(filters?: { objectType?: string }): Promise<ObjectSetQueryResult>;",
             "    summaries(filters?: { objectType?: string }): Promise<ObjectSetSummaries>;",
-            "    create(payload: ObjectSetCreateRequest, options: { idempotencyKey: string }): Promise<ObjectSetPayload>;",
+            "    create(payload: ObjectSetCreateRequest, options: { idempotencyKey: string }): "
+            "Promise<ObjectSetPayload>;",
             "    get(id: string): Promise<ObjectSetPayload>;",
             "    searchAround(payload: SearchAroundRequest): Promise<LinkedObjectSet>;",
             "  };",

@@ -15,7 +15,7 @@ from foundry_lite.application.ports import (
 )
 from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.object_store.row_policies import row_policy_scope, row_visible
-from foundry_lite.application.services.object_store.set_creation import ObjectSetCreator, require_set_change
+from foundry_lite.application.services.object_store.set_creation import ObjectSetCreator, SetSource, require_set_change
 from foundry_lite.application.services.object_store.set_links import (
     link_types_by_api_name,
     require_link_read_scope,
@@ -90,25 +90,11 @@ class ObjectSetsService(CoreService):
     ) -> ObjectSetPayload:
         ctx = ctx or RequestContext()
         require_set_change(self.runtime_service, ctx, "create_object_set", name)
-        if idempotency_key is not None:
-            self.policy.require(ctx, "object:read")
-            self.osdk_application_service.require_resource_scope(
-                ctx, resource_type="object", resource_api_name=object_type_api_name, operation="read"
-            )
-        creator = ObjectSetCreator(
-            repository=self.object_set_repository,
-            runtime=self.runtime_service,
-            catalog=self.resource_catalog_service,
-            ontology=self.ontology_service,
-            scopes=self.osdk_application_service,
-            policy=self.policy,
-        )
+        creator = self._set_creator(ctx, object_type_api_name, idempotency_key)
         with self.engine.begin() as conn:
-            set_id = creator.create(
-                conn,
-                ctx,
-                name,
-                object_type_api_name,
+            source = SetSource(
+                name=name,
+                type_name=object_type_api_name,
                 set_type=set_type,
                 definition=definition,
                 object_ids=object_ids,
@@ -117,10 +103,27 @@ class ObjectSetsService(CoreService):
                 access_scope=access_scope,
                 lifecycle=lifecycle,
                 ttl_seconds=ttl_seconds,
-                idempotency_key=idempotency_key,
             )
+            set_id = creator.create(conn, ctx, source, idempotency_key)
             # The receipt only names a set. Recompute visible members under the current request.
             return self._object_set_payload(conn, ctx, set_id, include_items=True)
+
+    def _set_creator(
+        self, ctx: RequestContext, object_type_api_name: str, idempotency_key: str | None
+    ) -> ObjectSetCreator:
+        if idempotency_key is not None:
+            self.policy.require(ctx, "object:read")
+            self.osdk_application_service.require_resource_scope(
+                ctx, resource_type="object", resource_api_name=object_type_api_name, operation="read"
+            )
+        return ObjectSetCreator(
+            repository=self.object_set_repository,
+            runtime=self.runtime_service,
+            catalog=self.resource_catalog_service,
+            ontology=self.ontology_service,
+            scopes=self.osdk_application_service,
+            policy=self.policy,
+        )
 
     def get_object_set(
         self,
