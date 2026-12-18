@@ -2331,6 +2331,18 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "resources.items.quicksearch",
+      "route": "POST /api/resources/quicksearch",
+      "productArea": "resource-browser",
+      "sdkSurface": "resources.items.quicksearch",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Bounded, read-only matching across granted projects and resources, visible dataset fields, and row-scoped objects. Search responses report category counts and truncation.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "resources.items.search",
       "route": "GET /api/resources",
       "productArea": "resource-browser",

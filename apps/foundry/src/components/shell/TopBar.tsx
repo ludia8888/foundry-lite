@@ -34,12 +34,14 @@ export function TopBar({ onOpenSearch }: TopBarProps) {
         type="button"
         aria-label="Quicksearch 열기"
         onClick={onOpenSearch}
-        className="flex h-7 w-64 items-center gap-2 rounded border bg-muted px-2.5 text-xs text-muted-foreground hover:bg-accent"
+        className="flex h-7 w-8 sm:w-64 items-center gap-2 rounded border bg-muted px-2.5 text-xs text-muted-foreground hover:bg-accent"
       >
         <Search className="size-3.5" />
-        <span className="flex-1 text-left">리소스, 화면 검색...</span>
-        <kbd className="rounded border bg-card px-1 font-mono text-[10px]">
-          ⌘K
+        <span className="hidden flex-1 text-left sm:inline">
+          앱, 객체, 데이터셋 검색…
+        </span>
+        <kbd className="hidden sm:inline rounded border bg-card px-1 font-mono text-[10px]">
+          ⌘J
         </kbd>
       </button>
       <div className="flex flex-1 items-center justify-end gap-2">

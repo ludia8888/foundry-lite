@@ -9,6 +9,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
 from foundry_lite.application.ports import DatasetAlreadyExistsError, DatasetRow
+from foundry_lite.application.ports.dataset_repository import DatasetSearchRow
 from foundry_lite.infrastructure import schema as db
 
 
@@ -133,3 +134,46 @@ class SqlAlchemyDatasetRepository:
                 .all()
             )
             return [cast(DatasetRow, dict(row)) for row in rows]
+
+    def list_dataset_search_rows(self, *, tenant_id: str, limit: int) -> list[DatasetSearchRow]:
+        datasets, versions = db.datasets, db.dataset_versions
+        tx, schemas = db.dataset_transactions, db.dataset_schemas
+        latest = (
+            select(versions.c.id)
+            .where(versions.c.tenant_id == tenant_id, versions.c.dataset_id == datasets.c.id)
+            .order_by(versions.c.version_number.desc())
+            .limit(1)
+            .correlate(datasets)
+            .scalar_subquery()
+        )
+        statement = (
+            select(
+                datasets.c.id,
+                datasets.c.namespace,
+                datasets.c.name,
+                datasets.c.description,
+                datasets.c.classification,
+                datasets.c.updated_at,
+                versions.c.id.label("version_id"),
+                tx.c.id.label("transaction_id"),
+                tx.c.metadata["securityContract"].label("security_contract"),
+                tx.c.metadata["servingColumns"].label("serving_columns"),
+                schemas.c.schema_json["columns"].label("schema_columns"),
+            )
+            .select_from(datasets)
+            .outerjoin(versions, versions.c.id == latest)
+            .outerjoin(
+                tx,
+                and_(
+                    tx.c.id == versions.c.transaction_id, tx.c.dataset_id == datasets.c.id, tx.c.tenant_id == tenant_id
+                ),
+            )
+            .outerjoin(
+                schemas, and_(schemas.c.dataset_id == datasets.c.id, schemas.c.version == versions.c.schema_version)
+            )
+            .where(datasets.c.tenant_id == tenant_id, datasets.c.status == "active")
+            .order_by(datasets.c.namespace, datasets.c.name)
+            .limit(limit)
+        )
+        with self.engine.begin() as conn:
+            return [cast(DatasetSearchRow, dict(row)) for row in conn.execute(statement).mappings()]

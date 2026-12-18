@@ -1,10 +1,9 @@
-/**
- * 최근 방문 화면/리소스 기록 — 로컬 저장 (서버 persistence future).
- * 백엔드 recent API가 없어 localStorage에만 보관한다.
- */
+import { useEffect, useState } from "react";
+import { browserSession } from "@/features/auth/browser-session";
+import { getScreenByRoute } from "@/lib/screens";
 
-const STORAGE_KEY = "foundry.recent-visits.v1";
-const MAX_ENTRIES = 8;
+const MAX_ENTRIES = 12;
+const eventName = "foundry-lite-recent-change";
 
 export interface RecentVisit {
   screenId: string;
@@ -13,37 +12,114 @@ export interface RecentVisit {
   visitedAt: string;
 }
 
+function historyKey() {
+  const session = browserSession.getSnapshot();
+  const { tenantId, userId } = session.context;
+  if (session.status !== "ready" || !tenantId || !userId) return null;
+  return [
+    "foundry.recent-visits.v2",
+    encodeURIComponent(tenantId),
+    encodeURIComponent(userId),
+  ].join(":");
+}
+
+/** Only keep known resource coordinates. Search phrases, shared fragments and object IDs stay out of storage. */
+function recentTarget(pathname: string, search: string) {
+  const screen = getScreenByRoute(pathname);
+  if (!screen) return null;
+  const query = new URLSearchParams(search);
+  const key =
+    screen.route === "/datasets"
+      ? "ref"
+      : screen.route === "/objects"
+        ? "objectType"
+        : null;
+  const id = key && query.get(key);
+  const valid = id && id.length <= 200 && !/[\\/#?\x00-\x1f]/.test(id);
+  return {
+    screenId: screen.id,
+    title: valid ? id : screen.title,
+    route: valid
+      ? screen.route + "?" + key + "=" + encodeURIComponent(id)
+      : screen.route,
+  };
+}
+
 function isRecentVisit(value: unknown): value is RecentVisit {
-  if (typeof value !== "object" || value === null) return false;
-  const candidate = value as Record<string, unknown>;
+  if (!value || typeof value !== "object") return false;
+  const item = value as Partial<RecentVisit>;
+  if (typeof item.route !== "string" || typeof item.visitedAt !== "string")
+    return false;
+  const [path, query] = item.route.split("?");
+  const target = recentTarget(path, query ?? "");
   return (
-    typeof candidate.screenId === "string" &&
-    typeof candidate.title === "string" &&
-    typeof candidate.route === "string" &&
-    typeof candidate.visitedAt === "string"
+    !!target &&
+    target.route === item.route &&
+    target.title === item.title &&
+    target.screenId === item.screenId
   );
 }
 
 export function getRecentVisits(): RecentVisit[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isRecentVisit).slice(0, MAX_ENTRIES);
+    const key = historyKey();
+    if (!key) return [];
+    const parsed: unknown = JSON.parse(
+      window.localStorage.getItem(key) ?? "[]",
+    );
+    return Array.isArray(parsed)
+      ? parsed.filter(isRecentVisit).slice(0, MAX_ENTRIES)
+      : [];
   } catch {
     return [];
   }
 }
 
-export function createRecentVisit(visit: Omit<RecentVisit, "visitedAt">): void {
+function storeVisits(visits: RecentVisit[]) {
   try {
-    const next = [
-      { ...visit, visitedAt: new Date().toISOString() },
-      ...getRecentVisits().filter((entry) => entry.route !== visit.route),
-    ].slice(0, MAX_ENTRIES);
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    const key = historyKey();
+    if (!key) return;
+    if (visits.length)
+      window.localStorage.setItem(
+        key,
+        JSON.stringify(visits.slice(0, MAX_ENTRIES)),
+      );
+    else window.localStorage.removeItem(key);
+    window.dispatchEvent(new Event(eventName));
   } catch {
-    // localStorage 접근 불가(사생활 보호 모드 등)면 기록을 건너뛴다.
+    /* Browsers may disable persistent history. */
   }
+}
+
+export function createRecentVisit(pathname: string, search: string) {
+  const visit = recentTarget(pathname, search);
+  if (!visit) return;
+  const previous = getRecentVisits();
+  if (
+    previous[0]?.route === visit.route &&
+    Date.now() - Date.parse(previous[0].visitedAt) < 1500
+  )
+    return;
+  storeVisits([
+    { ...visit, visitedAt: new Date().toISOString() },
+    ...previous.filter((v) => v.route !== visit.route),
+  ]);
+}
+export function clearRecentVisits() {
+  storeVisits([]);
+}
+
+export function useRecentVisits() {
+  const [items, setItems] = useState(getRecentVisits);
+  useEffect(() => {
+    const update = () => setItems(getRecentVisits());
+    update();
+    window.addEventListener(eventName, update);
+    window.addEventListener("storage", update);
+    return () => {
+      window.removeEventListener(eventName, update);
+      window.removeEventListener("storage", update);
+    };
+  }, []);
+  return items;
 }

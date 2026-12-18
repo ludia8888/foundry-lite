@@ -44,6 +44,12 @@ export default function DataConnectionPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(() => {
+    const sourceName = searchParams.get("source");
+    if (sourceName) {
+      setSelectedSourceName(sourceName);
+      setActiveTab("sources");
+      setIsWizardOpen(false);
+    }
     const sourceType = searchParams.get("newSourceType");
     if (!sourceType) return;
     setInitialWizardSourceType(sourceType);
@@ -90,8 +96,9 @@ export default function DataConnectionPage() {
 
   const sources = sourcesQuery.data ?? [];
   const selectedSource =
-    sources.find((source) => source.sourceName === selectedSourceName) ??
-    sources[0] ??
+    (selectedSourceName === null
+      ? sources[0]
+      : sources.find((source) => source.sourceName === selectedSourceName)) ??
     null;
 
   return (
@@ -154,7 +161,11 @@ export default function DataConnectionPage() {
               <div className="flex flex-1 items-center justify-center p-6">
                 <EmptyState
                   icon={Database}
-                  title="소스를 선택하세요"
+                  title={
+                    selectedSourceName && !sourcesQuery.isLoading
+                      ? "선택한 소스를 열 수 없습니다"
+                      : "소스를 선택하세요"
+                  }
                   description="좌측 목록에서 소스를 선택하거나 새 소스를 만들어 외부 데이터를 연결하세요."
                   action={
                     <Button size="sm" onClick={() => openWizard()}>

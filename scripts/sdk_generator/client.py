@@ -277,6 +277,7 @@ def _client_type_lines(surface: SdkClientSurface) -> list[str]:
         "    };",
         "    items: {",
         "      search(options?: ResourceListOptions): Promise<ResourceListResult>;",
+        "      quicksearch(payload: QuicksearchRequest): Promise<QuicksearchResult>;",
         "      get(rid: string): Promise<ResourceItem>;",
         (
             "      register(payload: ResourceRegisterRequest, options: { idempotencyKey: string }): "
@@ -2847,6 +2848,11 @@ def _client_runtime_lines(surface: SdkClientSurface) -> list[str]:
         "          ).then((body) => body.folder),",
         "      },",
         "      items: {",
+        "        quicksearch: (payload: QuicksearchRequest) =>",
+        "          request<QuicksearchResult>(`/api/resources/quicksearch`, {",
+        '            method: "POST", headers: { "Content-Type": "application/json" },',
+        "            body: JSON.stringify(payload),",
+        "          }),",
         (
             "        search: (options: ResourceListOptions = {}) => "
             "request<ResourceListResult>(`/api/resources${resourceListSuffix(options)}`),"

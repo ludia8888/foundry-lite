@@ -202,7 +202,7 @@ class FoundryLite:
         self.datasets = DatasetWorkspace(services.dataset)
         self.transforms = TransformPipeline(services.transform.entrypoint)
         self.pipelines = PipelineWorkspace(services.pipelines.entrypoint)
-        self.resources = ResourceWorkspace(services.resources)
+        self.resources = ResourceWorkspace(services.resources, services.quicksearch)
         self.ontology = _ontology_registry(services)
         self.objects = ObjectStore(
             services.object_store,

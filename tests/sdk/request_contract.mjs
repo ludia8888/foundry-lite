@@ -4137,6 +4137,13 @@ await expectSdkCall(
     headers: { "Idempotency-Key": "folder-restore-key" },
   },
 );
+const quicksearchPayload = { query: "order", mode: "full", onlyFavorites: true, projectId: "p1", limit: 50 };
+await expectSdkCall("resources.items.quicksearch", () => client.resources.items.quicksearch(quicksearchPayload), {
+  path: "/api/resources/quicksearch",
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: quicksearchPayload,
+});
 await expectSdkCall(
   "resources.items.search",
   () => client.resources.items.search({ projectId: "project_1", folderId: "folder_1", includeTrashed: true }),

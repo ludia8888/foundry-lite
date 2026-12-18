@@ -76,6 +76,20 @@ class FakeDatasetRepository:
                 return dict(dataset)
         return None
 
+    def list_dataset_search_rows(self, *, tenant_id: str, limit: int) -> list[dict[str, Any]]:
+        fields = ("id", "namespace", "name", "description", "classification", "updated_at")
+        return [
+            {
+                **{key: row[key] for key in fields},
+                "version_id": None,
+                "transaction_id": None,
+                "security_contract": None,
+                "serving_columns": None,
+                "schema_columns": None,
+            }
+            for row in self.list_active_datasets(tenant_id=tenant_id)[:limit]
+        ]
+
     def list_active_datasets(self, *, tenant_id: str) -> list[dict[str, Any]]:
         rows = [dict(dataset) for dataset in self.datasets if dataset["tenant_id"] == tenant_id]
         return sorted(rows, key=lambda row: (row["namespace"], row["name"]))
@@ -202,3 +216,9 @@ def test_dataset_repository_contract_lists_active_datasets_by_tenant(
         ("clean", "customers", "ds_customers"),
         ("raw", "orders", "ds_orders"),
     ]
+
+    hits = harness.repository.list_dataset_search_rows(tenant_id="tenant-demo", limit=1)
+    assert [hit["id"] for hit in hits] == ["ds_customers"]
+    assert hits[0]["version_id"] is None
+    assert "storage_uri" not in hits[0]
+    assert harness.repository.list_dataset_search_rows(tenant_id="absent", limit=5) == []

@@ -15,6 +15,7 @@ from typing import cast
 import pytest
 import yaml
 from foundry_lite.application.foundry import FoundryLite
+from foundry_lite.application.services.quicksearch_results import SearchOptions
 from foundry_lite.domain.context import RequestContext, demo_admin_context
 from foundry_lite.domain.errors import NotFound, ValidationFailed
 from foundry_lite.infrastructure.adapters import LocalEmbeddingAdapter
@@ -129,6 +130,15 @@ def test_search_around_does_not_cross_hidden_intermediate_orders(foundry: Foundr
     assert hidden["objectIds"] == []
     allowed = foundry.objects.search_around("Customer", links, ctx=_ops_ctx(), include_items=False)
     assert set(allowed["objectIds"]) == {"C-100", "C-101"}
+
+
+def test_quicksearch_cannot_reveal_hidden_rows(foundry: FoundryLite, tmp_path: Path) -> None:
+    _prepare_row_policy_demo(foundry, tmp_path)
+    options = SearchOptions(query="O-", mode="full")
+    restricted = foundry.resources.quicksearch(options, ctx=_ops_ctx())
+    assert sorted(hit["objectId"] for hit in restricted["items"] if "objectId" in hit) == ["O-1", "O-3"]
+    hidden = foundry.resources.quicksearch(options, ctx=_viewer_ctx())
+    assert not any("objectId" in hit for hit in hidden["items"])
 
 
 def test_query_scopes_rows_to_matching_policy_roles(foundry: FoundryLite, tmp_path: Path) -> None:

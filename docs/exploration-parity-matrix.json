@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "title": "Foundry public behavior for dataset and object exploration",
+  "title": "Foundry public behavior for discovery, exploration and connected workflows",
   "scope": "Behavior observed in official public documentation and screenshots. Local evidence covers the named paths only. Private implementation, pixel identity and hosted tenant equivalence are outside this evidence.",
   "lastVerified": "2026-12-18",
   "statusValues": [
@@ -43,6 +43,16 @@
       "id": "ontology-permissions",
       "url": "https://www.palantir.com/docs/foundry/object-permissioning/ontology-permissions",
       "contract": "Require access to both ontology resources and the data exposed through them."
+    },
+    {
+      "id": "orientation",
+      "url": "https://www.palantir.com/docs/foundry/getting-started/orientation-and-nav",
+      "contract": "Jump among home, recent resources, files and applications. Star shortcuts, open a new tab and browse the application portal."
+    },
+    {
+      "id": "quicksearch",
+      "url": "https://www.palantir.com/docs/foundry/compass/quicksearch",
+      "contract": "Search resource titles in jump-to mode, use Enter for a wider metadata and object search and refine visible results."
     }
   ],
   "capabilities": [
@@ -169,6 +179,65 @@
       "gaps": [
         "The comparison target can be all objects, a saved set or one new condition. The result table and actions operate on the selected side. Static saving and CSV export cover the displayed page.",
         "Local link sharing includes explicit filter values. It grants no permissions, excludes traversed selections, and does not persist chart layouts, descriptions or role assignments as a shared comparison resource."
+      ]
+    },
+    {
+      "id": "navigation",
+      "publicBehavior": "Open the global sidebar, browse apps by category, pin apps, revisit a screen and follow a favorite to its resource.",
+      "sourceIds": [
+        "orientation"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/components/shell/AppShell.tsx",
+        "apps/foundry/src/components/shell/NavSidebar.tsx",
+        "apps/foundry/src/components/shell/ApplicationsPortal.tsx",
+        "apps/foundry/src/components/shell/application-pins.ts",
+        "apps/foundry/src/components/shell/recent-visits.ts",
+        "apps/foundry/src/features/home/HomePage.tsx",
+        "apps/foundry/src/features/projects/use-resource-browser.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/quicksearch-flow.spec.ts",
+        "tests/e2e-foundry/notifications-observability-flow.spec.ts",
+        "tests/e2e-foundry/projects-resources-flow.spec.ts",
+        "tests/e2e-foundry/route-smoke.spec.ts"
+      ],
+      "gaps": [
+        "Personal pinned apps and 12 recent screen or dataset shortcuts are isolated by tenant and user in local browser storage. File favorites use the server. There is no cross-device recent history, personal object star or administrative app promotion.",
+        "The portal lists implemented surfaces in this checkout, including explicitly labeled reference screens. Custom enrollment landing pages and contextual AIP Assist are outside the evidence."
+      ]
+    },
+    {
+      "id": "quicksearch",
+      "publicBehavior": "Switch from title search to full results, match accessible columns, objects and file metadata, filter the selection and navigate to the exact target without granting access.",
+      "sourceIds": [
+        "orientation",
+        "quicksearch",
+        "ontology-permissions"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/components/shell/CommandPalette.tsx",
+        "apps/foundry/src/components/shell/QuicksearchRows.tsx",
+        "apps/foundry/src/components/shell/quicksearch-model.ts",
+        "apps/api/foundry_lite_api/routers/resources.py",
+        "libs/foundry_lite/application/services/quicksearch.py",
+        "libs/foundry_lite/application/services/quicksearch_results.py",
+        "libs/foundry_lite/infrastructure/repositories/dataset_repository.py",
+        "apps/foundry/src/features/projects/ProjectsPage.tsx"
+      ],
+      "proofTests": [
+        "tests/contracts/test_dataset_repository_contract.py",
+        "tests/integration/test_quicksearch.py",
+        "tests/integration/test_pipeline_graph_v2_run_runtime.py",
+        "tests/unit/test_object_row_policies.py",
+        "tests/sdk/request_contract.mjs",
+        "tests/e2e-foundry/quicksearch-flow.spec.ts"
+      ],
+      "gaps": [
+        "Metadata search checks up to 1000 dataset heads, 16 object types for individual instances, and 40 instances per scanned type. Matches are bounded to 200 server results. The UI signals truncated results and refines the returned collection.",
+        "Object property search is restricted to unmasked text fields. Raw document bodies, cross-tenant discovery, request-access workflows and administrative search relevance tuning remain outside this scope."
       ]
     }
   ]

@@ -53,7 +53,7 @@ type GraphSnapshot = {
 const MAX_HISTORY = 50;
 
 /** 그래프 편집 상태(로컬 문서) + 서버 브랜치/검증 상태를 묶는 워크벤치 훅. */
-export function usePipelineWorkbench() {
+export function usePipelineWorkbench(initialBranchId: string | null = null) {
   const client = useFoundryLiteClient();
 
   // useFoundryLiteProvidedPipelineBuilder와 동일 조합 (branches + proposals 병렬).
@@ -86,7 +86,7 @@ export function usePipelineWorkbench() {
     () => currentDescriptorsById(nodeDescriptors),
     [nodeDescriptors],
   );
-  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
+  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(initialBranchId);
   const branchId = selectedBranchId ?? branches[0]?.id ?? null;
 
   // useFoundryLitePipelineGraph와 동일 조합 (branch + validate + diff 병렬).

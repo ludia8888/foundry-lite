@@ -7,7 +7,8 @@ import { LoadingState } from "@/components/shared/LoadingState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusPill } from "@/components/shared/StatusPill";
 import { Button } from "@/components/ui/button";
-import { DEMO_CONTEXT } from "@/lib/api";
+import { useBrowserSession } from "@/features/auth/BrowserAuthGate";
+import { useLocation, useSearchParams } from "react-router";
 import { cn } from "@/lib/utils";
 
 import {
@@ -106,8 +107,7 @@ function CatalogGuideStrip({
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-dashed px-2.5 py-1.5 text-[11px] text-muted-foreground">
         <span>
-          프로젝트가 없습니다. 새 프로젝트를 만들거나 카탈로그 동기화를 실행하면
-          기존 리소스가 등록됩니다.
+          프로젝트를 만들면 관련 파일을 한곳에 모아 팀과 공유할 수 있습니다.
         </span>
         <span className="ml-auto flex items-center gap-1.5">
           <Button
@@ -122,7 +122,12 @@ function CatalogGuideStrip({
             size="sm"
             variant="outline"
             className="h-6 px-2 text-[11px]"
-            disabled={browser.isSyncing}
+            title={
+              browser.canSyncCatalog
+                ? "카탈로그에 리소스 등록"
+                : "관리자 권한이 필요합니다"
+            }
+            disabled={browser.isSyncing || !browser.canSyncCatalog}
             onClick={() => void browser.syncCatalog()}
           >
             <FolderSync className="size-3" />
@@ -136,14 +141,19 @@ function CatalogGuideStrip({
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-dashed px-2.5 py-1.5 text-[11px] text-muted-foreground">
         <span>
-          카탈로그에 등록된 리소스가 없습니다. 카탈로그 동기화를 실행하면 기존
-          데이터셋·소스·파이프라인·온톨로지가 이 프로젝트에 등록됩니다.
+          이 프로젝트에 등록된 파일이 없습니다. 관리자가 카탈로그를 동기화하면
+          기존 데이터셋과 파이프라인이 등록됩니다.
         </span>
         <Button
           size="sm"
           variant="outline"
           className="ml-auto h-6 px-2 text-[11px]"
-          disabled={browser.isSyncing}
+          title={
+            browser.canSyncCatalog
+              ? "카탈로그에 리소스 등록"
+              : "관리자 권한이 필요합니다"
+          }
+          disabled={browser.isSyncing || !browser.canSyncCatalog}
           onClick={() => void browser.syncCatalog()}
         >
           <FolderSync className="size-3" />
@@ -157,10 +167,23 @@ function CatalogGuideStrip({
 
 /** Projects & Resources: 카탈로그 API 기반 리소스 브라우저 (트리 + 테이블 + 상세 drawer). */
 export default function ProjectsPage() {
-  const browser = useResourceBrowser();
-  const [activeNav, setActiveNav] = useState<WorkspaceNav>("files");
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
-  const [selectedRid, setSelectedRid] = useState<string | null>(null);
+  const location = useLocation();
+  return <ProjectBrowser key={location.key} />;
+}
+
+function ProjectBrowser() {
+  const { context } = useBrowserSession();
+  const [params] = useSearchParams();
+  const browser = useResourceBrowser(params.get("projectId"));
+  const [activeNav, setActiveNav] = useState<WorkspaceNav>(
+    params.get("view") === "trash" ? "trash" : "files",
+  );
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(
+    params.get("folderId"),
+  );
+  const [selectedRid, setSelectedRid] = useState<string | null>(
+    params.get("rid"),
+  );
   const [isDrawerOpen, setIsDrawerOpen] = useState(true);
   const [searchText, setSearchText] = useState("");
   const [kindFilter, setKindFilter] = useState<ResourceKind | "all">("all");
@@ -217,10 +240,10 @@ export default function ProjectsPage() {
   );
 
   useEffect(() => {
-    if (selectedRid === null) return;
+    if (selectedRid === null || !browser.isCatalogLoaded) return;
     if (visibleRows.some((row) => row.rid === selectedRid)) return;
     setSelectedRid(null);
-  }, [selectedRid, visibleRows]);
+  }, [selectedRid, visibleRows, browser.isCatalogLoaded]);
 
   const objectTypeApiNames = useMemo(
     () =>
@@ -256,7 +279,7 @@ export default function ProjectsPage() {
           meta={
             <>
               <Star className="size-3.5 fill-warning text-warning" />
-              <StatusPill intent="info">{DEMO_CONTEXT.tenantId}</StatusPill>
+              <StatusPill intent="info">{context.tenantId}</StatusPill>
               <span className="font-mono text-[11px] text-muted-foreground">
                 리소스 {browser.rows.length}개
               </span>
@@ -283,7 +306,12 @@ export default function ProjectsPage() {
                 size="sm"
                 variant="outline"
                 className="h-7 text-[12px]"
-                disabled={browser.isSyncing}
+                title={
+                  browser.canSyncCatalog
+                    ? "카탈로그에 리소스 등록"
+                    : "관리자 권한이 필요합니다"
+                }
+                disabled={browser.isSyncing || !browser.canSyncCatalog}
                 onClick={() => void browser.syncCatalog()}
               >
                 <FolderSync className="size-3.5" />
@@ -342,7 +370,12 @@ export default function ProjectsPage() {
             />
           ) : null}
           <SourceIssueStrips issues={browser.failedSourceStatuses} />
-          {browser.isInitialLoading ? (
+          {browser.isMissingProject ? (
+            <EmptyState
+              title="프로젝트를 열 수 없습니다"
+              description="프로젝트가 삭제되었거나 접근 권한이 없습니다. 프로젝트 목록에서 다른 프로젝트를 선택하세요."
+            />
+          ) : browser.isInitialLoading ? (
             <LoadingState rowCount={8} />
           ) : !hasAnyRows && isEverySourceFailed ? (
             <ErrorState

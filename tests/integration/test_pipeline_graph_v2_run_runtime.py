@@ -15,6 +15,7 @@ from foundry_lite.application.ports.source_management_repository import (
     SourceSyncRunRecord,
 )
 from foundry_lite.application.primitives import _now
+from foundry_lite.application.services.quicksearch_results import SearchOptions
 from foundry_lite.domain.context import RequestContext, demo_admin_context
 from foundry_lite.domain.errors import PermissionDenied
 from foundry_lite.infrastructure import schema as db
@@ -728,6 +729,11 @@ def test_graph_v2_pdf_run_commits_extract_chunks_and_dataset_with_exact_media_pi
     engineer = RequestContext(actor_user_id="engineer-no-membership-resolver", roles=("data_engineer",))
     with pytest.raises(PermissionDenied, match="principal-set membership resolver"):
         foundry.datasets.preview(output_ref, ctx=engineer)
+    for options in (SearchOptions(output_ref), SearchOptions(output_ref, mode="full"), SearchOptions("")):
+        hidden = foundry.resources.quicksearch(options, ctx=engineer)["items"]
+        assert not any(hit["ref"] == output_ref for hit in hidden)
+        visible = foundry.resources.quicksearch(options, ctx=ctx)["items"]
+        assert any(hit["ref"] == output_ref for hit in visible)
 
 
 def test_graph_v2_document_extract_media_reference_matches_preview_and_resolver_truth(

@@ -3,16 +3,13 @@ import type {
   ProjectFolder,
   ResourceProject,
 } from "@foundry-lite/sdk";
-import {
-  createFoundryLiteClient,
-  idempotencyKey,
-  normalizeFoundryLiteError,
-} from "@foundry-lite/sdk";
+import { idempotencyKey, normalizeFoundryLiteError } from "@foundry-lite/sdk";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { API_BASE_URL, DEMO_CONTEXT } from "@/lib/api";
+import { useBrowserSession } from "@/features/auth/BrowserAuthGate";
+import { notifyFavorites } from "@/components/shell/use-shell-resources";
 import { isActiveOntologyMissingError } from "@/lib/errors";
 
 import { useProjectsQuery } from "./use-projects-query";
@@ -51,6 +48,9 @@ export interface ResourceBrowserState {
   isInitialLoading: boolean;
   isRefreshing: boolean;
   isCatalogEmpty: boolean;
+  canSyncCatalog: boolean;
+  isCatalogLoaded: boolean;
+  isMissingProject: boolean;
   isSyncing: boolean;
   pendingRids: ReadonlySet<string>;
   toggleFavorite: (rid: string) => Promise<void>;
@@ -77,23 +77,14 @@ function withoutKey(
  * 즐겨찾기·휴지통은 서버 API(favorites.set/delete, items.trash/restore)에
  * optimistic update로 연동한다.
  */
-export function useResourceBrowser(): ResourceBrowserState {
+export function useResourceBrowser(
+  initialProjectId: string | null = null,
+): ResourceBrowserState {
   const client = useFoundryLiteClient();
-  /** resources.admin.reconcile은 admin role이 필요해 데모 컨텍스트에 admin을 더한 전용 클라이언트를 쓴다. */
-  const adminClient = useMemo(
-    () =>
-      createFoundryLiteClient({
-        baseUrl: API_BASE_URL,
-        context: {
-          ...DEMO_CONTEXT,
-          roles: [...(DEMO_CONTEXT.roles ?? []), "admin"],
-        },
-      }),
-    [],
-  );
-
+  const { context } = useBrowserSession();
+  const canSyncCatalog = context.roles?.includes("admin") ?? false;
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
-    null,
+    initialProjectId,
   );
   const [pendingRids, setPendingRids] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -121,9 +112,9 @@ export function useResourceBrowser(): ResourceBrowserState {
   );
   const activeProject = useMemo(
     () =>
-      projects.find((project) => project.id === selectedProjectId) ??
-      projects[0] ??
-      null,
+      (selectedProjectId === null
+        ? projects[0]
+        : projects.find((project) => project.id === selectedProjectId)) ?? null,
     [projects, selectedProjectId],
   );
   const activeProjectId = activeProject?.id ?? null;
@@ -392,6 +383,7 @@ export function useResourceBrowser(): ResourceBrowserState {
             idempotencyKey: idempotencyKey("resources.favorites.delete", rid),
           });
         }
+        notifyFavorites();
         await itemsQuery.reload();
       } catch (caught) {
         const error = normalizeFoundryLiteError(caught);
@@ -496,9 +488,10 @@ export function useResourceBrowser(): ResourceBrowserState {
   );
 
   const syncCatalog = useCallback(async () => {
+    if (!canSyncCatalog) return;
     setIsSyncing(true);
     try {
-      const result = await adminClient.resources.admin.reconcile(
+      const result = await client.resources.admin.reconcile(
         { projectId: activeProjectId },
         {
           idempotencyKey: idempotencyKey(
@@ -522,7 +515,8 @@ export function useResourceBrowser(): ResourceBrowserState {
       setIsSyncing(false);
     }
   }, [
-    adminClient,
+    client,
+    canSyncCatalog,
     activeProjectId,
     projectsQuery.reload,
     foldersQuery.reload,
@@ -532,6 +526,11 @@ export function useResourceBrowser(): ResourceBrowserState {
   return {
     projects,
     activeProject,
+    canSyncCatalog,
+    isCatalogLoaded:
+      !!projectsQuery.data && !!itemsQuery.data && !!foldersQuery.data,
+    isMissingProject:
+      !!projectsQuery.data && selectedProjectId !== null && !activeProject,
     selectProject: setSelectedProjectId,
     folders,
     rows,

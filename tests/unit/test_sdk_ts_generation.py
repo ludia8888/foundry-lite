@@ -456,7 +456,7 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
     assert ts_surface["resources"] == {
         "projects": ["list", "create", "get", "listGrants", "upsertGrant"],
         "folders": ["list", "create", "move", "trash", "restore"],
-        "items": ["search", "get", "register", "move", "trash", "restore"],
+        "items": ["search", "quicksearch", "get", "register", "move", "trash", "restore"],
         "favorites": ["set", "delete"],
         "trash": ["list", "restore"],
         "admin": ["reconcile"],
@@ -644,7 +644,7 @@ def test_sdk_generator_emits_pending_route_client_methods() -> None:
     assert surface["resources"] == {
         "projects": ["list", "create", "get", "listGrants", "upsertGrant"],
         "folders": ["list", "create", "move", "trash", "restore"],
-        "items": ["search", "get", "register", "move", "trash", "restore"],
+        "items": ["search", "quicksearch", "get", "register", "move", "trash", "restore"],
         "favorites": ["set", "delete"],
         "trash": ["list", "restore"],
         "admin": ["reconcile"],

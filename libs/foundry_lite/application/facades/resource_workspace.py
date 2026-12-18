@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from foundry_lite.application.services.quicksearch import QuicksearchService
+from foundry_lite.application.services.quicksearch_results import QuicksearchResult, SearchOptions
 from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.observability.tracing import trace_public_methods
@@ -13,8 +15,12 @@ from foundry_lite.observability.tracing import trace_public_methods
 class ResourceWorkspace:
     """Compass-style project and resource browser entrypoint."""
 
-    def __init__(self, resources: ResourceCatalogService) -> None:
+    def __init__(self, resources: ResourceCatalogService, quicksearch: QuicksearchService) -> None:
         self._resources = resources
+        self._quicksearch = quicksearch
+
+    def quicksearch(self, options: SearchOptions, *, ctx: RequestContext) -> QuicksearchResult:
+        return self._quicksearch.query_quicksearch(options, ctx=ctx)
 
     def create_project(
         self,

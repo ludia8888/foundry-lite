@@ -14,13 +14,15 @@ def project_dataset_serving_rows(
 ) -> list[TabularRow]:
     """Hide storage-derived columns when a Pipeline output contract is present."""
 
-    columns = transaction_metadata.get("servingColumns")
-    fieldnames = _serving_fieldnames(columns)
-    if not fieldnames:
-        fieldnames = _schema_fieldnames(schema_contract.get("columns"))
+    fieldnames = serving_fieldnames(transaction_metadata.get("servingColumns"), schema_contract.get("columns"))
     if not fieldnames:
         return [dict(row) for row in rows]
     return [{field: row.get(field) for field in fieldnames} for row in rows]
+
+
+def serving_fieldnames(serving_columns: object, schema_columns: object) -> tuple[str, ...]:
+    """The identical visible shape is used for preview and authorized column discovery."""
+    return _serving_fieldnames(serving_columns) or _schema_fieldnames(schema_columns)
 
 
 def _serving_fieldnames(value: object) -> tuple[str, ...]:

@@ -124,7 +124,21 @@ test("Projects screen creates a project and folder, then manages a synced resour
   expect(folder.status).toBe("active");
   await expect(page.getByText(folderName).first()).toBeVisible();
 
-  await page.getByRole("button", { name: /카탈로그 동기화/ }).first().click();
+  await expect(page.getByRole("button", { name: /카탈로그 동기화/ }).first()).toBeDisabled();
+  const reconcileAs = (roles: string) =>
+    page.request.post(`${API_BASE_URL}/api/resources/reconcile`, {
+      headers: {
+        ...DEMO_HEADERS,
+        "X-Roles": roles,
+        "Idempotency-Key": `reconcile-${project.id}-${roles.slice(0, 3)}`,
+      },
+      data: { projectId: project.id },
+    });
+  const denied = await reconcileAs(DEMO_HEADERS["X-Roles"]);
+  expect(denied.status()).toBe(403);
+  const synced = await reconcileAs("admin");
+  expect(synced.ok()).toBe(true);
+  await page.getByRole("button", { name: "새로고침", exact: true }).first().click();
   await expect
     .poll(async () =>
       (await listResources(page, project.id)).filter((item) => item.status === "active").length,

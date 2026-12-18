@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Header, Query, Request
+from foundry_lite.application.services.quicksearch_results import SearchMode, SearchOptions
 from foundry_lite.domain.errors import FoundryLiteError
+from pydantic import BaseModel, ConfigDict, Field
 
 from foundry_lite_api import runtime
 from foundry_lite_api.errors import _handle_error
@@ -164,6 +166,33 @@ def restore_project_folder(
         return runtime.foundry.resources.restore_folder(
             project_id, folder_id, idempotency_key=idempotency_key, ctx=_ctx(request)
         )
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+class QuicksearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    query: str = Field(default="", max_length=256)
+    mode: SearchMode = "jump"
+    limit: int = Field(default=16, ge=1, le=200)
+    project_id: str | None = Field(default=None, alias="projectId", min_length=1, max_length=256)
+    is_favorites_only: bool = Field(default=False, alias="onlyFavorites")
+    is_trash_only: bool = Field(default=False, alias="onlyTrashed")
+
+
+@router.post("/api/resources/quicksearch")
+def quicksearch(request: Request, payload: QuicksearchRequest) -> JsonObject:
+    options = SearchOptions(
+        query=payload.query.strip(),
+        mode=payload.mode,
+        limit=payload.limit,
+        project_id=payload.project_id,
+        is_favorites_only=payload.is_favorites_only,
+        is_trash_only=payload.is_trash_only,
+    )
+    try:
+        return dict(runtime.foundry.resources.quicksearch(options, ctx=_ctx(request)))
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
 

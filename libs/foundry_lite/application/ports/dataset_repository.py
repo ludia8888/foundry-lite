@@ -34,6 +34,22 @@ class DatasetRow(TypedDict):
     updated_at: str
 
 
+class DatasetSearchRow(TypedDict):
+    """Search metadata, excluding storage addresses and data rows."""
+
+    id: str
+    namespace: str
+    name: str
+    description: str | None
+    classification: str | None
+    updated_at: str
+    version_id: str | None
+    transaction_id: str | None
+    security_contract: object
+    serving_columns: object
+    schema_columns: object
+
+
 class DatasetRepository(Protocol):
     """DB boundary for dataset registry metadata."""
 
@@ -87,4 +103,8 @@ class DatasetRepository(Protocol):
 
     def list_active_datasets(self, *, tenant_id: str) -> list[DatasetRow]:
         """Return all active dataset rows for one tenant in stable order."""
+        ...
+
+    def list_dataset_search_rows(self, *, tenant_id: str, limit: int) -> list[DatasetSearchRow]:
+        """Return latest serving and security evidence in one tenant-scoped query."""
         ...

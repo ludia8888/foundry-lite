@@ -35,10 +35,17 @@ import {
 } from "./pipeline-model";
 import { usePipelineActions } from "./use-pipeline-actions";
 import { usePipelineWorkbench } from "./use-pipeline-workbench";
+import { useSearchParams } from "react-router";
 
 /** Pipeline Builder: 편집(그래프) / 제안(리뷰+diff) / 히스토리(버전·배포·run) 문서 탭 구조. */
 export default function PipelinesPage() {
-  const workbench = usePipelineWorkbench();
+  const [params] = useSearchParams();
+  const target = params.get("branchId") || null;
+  return <PipelineWorkspace key={target} initialBranchId={target} />;
+}
+
+function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null }) {
+  const workbench = usePipelineWorkbench(initialBranchId);
   const [activeView, setActiveView] = useState<BuilderView>("edit");
   const [interactionMode, setInteractionMode] =
     useState<CanvasInteractionMode>("pan");
