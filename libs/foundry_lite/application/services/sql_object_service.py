@@ -19,8 +19,9 @@ from foundry_lite.application.services.sql_object_catalog import (
     SqlOntology,
 )
 from foundry_lite.application.services.sql_studio_results import DatasetSqlResult, result_checksum, sample_info
+from foundry_lite.application.services.workspace_identity import require_workspace_user
 from foundry_lite.domain.context import RequestContext
-from foundry_lite.domain.errors import ConflictDetected, PermissionDenied, ValidationFailed
+from foundry_lite.domain.errors import ConflictDetected, ValidationFailed
 
 _MAX_ROWS = 10_000
 
@@ -83,8 +84,7 @@ class SqlObjectService(CoreService):
         )
 
     def _require_object_sql_user(self, ctx: RequestContext) -> None:
-        if ctx.application_id is not None or ctx.token_scopes or not ctx.actor_user_id.strip():
-            raise PermissionDenied("object SQL requires a user")
+        require_workspace_user(ctx)
         self.policy.require(ctx, "ontology:read")
         self.policy.require(ctx, "object:read")
 

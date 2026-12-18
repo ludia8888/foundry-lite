@@ -32,8 +32,9 @@ from foundry_lite.application.services.sql_worksheet_documents import (
     personal_draft,
     validate_document,
 )
+from foundry_lite.application.services.workspace_identity import require_workspace_user
 from foundry_lite.domain.context import RequestContext
-from foundry_lite.domain.errors import ConflictDetected, NotFound, PermissionDenied, ValidationFailed
+from foundry_lite.domain.errors import ConflictDetected, NotFound, ValidationFailed
 
 _READ = "sql:worksheet:read"
 _WRITE = "sql:worksheet:write"
@@ -46,8 +47,7 @@ class SqlWorksheetService(CoreService):
     resource_catalog_service: ResourceCatalogService
 
     def _actor(self, ctx: RequestContext, *, is_write: bool = False) -> None:
-        if ctx.application_id is not None or not ctx.actor_user_id.strip():
-            raise PermissionDenied("a SQL worksheet requires a user")
+        require_workspace_user(ctx)
         self.policy.require(ctx, _READ)
         if is_write:
             self.policy.require(ctx, _WRITE)

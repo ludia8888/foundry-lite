@@ -28,6 +28,7 @@ from foundry_lite.application.services.sql_studio_results import (
     scan_info,
 )
 from foundry_lite.application.services.transform_workspace_service import TransformWorkspaceService
+from foundry_lite.application.services.workspace_identity import require_workspace_user
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import ConflictDetected, NotFound, PermissionDenied, ValidationFailed
 
@@ -48,8 +49,7 @@ class SqlStudioService(CoreService):
     resource_catalog_service: ResourceCatalogService
 
     def sql_permissions(self, *, ctx: RequestContext) -> SqlPermissions:
-        if ctx.application_id is not None or not ctx.actor_user_id.strip():
-            raise PermissionDenied("SQL Studio requires a user")
+        require_workspace_user(ctx)
         can_read = self.policy.decide(ctx, "dataset:read").allowed
         query = can_read and self.policy.decide(ctx, "sql:query").allowed
         preview = query or (can_read and self.policy.decide(ctx, "sql:preview").allowed)

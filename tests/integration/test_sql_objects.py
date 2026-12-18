@@ -96,11 +96,17 @@ def test_rejects_stale_version_untrusted_identity_other_tenant_and_mode_mixing(
         replace(demo_admin_context(), application_id="client"),
         replace(demo_admin_context(), token_scopes=("objects:read:Customer",)),
         replace(demo_admin_context(), actor_user_id=" "),
+        replace(demo_admin_context(), is_human_oauth=False),
+        replace(demo_admin_context(), originating_service_principal_id="service"),
     ):
         with pytest.raises(PermissionDenied):
             foundry.sql_objects.query_objects_sql(sql, ctx=identity)
         with pytest.raises(PermissionDenied):
             foundry.sql_objects.object_sql_catalog(ctx=identity)
+        with pytest.raises(PermissionDenied):
+            foundry.transforms.query_datasets("SELECT * FROM clean.orders", ctx=identity)
+        with pytest.raises(PermissionDenied):
+            foundry.worksheets.list_worksheets(ctx=identity)
     assert client.post(QUERY, json={"sql": sql, "ontologyVersionId": "old"}).status_code == 409
     for overrides in ({"limit": 1001}, {"versions": {"clean.orders": "v1"}}, {"sampleRows": 1}):
         assert client.post(QUERY, json={"sql": sql, **overrides}).status_code == 422
