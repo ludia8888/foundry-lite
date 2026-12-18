@@ -37,6 +37,8 @@ interface ResourceNavProps {
   counts: ResourceNavCounts;
   /** 검색 중이면 카테고리별 카운트가 매치 수로 바뀌고 검색 결과 행이 나타난다. */
   matchCounts?: OntologySearchMatchCounts | null;
+  showAll?: boolean;
+  onShowAll?: () => void;
   onSelectSection: (section: OntologySection) => void;
 }
 
@@ -97,6 +99,8 @@ export function ResourceNav({
   section,
   counts,
   matchCounts = null,
+  showAll = false,
+  onShowAll,
   onSelectSection,
 }: ResourceNavProps) {
   const isSearching = matchCounts !== null;
@@ -137,7 +141,7 @@ export function ResourceNav({
     : 0;
 
   const renderEntry = (entry: NavEntry) => {
-    const isSelected = entry.section === section;
+    const isSelected = !showAll && entry.section === section;
     const matchCount =
       isSearching && entry.section !== "overview"
         ? matchCounts[entry.section as Exclude<OntologySection, "overview">]
@@ -203,13 +207,25 @@ export function ResourceNav({
       </div>
       {isSearching ? (
         <div className="border-t py-0.5">
-          <div className="flex h-10 w-full items-center gap-2.5 rounded-[3px] bg-[#fafbff] px-3 text-left text-[13px] font-medium text-[#325caa] ring-1 ring-[#4c90f0] ring-inset">
+          <button
+            type="button"
+            onClick={onShowAll}
+            aria-pressed={showAll}
+            className={cn(
+              "flex h-10 w-full items-center gap-2.5 rounded-[3px] px-3 text-left text-[13px] font-medium hover:bg-muted",
+              showAll &&
+                "bg-[#fafbff] text-[#325caa] ring-1 ring-[#4c90f0] ring-inset",
+            )}
+          >
             <Search className="size-4 shrink-0 text-[#325caa]" />
             <span className="min-w-0 flex-1 truncate">검색 결과</span>
-            <NavCountBadge isSelected testId="ontology-nav-match-total">
+            <NavCountBadge
+              isSelected={showAll}
+              testId="ontology-nav-match-total"
+            >
               {totalMatches}
             </NavCountBadge>
-          </div>
+          </button>
         </div>
       ) : null}
       <div className="border-t py-0.5">

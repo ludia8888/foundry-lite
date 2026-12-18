@@ -3,8 +3,8 @@ import type {
   FoundryLiteOntologyBranchCreatePayload,
   FoundryLiteOntologyBranchMutationsState,
 } from "@foundry-lite/sdk/react";
-import { Box, ChevronDown, GitBranch, Search, X } from "lucide-react";
-import { useState } from "react";
+import { Box, ChevronDown, GitBranch, X } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import { ErrorState } from "@/components/shared/ErrorState";
 import { StatusPill } from "@/components/shared/StatusPill";
@@ -35,14 +35,13 @@ export type OntologyTab = "ontology" | "proposals";
 interface OntologyToolbarProps {
   tab: OntologyTab;
   versionLabel: string | null;
-  search: string;
+  searchControl: ReactNode;
   isDraftDirty: boolean;
   /** 편집 중인 열린 브랜치 이름 — 있으면 다크 브랜치 바를 표시한다. */
   editingBranchName: string | null;
   isSavingToBranch: boolean;
   createMutation: FoundryLiteOntologyBranchMutationsState["create"];
   onTabChange: (tab: OntologyTab) => void;
-  onSearchChange: (search: string) => void;
   onDiscardDraft: () => void;
   onReturnToMain: () => void;
   onSaveToBranch: () => void;
@@ -55,13 +54,12 @@ interface OntologyToolbarProps {
 export function OntologyToolbar({
   tab,
   versionLabel,
-  search,
+  searchControl,
   isDraftDirty,
   editingBranchName,
   isSavingToBranch,
   createMutation,
   onTabChange,
-  onSearchChange,
   onDiscardDraft,
   onReturnToMain,
   onSaveToBranch,
@@ -103,21 +101,23 @@ export function OntologyToolbar({
             <X className="size-3" />
             메인 브랜치로 돌아가기
           </button>
-          <div className="flex flex-1 items-center justify-center gap-1.5">
-            <span className="text-[#8f99a8]">브랜치 편집 중</span>
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5">
+            <span className="text-[#8f99a8] max-md:hidden">브랜치 편집 중</span>
             <GitBranch className="size-3 text-[#c5cbd3]" />
-            <span className="font-medium text-white">{editingBranchName}</span>
+            <span className="truncate font-medium text-white">
+              {editingBranchName}
+            </span>
             <ChevronDown className="size-3 text-[#8f99a8]" />
           </div>
-          <span className="w-[132px]" aria-hidden />
+          <span className="w-[132px] max-md:hidden" aria-hidden />
         </div>
       ) : null}
-      <div className="flex h-12 items-center gap-2 border-b bg-card pr-3">
-        <div className="flex h-full w-12 shrink-0 items-center justify-center border-r bg-[#eff3fc] text-primary">
+      <div className="flex h-12 items-center gap-2 border-b bg-card pr-3 whitespace-nowrap max-md:px-2 max-sm:gap-1">
+        <div className="flex h-full w-12 shrink-0 max-md:hidden items-center justify-center border-r bg-[#eff3fc] text-primary">
           <Box className="size-4.5" />
         </div>
         <DropdownMenu>
-          <DropdownMenuTrigger className="flex h-7 items-center gap-1 rounded px-2 text-xs font-medium text-primary hover:bg-primary/10">
+          <DropdownMenuTrigger className="flex h-7 max-md:hidden items-center gap-1 rounded px-2 text-xs font-medium text-primary hover:bg-primary/10">
             온톨로지
             <ChevronDown className="size-3.5" />
           </DropdownMenuTrigger>
@@ -140,7 +140,7 @@ export function OntologyToolbar({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Separator orientation="vertical" className="mx-1 h-5" />
+        <Separator orientation="vertical" className="mx-1 h-5 max-md:hidden" />
         <div className="flex items-center gap-1">
           {(
             [
@@ -153,7 +153,7 @@ export function OntologyToolbar({
               type="button"
               onClick={() => onTabChange(id)}
               className={cn(
-                "h-7 rounded px-2.5 text-xs text-primary",
+                "h-7 rounded px-2.5 text-xs text-primary max-sm:px-1.5",
                 tab === id ? "bg-[#d6e4f8] font-medium" : "hover:bg-primary/10",
               )}
             >
@@ -162,38 +162,25 @@ export function OntologyToolbar({
           ))}
         </div>
         <div className="flex min-w-0 flex-1 justify-center">
-          <div className="relative w-64">
-            <Search className="absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="리소스 검색…"
-              className={cn("h-7 bg-[#f6f7f9] pl-7 text-xs", search && "pr-12")}
-            />
-            {search ? (
-              <button
-                type="button"
-                onClick={() => onSearchChange("")}
-                className="absolute top-1/2 right-2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
-              >
-                지우기
-              </button>
-            ) : null}
-          </div>
+          {searchControl}
         </div>
         <Button
           size="sm"
           variant="secondary"
-          className="text-muted-foreground"
+          className={cn(
+            "text-muted-foreground max-sm:px-2",
+            !isDraftDirty && "max-md:hidden",
+          )}
           disabled={!isDraftDirty}
           onClick={onDiscardDraft}
         >
-          변경 취소
+          <X className="sm:hidden" />
+          <span className="max-sm:sr-only">변경 취소</span>
         </Button>
         {editingBranchName ? (
           <Button
             size="sm"
-            className="bg-success text-success-foreground hover:bg-success/90"
+            className="bg-success text-success-foreground hover:bg-success/90 max-sm:px-2"
             disabled={!isDraftDirty || isSavingToBranch}
             onClick={onSaveToBranch}
           >
@@ -203,7 +190,7 @@ export function OntologyToolbar({
         ) : (
           <Button
             size="sm"
-            className="bg-success text-success-foreground hover:bg-success/90"
+            className="bg-success text-success-foreground hover:bg-success/90 max-sm:px-2"
             onClick={handleOpenCreate}
           >
             <GitBranch />
@@ -250,7 +237,7 @@ export function OntologyToolbar({
               </Button>
               <Button
                 size="sm"
-                className="bg-success text-success-foreground hover:bg-success/90"
+                className="bg-success text-success-foreground hover:bg-success/90 max-sm:px-2"
                 disabled={
                   branchName.trim().length === 0 || createMutation.isRunning
                 }

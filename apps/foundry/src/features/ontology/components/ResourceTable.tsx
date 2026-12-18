@@ -187,7 +187,7 @@ export function ResourceTable({
           <ListFilter className="size-4 text-muted-foreground" />
         </div>
       </div>
-      <table className="w-full border-collapse text-[13px]">
+      <table className="w-full border-collapse text-[13px] max-sm:table-fixed max-sm:[&_tr>:nth-child(n+3)]:hidden">
         <thead>
           <tr className="border-y bg-[#f6f7f9]">
             <th className="w-10 px-3" />
@@ -246,7 +246,7 @@ export function ResourceTable({
                   <td className="px-1 align-middle">
                     <span className="flex items-center gap-3">
                       <ResourceKindIcon kind={row.kind} />
-                      <span className="min-w-0">
+                      <span className="min-w-0 flex-1">
                         <span className="block truncate text-[13px] font-medium">
                           <HighlightedText
                             text={row.displayName}
@@ -261,6 +261,12 @@ export function ResourceTable({
                             />
                           </span>
                         ) : null}
+                        <span className="mt-0.5 hidden items-center gap-1 max-sm:flex">
+                          <ResourceStatusPill status={row.status} />
+                          <ResourceVisibilityPill
+                            isRestricted={row.isRestricted}
+                          />
+                        </span>
                       </span>
                     </span>
                   </td>

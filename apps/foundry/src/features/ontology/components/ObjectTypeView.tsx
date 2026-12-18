@@ -40,6 +40,8 @@ import { PropertyEditorForm } from "./PropertyEditorForm";
 import { ResourceKindIcon } from "./ResourceTable";
 
 interface ObjectTypeViewProps {
+  initialProperty?: string;
+  identity?: { rid: string; id: string };
   apiName: string;
   objectView: FoundryLiteOntologyObjectView | null;
   catalog: OntologyCatalog | null;
@@ -66,6 +68,8 @@ interface ObjectTypeViewProps {
  */
 export function ObjectTypeView({
   apiName,
+  initialProperty,
+  identity,
   objectView,
   catalog,
   versionLabel,
@@ -80,8 +84,12 @@ export function ObjectTypeView({
   onOntologyChanged,
   onBack,
 }: ObjectTypeViewProps) {
-  const [section, setSection] = useState<ObjectTypeSection>("overview");
-  const [selectedProperty, setSelectedProperty] = useState<string | null>(null);
+  const [section, setSection] = useState<ObjectTypeSection>(
+    initialProperty ? "properties" : "overview",
+  );
+  const [selectedProperty, setSelectedProperty] = useState<string | null>(
+    initialProperty ?? null,
+  );
   const [isNewPropertyOpen, setIsNewPropertyOpen] = useState(false);
 
   const draft = useMemo(
@@ -140,7 +148,7 @@ export function ObjectTypeView({
 
   if (!draftObject) {
     return (
-      <div className="flex min-h-0 flex-1 items-start gap-3">
+      <div className="flex min-h-0 min-w-0 flex-1 items-start gap-3 max-lg:w-full max-lg:flex-none max-md:flex-col max-md:items-stretch">
         <EmptyState
           title="객체 타입을 찾을 수 없습니다"
           description="선택한 객체 타입이 현재 드래프트에 없습니다."
@@ -162,7 +170,7 @@ export function ObjectTypeView({
   const displayName = draftObject.displayName ?? draftObject.apiName;
 
   return (
-    <div className="flex min-h-0 flex-1 items-start gap-3">
+    <div className="flex min-h-0 min-w-0 flex-1 items-start gap-3 max-lg:w-full max-lg:flex-none max-md:flex-col max-md:items-stretch">
       <ObjectTypeSectionNav
         displayName={displayName}
         objectCountLabel={objectCountLabel}
@@ -176,7 +184,7 @@ export function ObjectTypeView({
         onBack={onBack}
       />
 
-      <main className="min-w-0 flex-1 space-y-3">
+      <main className="min-w-0 flex-1 space-y-3 max-md:flex-none">
         <div className="rounded border bg-card p-4">
           <div className="flex items-start gap-2.5">
             <ResourceKindIcon
@@ -193,7 +201,7 @@ export function ObjectTypeView({
               <div className="text-xs text-muted-foreground">
                 Object type · {objectView?.propertyCount ?? 0} properties
               </div>
-              <div className="mt-2 flex items-center gap-2">
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded bg-[#eff0f2] px-1.5 py-0.5 text-[11px] text-foreground/80">
                   <span className="size-3 rounded-[2px] bg-primary" />
                   기본 온톨로지
@@ -215,6 +223,7 @@ export function ObjectTypeView({
 
         {section === "overview" ? (
           <ObjectTypeOverviewForm
+            identity={identity}
             draftObject={draftObject}
             objectView={objectView}
             catalog={catalog}
@@ -231,8 +240,8 @@ export function ObjectTypeView({
         ) : null}
 
         {section === "properties" ? (
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1 rounded border bg-card">
+          <div className="flex items-start gap-3 max-lg:flex-col-reverse max-lg:items-stretch">
+            <div className="min-w-0 flex-1 rounded border bg-card max-lg:flex-none">
               <div className="flex h-11 items-center gap-2 px-3">
                 <span className="text-[13px] font-semibold">속성</span>
                 <span className="rounded bg-[#eff0f2] px-1.5 py-0.5 font-mono text-[11px] text-foreground/70">
@@ -282,7 +291,15 @@ export function ObjectTypeView({
                   const property = draftObject.properties.find(
                     (item) => item.apiName === selectedProperty,
                   );
-                  if (!property) return null;
+                  if (!property)
+                    return (
+                      <p
+                        role="alert"
+                        className="rounded border bg-card p-3 text-xs text-muted-foreground"
+                      >
+                        현재 초안에서 이 속성을 찾을 수 없습니다.
+                      </p>
+                    );
                   return (
                     <PropertyEditorForm
                       property={property}

@@ -74,16 +74,16 @@ export function ObjectTypeSectionNav({
   onBack,
 }: ObjectTypeSectionNavProps) {
   return (
-    <aside className="w-[200px] shrink-0 overflow-hidden rounded border bg-card">
+    <aside className="w-[200px] shrink-0 overflow-hidden rounded border bg-card max-md:flex max-md:w-full max-md:items-center max-md:justify-between max-md:gap-3 max-md:pr-2">
       <button
         type="button"
         onClick={onBack}
-        className="flex h-9 w-full items-center gap-1.5 px-3 text-left text-xs text-muted-foreground hover:text-foreground"
+        className="flex h-9 w-full items-center gap-1.5 px-3 max-md:w-auto max-md:shrink-0 text-left text-xs text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-3.5" />
         객체 타입
       </button>
-      <div className="flex items-center gap-2 px-3 pb-3">
+      <div className="flex items-center gap-2 px-3 pb-3 max-md:hidden">
         <ResourceKindIcon kind="objectType" className="size-11 rounded-[4px]" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[15px] font-bold leading-tight">
@@ -95,7 +95,22 @@ export function ObjectTypeSectionNav({
         </div>
         <CircleCheck className="size-4 shrink-0 fill-[#38895b] text-white" />
       </div>
-      <nav className="p-1.5">
+      <select
+        aria-label="객체 세부 화면"
+        value={section}
+        className="min-w-0 rounded border bg-card p-1 text-xs md:hidden"
+        onChange={(event) => {
+          const next = SECTIONS.find((item) => item.id === event.target.value);
+          if (next) onSelectSection(next.id);
+        }}
+      >
+        {SECTIONS.map((item) => (
+          <option value={item.id} key={item.id}>
+            {item.label}
+          </option>
+        ))}
+      </select>
+      <nav className="p-1.5 max-md:hidden">
         {SECTIONS.map((item) => {
           const Icon = item.icon;
           const isSelected = item.id === section;

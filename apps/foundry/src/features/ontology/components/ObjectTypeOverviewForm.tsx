@@ -6,6 +6,8 @@ import type {
 import type { FoundryLiteOntologyObjectView } from "@foundry-lite/sdk/react";
 import { Eye, KeyRound, Pencil, PlusCircle } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Link } from "react-router";
+import { ontologyUrl } from "../lib/catalog-search";
 
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
@@ -26,10 +28,12 @@ function MetaRow({
   isMono?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-[128px_1fr] items-start gap-2 py-1.5">
+    <div className="grid grid-cols-[128px_minmax(0,1fr)] max-sm:grid-cols-[96px_minmax(0,1fr)] items-start gap-2 py-1.5">
       <span className="pt-0.5 text-xs text-[#9da4af]">{label}</span>
       <div
-        className={isMono ? "min-w-0 font-mono text-[11px]" : "min-w-0 text-xs"}
+        className={
+          isMono ? "min-w-0 font-mono text-[11px] break-all" : "min-w-0 text-xs"
+        }
       >
         {children}
       </div>
@@ -54,6 +58,7 @@ function StatusRow({
 }
 
 interface ObjectTypeOverviewFormProps {
+  identity?: { rid: string; id: string };
   draftObject: OntologyDraftObjectType;
   objectView: FoundryLiteOntologyObjectView | null;
   catalog: OntologyCatalog | null;
@@ -74,6 +79,7 @@ interface ObjectTypeOverviewFormProps {
  * 하단 Properties · Action types 2열 카드.
  */
 export function ObjectTypeOverviewForm({
+  identity,
   draftObject,
   objectView,
   catalog,
@@ -129,17 +135,20 @@ export function ObjectTypeOverviewForm({
           </MetaRow>
           <Separator className="my-2" />
           <MetaRow label="RID" isMono>
-            {objectView
-              ? truncateMiddle(
-                  `ri.ontology.main.object-type.${objectView.apiName}`,
-                  40,
-                )
-              : "—"}
+            {identity ? (
+              <span className="select-all break-all" title={identity.rid}>
+                {identity.rid}
+              </span>
+            ) : (
+              "—"
+            )}
           </MetaRow>
           <MetaRow label="ID" isMono>
-            {objectView
-              ? truncateMiddle(`generated-${objectView.apiName}`, 40)
-              : draftObject.apiName}
+            {identity ? (
+              <span className="select-all break-all">{identity.id}</span>
+            ) : (
+              "—"
+            )}
           </MetaRow>
         </div>
 
@@ -220,9 +229,15 @@ export function ObjectTypeOverviewForm({
                     className="flex items-center gap-2 py-1 text-xs"
                   >
                     <Pencil className="size-3.5 text-primary" />
-                    <span className="min-w-0 flex-1 truncate">
+                    <Link
+                      className="min-w-0 flex-1 truncate text-primary hover:underline"
+                      to={ontologyUrl({
+                        kind: "actionType",
+                        apiName: action.apiName,
+                      })}
+                    >
                       {action.displayName}
-                    </span>
+                    </Link>
                   </li>
                 ))}
               </ul>

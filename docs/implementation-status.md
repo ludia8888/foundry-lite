@@ -75,6 +75,12 @@ ChatGPT Pilot 생성의 현재 경계: `project:<id>`를 선택한 Builder MCP �
 
 로컬 식별자는 버전별로 달라질 수 있다. 입력과 관계의 양쪽 객체는 각각 최대 10,000행이며 합계 16 MiB를 넘으면 조회를 거부한다. 결과는 1,000행과 4 MiB까지 제공한다. 전체 Spark 문법, 변수, 인터페이스 조회, 파생 연결 집계 속성, 객체 CSV 내보내기와 미공개 브랜치 조회는 남아 있다.
 
+### 온톨로지 관리 화면의 통합 검색과 이동 (partial)
+
+[탐색 문서](https://www.palantir.com/docs/foundry/ontology-manager/navigation)와 [온톨로지 관리 화면](https://www.palantir.com/docs/foundry/ontology-manager/overview)을 기준으로 헤더 검색, 일치 필드 강조, 종류별 결과 수, 객체와 속성 편집기를 대조했다. Cmd/Ctrl+K로 연 뒤 위아래 방향키로 미리 보고 Enter로 연다. Cmd/Ctrl+J는 전체 앱 검색이다. 객체, 속성, 링크, 액션, 인터페이스, 함수를 주소로 다시 열 수 있다. 좁은 화면은 메뉴를 접고 상세 정보를 한 열로 보여준다.
+
+`apps/foundry/src/features/ontology/lib/catalog-search.ts`는 활성 카탈로그에서 이름과 별칭, 원본 열과 API 이름을 찾는다. 식별자는 같은 활성 버전에서 사용자에게 허용된 객체 SQL 목록과 대조한다. `tests/sdk/ontology_catalog_model.mjs`는 검색 순서, 특수 문자와 버전 불일치를 검사한다. `tests/e2e-foundry/ontology-navigation-flow.spec.ts`는 검색과 새로고침, 종류별 결과, 상세 이동과 작은 화면을 확인한다. 대화창은 최대 100개를 보여 주고 전체 결과는 60개씩 나눈다. 공유 속성, 색인 상태 필터, 최근 편집 메뉴와 미공개 초안 검색은 남아 있다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외
