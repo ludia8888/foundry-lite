@@ -1,0 +1,235 @@
+import type { GenericObject } from "@foundry-lite/sdk";
+import type {
+  FoundryLiteOntologyObjectView as View,
+  FoundryLiteOntologyActionView as Action,
+} from "@foundry-lite/sdk/react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Loader2,
+  ShieldCheck,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useGroupAction } from "../hooks/use-group-action";
+import { describeAction, resultLabel } from "../lib/action-selection";
+import { ActionParameterInput } from "./ActionParameterInput";
+import { GroupTargets } from "./GroupTargets";
+
+type Props = {
+  action: Action;
+  version?: string;
+  view: View;
+  rows: GenericObject[];
+  selected: boolean;
+  close: (refresh: boolean) => void;
+};
+
+export function GroupActionForm({
+  action,
+  version,
+  view,
+  rows,
+  selected,
+  close,
+}: Props) {
+  const state = useGroupAction(action, view, rows, version);
+  const { form, plan, finished, busy, receipt, failure } = state;
+  const label = resultLabel(rows.length, selected);
+  const blocked =
+    state.changed ||
+    !!plan?.targets.some(
+      (row) => row.code === "CONFLICT" || row.code === "NOT_FOUND",
+    );
+  const needsRefresh =
+    !!(state.submitted && !state.retry && !state.finished && !busy) || blocked;
+  const cancel = () => {
+    if (!busy) close(!!state.submitted || blocked);
+  };
+  let warning: string | null = null;
+  if (state.reviewError)
+    warning =
+      state.reviewError.status === 403
+        ? "대상이나 작업에 대한 권한을 확인하세요."
+        : "대상과 입력 조건을 확인하지 못했습니다. 다시 시도하세요.";
+  else if (state.changed)
+    warning =
+      "작업 설정이 바뀌었습니다. 새로고침한 뒤 입력과 대상을 다시 확인하세요.";
+  else if (plan && !state.valid)
+    warning = blocked
+      ? "버전이나 열람 범위가 바뀌었습니다. 최신 결과에서 다시 선택하세요."
+      : "확인이 필요한 항목이 있습니다. 모든 항목이 통과해야 함께 적용할 수 있습니다.";
+  else if (state.retry)
+    warning =
+      "처리 결과가 도착하지 않았습니다. 같은 요청으로 처리 여부를 다시 확인하세요.";
+  else if (failure?.status === 409)
+    warning =
+      "검토한 대상이나 작업이 변경되어 적용하지 않았습니다. 새로고침한 뒤 다시 확인하세요.";
+  else if (failure?.status === 403)
+    warning = "대상이나 작업을 볼 수 없습니다. 현재 권한을 확인하세요.";
+  else if (needsRefresh)
+    warning =
+      "일괄 처리 결과를 확인하지 못했습니다. 최신 데이터와 실행 기록을 확인하세요.";
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) cancel();
+      }}
+    >
+      <DialogContent className="max-h-[90dvh] gap-0 overflow-y-auto p-0 text-xs sm:max-w-[580px]">
+        <DialogHeader className="border-b bg-slate-50 px-5 py-4 pr-10 text-left">
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <ShieldCheck className="text-blue-600" size={18} />
+            {action.displayName}
+          </DialogTitle>
+          <DialogDescription className="text-xs">
+            {label} · {describeAction(action)}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 px-5 py-4">
+          <GroupTargets
+            rows={rows}
+            view={view}
+            plan={state.changed ? null : plan}
+            finished={!!finished}
+          />
+          {!finished && (
+            <fieldset className="space-y-3" disabled={busy || state.submitted}>
+              <legend className="mb-2 font-medium">
+                전체 대상에 같은 값 적용
+              </legend>
+              {form.parameterFields
+                .filter((x) => x.isVisible)
+                .map((field) => (
+                  <label key={field.name} className="block space-y-1.5">
+                    <span className="font-medium">
+                      {field.label}
+                      {field.isRequired && (
+                        <span className="ml-1 text-red-600">*</span>
+                      )}
+                    </span>
+                    <ActionParameterInput
+                      field={field}
+                      onChange={(value) => state.edit(field.name, value)}
+                    />
+                    {field.description && (
+                      <span className="block text-slate-500">
+                        {field.description}
+                      </span>
+                    )}
+                    {field.constraintError && (
+                      <span className="block text-red-700">
+                        {field.constraintError}
+                      </span>
+                    )}
+                  </label>
+                ))}
+              {!form.parameterFields.length && (
+                <p className="text-slate-500">추가로 입력할 값이 없습니다.</p>
+              )}
+            </fieldset>
+          )}
+          {warning && (
+            <div
+              role="alert"
+              className="flex gap-2 rounded border border-amber-300 bg-amber-50 p-3 leading-5 text-amber-950"
+            >
+              <AlertTriangle className="mt-0.5 shrink-0" size={15} />
+              <span>{warning}</span>
+            </div>
+          )}
+          {finished && receipt ? (
+            <div
+              className="space-y-2 rounded border border-emerald-200 bg-emerald-50 p-3 text-emerald-900"
+              role="status"
+            >
+              <p className="flex items-center gap-2 font-medium">
+                <CheckCircle2 size={15} />
+                {rows.length}개 항목에 적용했습니다.
+              </p>
+              {receipt.idempotentReplay && (
+                <p>이미 처리된 요청입니다. 이전 결과를 불러왔습니다.</p>
+              )}
+              <p className="break-all font-mono text-[11px]">
+                실행 ID · {receipt.actionRunId}
+              </p>
+            </div>
+          ) : state.valid && !warning && plan ? (
+            <div
+              className="space-y-1 rounded border border-blue-200 bg-blue-50 p-3 text-blue-950"
+              role="status"
+            >
+              <p className="font-semibold">
+                {rows.length}개 항목의 실행 조건을 확인했습니다.
+              </p>
+              <p className="break-words">
+                변경할 속성 · {plan.changedProperties.join(", ")}
+              </p>
+            </div>
+          ) : (
+            !warning && (
+              <p className="leading-5 text-slate-500">
+                먼저 대상별 버전과 실행 조건을 확인합니다. 한 건이라도 충돌하면
+                전체 변경을 취소합니다.
+              </p>
+            )
+          )}
+        </div>
+        <footer className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t bg-white px-5 py-3">
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy}
+            onClick={cancel}
+            variant={finished ? "default" : "outline"}
+          >
+            {finished
+              ? "결과 새로고침"
+              : needsRefresh
+                ? "닫고 새로고침"
+                : "취소"}
+          </Button>
+          {!finished &&
+            !needsRefresh &&
+            (state.valid ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={busy}
+                className="bg-[#2d72d2] text-white hover:bg-[#215db0]"
+                onClick={state.submit}
+              >
+                {state.saving && <Loader2 className="size-3 animate-spin" />}
+                {state.saving
+                  ? "적용 중…"
+                  : state.retry
+                    ? "같은 요청으로 재시도"
+                    : rows.length.toLocaleString("ko-KR") + "개에 적용"}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                className="bg-[#2d72d2] text-white hover:bg-[#215db0]"
+                disabled={!state.canReview}
+                onClick={state.review}
+              >
+                {state.checkRunning && (
+                  <Loader2 className="size-3 animate-spin" />
+                )}
+                {state.checkRunning ? "확인 중…" : "실행 조건 확인"}
+              </Button>
+            ))}
+        </footer>
+      </DialogContent>
+    </Dialog>
+  );
+}

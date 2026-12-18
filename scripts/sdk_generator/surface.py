@@ -389,7 +389,19 @@ def _methods_payload(
 def render_client_surface_json(surface: SdkClientSurface) -> str:
     payload: dict[str, object] = {
         "actions": {
-            "_self": ["list", "get", "schema", "validate", "apply", "plan", "dryRun", "logs", "uploadParameter"],
+            "_self": [
+                "list",
+                "get",
+                "schema",
+                "validate",
+                "apply",
+                "plan",
+                "dryRun",
+                "previewBatch",
+                "applyBatch",
+                "logs",
+                "uploadParameter",
+            ],
             "notificationPolicies": ["list", "get", "create", "update", "disable"],
             "effects": ["list", "get", "cancel", "retry", "reconcile"],
             "branches": ["diff", "object", "link"],

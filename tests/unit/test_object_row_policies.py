@@ -109,9 +109,11 @@ def _prepare_row_policy_demo(
     foundry: FoundryLite,
     tmp_path: Path,
     row_policies: list[dict[str, object]] | None = NA_POLICY,
+    *,
+    orders_csv: str = ORDERS_CSV,
 ) -> RequestContext:
     admin = demo_admin_context()
-    (tmp_path / "rp_orders.csv").write_text(ORDERS_CSV, encoding="utf-8")
+    (tmp_path / "rp_orders.csv").write_text(orders_csv, encoding="utf-8")
     (tmp_path / "rp_customers.csv").write_text(CUSTOMERS_CSV, encoding="utf-8")
     foundry.datasets.ensure("clean.rp_orders", ctx=admin, primary_key=["order_id"])
     foundry.datasets.upload_csv("clean.rp_orders", str(tmp_path / "rp_orders.csv"), ctx=admin)
@@ -352,6 +354,88 @@ def test_action_batch_apply_rejects_hidden_target_as_not_found(foundry: FoundryL
     assert [(failure["objectId"], failure["code"]) for failure in failures] == [("O-2", "NOT_FOUND")]
     # All-or-nothing: the visible target stays untouched too.
     assert foundry.objects.get("Order", "O-1", ctx=admin)["properties"]["status"] == "PENDING"
+
+
+def test_group_review_includes_1000_visible_orders_across_cursors_and_no_hidden_row(
+    foundry: FoundryLite, tmp_path: Path
+) -> None:
+    header = ORDERS_CSV.splitlines()[0] + "\n"
+    rows = "".join(
+        f"R-{i:04d},C-100,{'EU' if i == 500 else 'NA'},PENDING,100,2026-01-01T00:00:00Z\n" for i in range(1001)
+    )
+    _prepare_row_policy_demo(foundry, tmp_path, orders_csv=header + rows)
+    ops = _ops_ctx()
+    first = foundry.objects.query("Order", ctx=ops, limit=500)
+    assert len(first["items"]) == 500 and first["nextCursor"]
+    last = foundry.objects.query("Order", ctx=ops, limit=500, cursor=first["nextCursor"])
+    assert len(last["items"]) == 500 and not last["nextCursor"]
+    targets = [
+        {"object_id": row["objectId"], "expected_object_version": row["objectVersion"]}
+        for row in [*first["items"], *last["items"]]
+    ]
+    plan = foundry.actions.preview_batch(
+        "ApproveRpOrder", object_type="Order", targets=targets, params={"reason": "Visible orders"}, ctx=ops
+    )
+    assert plan["result"] == "VALID" and plan["planHash"]
+    assert [target["objectId"] for target in plan["targets"]] == [f"R-{i:04d}" for i in range(1001) if i != 500]
+    assert foundry.objects.get("Order", "R-1000", ctx=ops)["properties"]["status"] == "PENDING"
+    with pytest.raises(ValidationFailed):
+        foundry.actions.preview_batch(
+            "ApproveRpOrder",
+            object_type="Order",
+            targets=[*targets, {"object_id": "R-0500", "expected_object_version": 1}],
+            params={"reason": "One too many"},
+            ctx=ops,
+        )
+
+
+def test_group_preview_does_not_disclose_hidden_records_and_replay_rechecks_access(
+    foundry: FoundryLite, tmp_path: Path
+) -> None:
+    admin = _prepare_row_policy_demo(foundry, tmp_path)
+    limited = replace(_ops_ctx(), actor_user_id=admin.actor_user_id)
+    target = {
+        "object_id": "O-2",
+        "expected_object_version": foundry.objects.get("Order", "O-2", ctx=admin)["objectVersion"],
+    }
+    params = {"reason": "confirm review"}
+    for object_id in ("O-2", "O-missing"):
+        hidden = foundry.actions.preview_batch(
+            "ApproveRpOrder",
+            object_type="Order",
+            targets=[{**target, "object_id": object_id}],
+            params=params,
+            ctx=limited,
+        )
+        assert hidden["planHash"] is None
+        assert hidden["changedProperties"] == []
+        assert hidden["targets"] == [
+            {"objectId": object_id, "expectedObjectVersion": target["expected_object_version"], "code": "NOT_FOUND"}
+        ]
+    plan = foundry.actions.preview_batch(
+        "ApproveRpOrder", object_type="Order", targets=[target], params=params, ctx=admin
+    )
+    assert plan["planHash"]
+    receipt = foundry.actions.apply_batch(
+        "ApproveRpOrder",
+        object_type="Order",
+        targets=[target],
+        params=params,
+        expected_plan_hash=plan["planHash"],
+        idempotency_key="group-confirm",
+        ctx=admin,
+    )
+    assert receipt["status"] == "succeeded"
+    with pytest.raises(PermissionDenied, match="receipt is no longer available"):
+        foundry.actions.apply_batch(
+            "ApproveRpOrder",
+            object_type="Order",
+            targets=[target],
+            params=params,
+            expected_plan_hash=plan["planHash"],
+            idempotency_key="group-confirm",
+            ctx=limited,
+        )
 
 
 def test_subscription_snapshot_respects_row_policies(foundry: FoundryLite, tmp_path: Path) -> None:

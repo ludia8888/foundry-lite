@@ -40,6 +40,7 @@ type Props = {
   opened?: SavedExploration;
   where: ObjectFilter | undefined;
   selected: ReadonlySet<string>;
+  startAsList?: boolean;
   total: number | null;
   close: () => void;
 };
@@ -80,6 +81,7 @@ export function SaveExploration({
   opened,
   where,
   selected,
+  startAsList,
   total,
   close,
 }: Props) {
@@ -87,7 +89,9 @@ export function SaveExploration({
   const info = opened?.exploration;
   const canEdit = !!info?.canEdit && info.head === opened?.version;
   const [kind, setKind] = useState<SavedExplorationKind>(
-    selected.size || !layout ? "list" : (info?.kind ?? "exploration"),
+    startAsList || selected.size || !layout
+      ? "list"
+      : (info?.kind ?? "exploration"),
   );
   const [mode, setMode] = useState<"matching" | "selected">(
     selected.size ? "selected" : "matching",

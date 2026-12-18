@@ -4225,13 +4225,26 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "actions.previewBatch",
+      "route": "POST /api/actions/{action_type}/preview-batch",
+      "productArea": "action-workspace",
+      "sdkSurface": "actions.previewBatch",
+      "rawRequestPolicy": "named-sdk-only",
+      "requiresIdempotencyKey": false,
+      "operatorEvidence": "Checks current roles, row visibility, per-object versions and conditions before presenting one reviewed group. A valid preview returns a plan hash and does not commit edits.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "actions.generated.applyBatch",
       "route": "POST /api/actions/{action_type}/apply-batch",
       "productArea": "action-workspace",
-      "sdkSurface": "actions.ApproveOrder.applyBatch",
+      "sdkSurface": "actions.applyBatch",
       "rawRequestPolicy": "named-sdk-only",
       "requiresIdempotencyKey": true,
-      "operatorEvidence": "Generated batch action calls include Idempotency-Key and per-target expectedObjectVersion; the all-or-nothing multi-target mutation returns one actionRunId with per-target edit evidence.",
+      "operatorEvidence": "The catalog-based call adds expectedPlanHash. It and the legacy generated calls send Idempotency-Key and per-target expectedObjectVersion. The atomic response contains one actionRunId and per-target edit evidence.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],

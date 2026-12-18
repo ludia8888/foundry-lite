@@ -263,6 +263,26 @@
       "id": "explorer-saved-explorations",
       "url": "https://www.palantir.com/docs/foundry/object-explorer/save-explorations",
       "contract": "Save filters and layout privately or at a shared location. Find explorations in home search or the navigation menu. Sharing the file does not grant access to its data."
+    },
+    {
+      "id": "explorer-actions",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/apply-actions",
+      "contract": "Pass checked objects or the entire current result set into a relevant Action form. Do not prefill ambiguous parameters. More than 1,000 objects are unavailable for an Explorer action. Open in and Export are separate menus."
+    },
+    {
+      "id": "action-use",
+      "url": "https://www.palantir.com/docs/foundry/action-types/use-actions",
+      "contract": "The exploration-view Actions menu shows a name and description with applicable bulk actions above the list shortcut. Object details and Workshop have distinct action contexts."
+    },
+    {
+      "id": "action-permissions",
+      "url": "https://www.palantir.com/docs/foundry/action-types/permissions",
+      "contract": "Distinguish the ability to see the Action Type from being allowed to run it, and enforce the data permissions involved in the edit."
+    },
+    {
+      "id": "action-consistency",
+      "url": "https://www.palantir.com/docs/foundry/action-types/consistency-guarantees",
+      "contract": "Use the documented behavior around object edits and concurrent writes as a comparison point. Local atomicity and retry behavior below are narrower implementation contracts."
     }
   ],
   "capabilities": [
@@ -1465,6 +1485,60 @@
         "Fixed lists store identifiers, never object records. Saving matching rows resolves the current authorized set in the write transaction. The local limit is 5,000 visible identifiers and 1 MiB. Oversized or empty new selections are rejected. Deep or overly broad expressions are rejected before persistence.",
         "Editing the visible selection retains inaccessible identifiers. Restoring an older version preserves its membership. Each read resolves visible identifiers again. History, project folders and version-specific links are local behavior.",
         "Membership selection does not survive closing the browser. Search and favorites use the same recent 200-file library window. Existing ObjectSet links and old dialog semantics remain distinct. No imported Palantir file IDs or native Compass home folders."
+      ]
+    },
+    {
+      "id": "explorer-selection-actions",
+      "status": "partial",
+      "sourceIds": [
+        "object-explorer",
+        "explorer-actions",
+        "action-use",
+        "action-permissions",
+        "action-consistency"
+      ],
+      "publicBehavior": "Launch an applicable action from results with selected objects or all matching objects as input. Present the action name and description and let the user complete the remaining parameters. Recheck permission and edit conditions on submission.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/ObjectExplorerPage.tsx",
+        "apps/foundry/src/features/objects/components/ActionBar.tsx",
+        "apps/foundry/src/features/objects/components/SelectionMenu.tsx",
+        "apps/foundry/src/features/objects/components/ActionTargetPicker.tsx",
+        "apps/foundry/src/features/objects/components/GroupActionForm.tsx",
+        "apps/foundry/src/features/objects/components/GroupTargets.tsx",
+        "apps/foundry/src/features/objects/components/ActionParameterInput.tsx",
+        "apps/foundry/src/features/objects/hooks/use-group-action.ts",
+        "apps/foundry/src/features/objects/lib/action-selection.ts",
+        "apps/foundry/src/features/objects/components/ActionFormDialog.tsx",
+        "apps/api/foundry_lite_api/routers/actions.py",
+        "apps/api/foundry_lite_api/schemas_actions.py",
+        "libs/foundry_lite/application/facades/action_gateway.py",
+        "libs/foundry_lite/application/services/action_batch_validation.py",
+        "libs/foundry_lite/application/services/action_batch_helpers.py",
+        "libs/foundry_lite/application/services/action_batch_service.py",
+        "libs/foundry_lite/application/services/action_definition_service.py",
+        "libs/foundry_lite/application/services/action_catalog_payloads.py",
+        "libs/foundry_lite/application/services/object_store/records.py",
+        "libs/foundry_lite/application/services/action_protocols.py",
+        "scripts/sdk_generator/client.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/object-group-actions-flow.spec.ts",
+        "tests/e2e-foundry/object-explorer-flow.spec.ts",
+        "tests/e2e-foundry/action-direct-flow.spec.ts",
+        "tests/integration/test_action_batch_apply.py",
+        "tests/unit/test_object_row_policies.py",
+        "tests/integration/test_ontology_action_security.py",
+        "tests/unit/test_sdk_ts_generation.py",
+        "tests/sdk/request_contract.mjs",
+        "tests/integration/test_action_contract_v3_apply.py",
+        "tests/integration/test_multi_datasource_objects.py"
+      ],
+      "gaps": [
+        "Only an unambiguous Order-style target with simple setProperty mutations and shared scalar inputs is offered for group review. This local adapter does not implement arbitrary object-reference list bindings, per-row defaults, multi-object rules, additional effects or external writebacks. One result opens the single-action form.",
+        "Resolved membership is frozen as explicit object IDs and expected versions. The form checks membership and count when opened, not a query-wide transaction or continued membership after opening. Later matches are excluded. The menu does not predict all runtime scopes, row or segment policies, or submission criteria.",
+        "The reviewed TypeScript path binds the actor, definition, target versions, order and common payload. The older direct apply-batch API can still be called without a review. The retry key stays in the mounted form. Receipt replay requires current access. Reading and validating do not reserve locks.",
+        "The public menu screenshot is a behavior reference. No claim is made about visual identity, a private implementation, production scale or full public parity."
       ]
     }
   ]

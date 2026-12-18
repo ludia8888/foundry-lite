@@ -6,17 +6,12 @@ import {
   type OsdkActionValidationPayload,
   type OsdkActionType,
 } from "@foundry-lite/sdk";
-import {
-  foundryLiteActionInputText,
-  foundryLiteActionInputType,
-  foundryLiteActionInputValue,
-} from "@foundry-lite/sdk/action-values";
+import { ActionParameterInput } from "./ActionParameterInput";
 import {
   useFoundryLiteMutation,
   useFoundryLiteOsdkClient,
   useFoundryLiteProvidedActionForm,
   useFoundryLiteSession,
-  type FoundryLiteActionParameterField,
   type FoundryLiteOntologyActionView,
 } from "@foundry-lite/sdk/react";
 import { RefreshCw, ShieldCheck } from "lucide-react";
@@ -31,7 +26,6 @@ import {
   staleObjectVersionDetails,
 } from "@/components/shared/StaleObjectVersionNotice";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -39,9 +33,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 
 interface ActionFormDialogProps {
   actionView: FoundryLiteOntologyActionView | null;
@@ -66,70 +58,6 @@ type ActionRunEvidence = {
   objectEditId?: string;
   idempotentReplay?: boolean;
 };
-
-function ParameterInput({
-  field,
-  onChange,
-}: {
-  field: FoundryLiteActionParameterField;
-  onChange: (value: unknown) => void;
-}) {
-  if (field.inputKind === "checkbox") {
-    return (
-      <Checkbox
-        checked={field.value === true}
-        onCheckedChange={(checked) => onChange(checked === true)}
-      />
-    );
-  }
-  if (field.inputKind === "number") {
-    return (
-      <Input
-        type="number"
-        className="h-8 text-xs"
-        value={field.hasValue ? String(field.value) : ""}
-        onChange={(event) =>
-          onChange(
-            event.target.value === "" ? undefined : Number(event.target.value),
-          )
-        }
-      />
-    );
-  }
-  if (field.dataType === "decimal") {
-    return (
-      <Input
-        type="text"
-        inputMode="decimal"
-        className="h-8 text-xs"
-        value={typeof field.value === "string" ? field.value : ""}
-        onChange={(event) => onChange(foundryLiteActionInputValue(field.dataType, event.target.value))}
-      />
-    );
-  }
-  if (field.inputKind === "json") {
-    return (
-      <Textarea
-        className="min-h-16 font-mono text-[11px]"
-        value={
-          typeof field.value === "string"
-            ? field.value
-            : JSON.stringify(field.value ?? "")
-        }
-        onChange={(event) => onChange(event.target.value)}
-        placeholder="JSON 값"
-      />
-    );
-  }
-  return (
-    <Input
-      type={foundryLiteActionInputType(field.dataType)}
-      className="h-8 text-xs"
-      value={foundryLiteActionInputText(field.dataType, field.value)}
-      onChange={(event) => onChange(foundryLiteActionInputValue(field.dataType, event.target.value))}
-    />
-  );
-}
 
 function ValidationResultPanel({
   result,
@@ -165,7 +93,9 @@ function ValidationResultPanel({
           <span className="font-mono">[{issue.code}]</span> {issue.message}
         </div>
       ))}
-      <ActionCriteriaEvaluationPanel evaluation={result.submissionCriteriaEvaluation} />
+      <ActionCriteriaEvaluationPanel
+        evaluation={result.submissionCriteriaEvaluation}
+      />
     </div>
   );
 }
@@ -376,28 +306,30 @@ function ActionFormContent({
           </p>
         ) : null}
       </div>
-      {form.parameterFields.filter((field) => field.isVisible).map((field) => (
-        <div key={field.name} className="space-y-1">
-          <Label className="text-xs">
-            {field.label}
-            {field.isRequired ? (
-              <span className="text-destructive">*</span>
+      {form.parameterFields
+        .filter((field) => field.isVisible)
+        .map((field) => (
+          <div key={field.name} className="space-y-1">
+            <Label className="text-xs">
+              {field.label}
+              {field.isRequired ? (
+                <span className="text-destructive">*</span>
+              ) : null}
+              <span className="font-mono text-[10px] text-muted-foreground">
+                {field.dataType}
+              </span>
+            </Label>
+            <ActionParameterInput
+              field={field}
+              onChange={(value) => handleParameterChange(field.name, value)}
+            />
+            {field.description ? (
+              <p className="text-[11px] text-muted-foreground">
+                {field.description}
+              </p>
             ) : null}
-            <span className="font-mono text-[10px] text-muted-foreground">
-              {field.dataType}
-            </span>
-          </Label>
-          <ParameterInput
-            field={field}
-            onChange={(value) => handleParameterChange(field.name, value)}
-          />
-          {field.description ? (
-            <p className="text-[11px] text-muted-foreground">
-              {field.description}
-            </p>
-          ) : null}
-        </div>
-      ))}
+          </div>
+        ))}
       {validation ? <ValidationResultPanel result={validation} /> : null}
       {validateMutation.error ? (
         <ErrorState error={validateMutation.error} />
@@ -439,8 +371,8 @@ function ActionFormContent({
       ) : null}
       {isBlockedByFailedValidation && !result ? (
         <p className="text-[11px] text-destructive">
-          사전 검증 또는 서버 검증에 실패했습니다. 입력/대상 상태를 고친 뒤
-          사전 검증을 다시 통과해야 실행할 수 있습니다.
+          사전 검증 또는 서버 검증에 실패했습니다. 입력/대상 상태를 고친 뒤 사전
+          검증을 다시 통과해야 실행할 수 있습니다.
         </p>
       ) : null}
       <div className="flex items-center justify-end gap-2">

@@ -50,7 +50,7 @@ class ActionDefinitionService(CoreService):
         after = decode_action_catalog_cursor(cursor, active["id"], request_context.application_id)
         visible = [row for row in rows if self._is_visible(request_context, row)]
         page = _page_after(visible, after)[: bounded_limit + 1]
-        items = [action_catalog_item(row, active["id"], request_context) for row in page[:bounded_limit]]
+        items = [self._catalog_item(row, active["id"], request_context) for row in page[:bounded_limit]]
         next_cursor = _next_cursor(page, bounded_limit, active["id"], request_context.application_id)
         return {"items": items, "nextCursor": next_cursor}
 
@@ -68,7 +68,7 @@ class ActionDefinitionService(CoreService):
             row = self.ontology_lookup_service._active_action_type(conn, request_context, action_api_name)
         if not can_access_action_type(request_context, row, "view"):
             raise PermissionDenied("permission denied to view Action Type", details={"actionType": action_api_name})
-        return action_catalog_item(row, active["id"], request_context)
+        return self._catalog_item(row, active["id"], request_context)
 
     def get_external_mcp_action(self, action_api_name: str, *, ctx: RequestContext) -> ActionCatalogItem:
         """Describe one exact app-granted Action for a non-elevated machine caller."""
@@ -84,10 +84,25 @@ class ActionDefinitionService(CoreService):
         with self.engine.begin() as conn:
             active = self.ontology_lookup_service._active_ontology_version(conn, ctx)
             row = self.ontology_lookup_service._active_action_type(conn, ctx, action_api_name)
-        return action_catalog_item(row, active["id"], ctx)
+        return self._catalog_item(row, active["id"], ctx)
 
     def action_schema(self, action_api_name: str, *, ctx: RequestContext | None = None) -> dict[str, object]:
         return dict(self.get_action(action_api_name, ctx=ctx)["parameterSchema"])
+
+    def _catalog_item(self, row: ActionTypeRow, version: str, ctx: RequestContext) -> ActionCatalogItem:
+        return action_catalog_item(row, version, ctx, can_execute=self._can_execute(ctx, row))
+
+    def _can_execute(self, ctx: RequestContext, row: ActionTypeRow) -> bool:
+        """Intersect declared grants with the runtime policy, including its admin-only fallback."""
+        try:
+            self.policy.require(ctx, f"action:execute:{row['api_name']}")
+            self.policy.require(ctx, "object:read")
+            self.osdk_application_service.require_resource_scope(
+                ctx, resource_type="action", resource_api_name=row["api_name"], operation="execute"
+            )
+        except PermissionDenied:
+            return False
+        return True
 
     def _action_rows(self, conn: TransactionContext, ctx: RequestContext, version_id: str) -> list[ActionTypeRow]:
         object_rows = self.ontology_lookup_service._object_types_for_version(conn, ctx, version_id)

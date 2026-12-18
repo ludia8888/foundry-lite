@@ -533,6 +533,11 @@ def _client_type_lines(surface: SdkClientSurface) -> list[str]:
             ),
             "    plan(actionApiName: string, payload: ActionPlanRequest): Promise<ActionExecutionPlanResponse>;",
             "    dryRun(actionApiName: string, payload: ActionPlanRequest): Promise<ActionExecutionPlanResponse>;",
+            "    previewBatch(actionApiName: string, payload: ActionBatchSelection): Promise<ActionBatchPreview>;",
+            (
+                "    applyBatch(actionApiName: string, payload: ReviewedBatchRequest,"
+                " options: { idempotencyKey: string }): Promise<ActionBatchApplyResponse>;"
+            ),
             "    logs(options?: { cursor?: string; limit?: number }): Promise<ActionLogListResult>;",
             "    notificationPolicies: {",
             ("      list(options?: { cursor?: string; limit?: number }): Promise<ActionNotificationPolicyPage>;"),
@@ -3793,6 +3798,28 @@ def _client_runtime_lines(surface: SdkClientSurface) -> list[str]:
             "        request<ActionExecutionPlanResponse>(`/api/actions/${encodeURIComponent(actionApiName)}/plan`, {",
             '          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),',
             "        }),",
+            "      previewBatch: (actionApiName: string, payload: ActionBatchSelection) =>",
+            (
+                "        request<ActionBatchPreview>("
+                "`/api/actions/${encodeURIComponent(actionApiName)}/preview-batch`, {"
+            ),
+            '          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),',
+            "        }),",
+            (
+                "      applyBatch: (actionApiName: string, payload: ReviewedBatchRequest,"
+                " options: { idempotencyKey: string }) => {"
+            ),
+            "        if (!/^[a-f0-9]{64}$/.test(payload.expectedPlanHash ?? ''))",
+            "          throw new Error('actions.applyBatch requires a valid expectedPlanHash');",
+            (
+                "        return request<ActionBatchApplyResponse>("
+                "`/api/actions/${encodeURIComponent(actionApiName)}/apply-batch`, {"
+            ),
+            '          method: "POST", headers: { "Content-Type": "application/json",',
+            '            "Idempotency-Key": requireIdempotencyKey(options?.idempotencyKey, "actions.applyBatch") },',
+            "          body: JSON.stringify(payload),",
+            "        });",
+            "      },",
             "      dryRun: (actionApiName: string, payload: ActionPlanRequest) =>",
             (
                 "        request<ActionExecutionPlanResponse>("

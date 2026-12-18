@@ -23,6 +23,8 @@ def action_catalog_item(
     row: ActionTypeRow,
     ontology_version_id: str,
     ctx: RequestContext,
+    *,
+    can_execute: bool,
 ) -> ActionCatalogItem:
     contract = compile_action_contract(row["definition"])
     return {
@@ -40,7 +42,7 @@ def action_catalog_item(
         "access": {
             "canView": can_access_action(ctx, contract.permissions, "view"),
             "canEdit": can_access_action(ctx, contract.permissions, "edit"),
-            "canApply": can_access_action(ctx, contract.permissions, "apply"),
+            "canApply": can_execute and can_access_action(ctx, contract.permissions, "apply"),
         },
         "enabled": bool(row["enabled"]),
     }

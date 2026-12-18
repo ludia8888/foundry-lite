@@ -8,7 +8,6 @@ import {
   RotateCw,
   Undo2,
   Redo2,
-  Zap,
 } from "lucide-react";
 import type { ComponentPropsWithRef } from "react";
 
@@ -21,6 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { SelectionMenu } from "./SelectionMenu";
 
 export type ExploreViewTab = "explore" | "results";
 
@@ -35,7 +35,11 @@ interface ActionBarProps {
   onUndo: () => void;
   onRedo: () => void;
   actions: FoundryLiteOntologyActionView[];
+  ontologyVersion?: string;
+  onReloadCatalog: () => void;
   onRunAction: (action: FoundryLiteOntologyActionView) => void;
+  onSaveList: () => void;
+  selectedCount: number;
   onExportCsv: () => void;
   canExport: boolean;
   isLive: boolean;
@@ -73,7 +77,11 @@ export function ActionBar({
   onUndo,
   onRedo,
   actions,
+  ontologyVersion,
+  onReloadCatalog,
   onRunAction,
+  selectedCount,
+  onSaveList,
   onExportCsv,
   canExport,
   isLive,
@@ -115,7 +123,7 @@ export function ActionBar({
           </button>
         ))}
       </div>
-      <div className="flex min-w-0 items-center gap-1 overflow-x-auto max-lg:order-last max-lg:basis-full lg:contents max-lg:[&>*]:shrink-0">
+      <div className="flex min-w-0 items-center gap-1 max-lg:flex-wrap max-lg:order-last max-lg:basis-full lg:contents max-lg:[&>*]:shrink-0">
         <button
           type="button"
           aria-label="필터 되돌리기"
@@ -163,7 +171,7 @@ export function ActionBar({
           </DropdownMenuContent>
         </DropdownMenu>
         <span className="mx-1 h-5 w-px bg-[#d5dce1]" />
-        <div className="relative z-10 ml-auto flex items-center gap-2 max-lg:[&>button]:px-2 lg:order-4">
+        <div className="relative z-10 ml-auto flex items-center gap-2 max-lg:[&>button]:px-2 lg:order-4 max-sm:justify-between max-sm:w-full max-sm:flex-wrap max-sm:gap-1">
           <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <Radio
               className={cn(
@@ -193,30 +201,20 @@ export function ActionBar({
           </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <OutlineMenuButton label="액션" />
+              <OutlineMenuButton
+                label="액션"
+                disabled={!canExport || (!selectedCount && !resultCount)}
+              />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel className="text-xs">
-                액션을 선택한 다음 대상 객체를 지정하세요
-              </DropdownMenuLabel>
-              {actions.length === 0 ? (
-                <DropdownMenuItem disabled className="text-xs">
-                  이 객체 타입에 연결된 액션이 없습니다.
-                </DropdownMenuItem>
-              ) : (
-                actions.map((action) => (
-                  <DropdownMenuItem
-                    key={action.apiName}
-                    disabled={!action.isEnabled || !canExport}
-                    className="text-xs"
-                    onSelect={() => onRunAction(action)}
-                  >
-                    <Zap className="size-3.5" />
-                    {action.displayName}
-                  </DropdownMenuItem>
-                ))
-              )}
-            </DropdownMenuContent>
+            <SelectionMenu
+              actions={actions}
+              version={ontologyVersion}
+              onReload={onReloadCatalog}
+              count={selectedCount || resultCount || 0}
+              selected={!!selectedCount}
+              onSelect={onRunAction}
+              onSaveList={onSaveList}
+            />
           </DropdownMenu>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

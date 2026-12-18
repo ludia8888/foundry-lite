@@ -37,6 +37,9 @@
     "palantir-edits-overview": "https://www.palantir.com/docs/foundry/functions/edits-overview",
     "palantir-action-webhooks": "https://www.palantir.com/docs/foundry/action-types/webhooks",
     "palantir-action-notifications": "https://www.palantir.com/docs/foundry/action-types/notifications",
+    "palantir-action-use": "https://www.palantir.com/docs/foundry/action-types/use-actions",
+    "palantir-explorer-actions": "https://www.palantir.com/docs/foundry/object-explorer/apply-actions",
+    "palantir-action-consistency": "https://www.palantir.com/docs/foundry/action-types/consistency-guarantees",
     "palantir-action-permissions": "https://www.palantir.com/docs/foundry/action-types/permissions",
     "palantir-action-interfaces": "https://www.palantir.com/docs/foundry/action-types/actions-on-interfaces",
     "palantir-interface-link-types": "https://www.palantir.com/docs/foundry/interfaces/interface-link-types-overview",
@@ -514,10 +517,14 @@
     {
       "capabilityId": "action-api-sdk-surface",
       "palantirBehavior": "Actions are distributed through list/get, schema/form metadata, validate, plan/dry-run, apply, run get/list, events, cancel, action log, revert-eligibility, revert, and branch execution across API and typed SDK.",
-      "foundryLiteBaseline": "3 action routes (apply/apply-batch/validate); TS SDK generated from one ontology YAML with a byte-exact drift gate; Python OSDK hand-authored.",
+      "foundryLiteBaseline": "Initial apply, apply-batch and validate routes plus catalog-based batch preview and review. TS SDK generated from one ontology YAML with a byte-exact drift gate; Python OSDK hand-authored.",
       "targetBehavior": "Extended action API + generated TS/Python SDK covering plan/dry-run, multi-object apply, run get/list, events, cancel, action log, revert, and branch execution, with SDK drift failing when the action contract changes.",
       "status": "partial",
     "sourcePaths": [
+        "libs/foundry_lite/application/services/action_batch_validation.py",
+        "libs/foundry_lite/application/services/action_batch_service.py",
+        "libs/foundry_lite/application/services/action_batch_helpers.py",
+        "scripts/sdk_generator/client.py",
       "apps/api/foundry_lite_api/routers/actions.py",
       "scripts/sdk_generator/typescript.py",
       "scripts/sdk_generator/python.py",
@@ -527,6 +534,8 @@
       "apps/foundry/src/features/actions/components/ActionRuntimePanel.tsx"
       ],
       "testPaths": [
+        "tests/integration/test_action_batch_apply.py",
+        "tests/unit/test_object_row_policies.py",
         "tests/unit/test_action_catalog_api.py",
         "tests/unit/test_sdk_ts_generation.py",
       "tests/sdk/request_contract.mjs",
@@ -534,8 +543,10 @@
       "tests/e2e-foundry/action-runtime-flow.spec.ts"
       ],
       "liveProof": null,
-    "remainingGap": "Catalog/get/schema/plan/dry-run, dynamic validate/apply, durable run start/list/get/events/cancel, logs, revert-eligibility/revert, optional branchId planning/apply, and branch object/diff reads have typed TS/browser SDK surfaces. The browser OSDK falls back from static generated descriptors to the same generic governed endpoints, so a newly activated Action is executable immediately without SDK regeneration; sync and async runs share one public history ledger and explicit run-read permission. Python covers the same lifecycle and the separately installable package adds fingerprinted per-Action TypedDict parameters. Runtime/history and the branch-to-activation browser journey are active. Metrics/limit SDK surfaces and external package registry publication remain incomplete.",
+    "remainingGap": "The generic TypeScript client supports previewBatch and applyBatch for versioned property edits with common scalar parameters. The legacy route accepts submissions without a plan hash. This review path does not cover arbitrary rule plans, per-target parameters or external effects. Catalog/get/schema/plan/dry-run, dynamic validate/apply, durable run start/list/get/events/cancel, logs, revert-eligibility/revert, optional branchId planning/apply, and branch object/diff reads have typed TS/browser SDK surfaces. The browser OSDK falls back from static generated descriptors to the same generic governed endpoints, so a newly activated Action is executable immediately without SDK regeneration; sync and async runs share one public history ledger and explicit run-read permission. Python covers the same lifecycle and the separately installable package adds fingerprinted per-Action TypedDict parameters. Runtime/history and the branch-to-activation browser journey are active. Metrics/limit SDK surfaces and external package registry publication remain incomplete.",
       "officialReference": [
+        "palantir-action-permissions",
+        "palantir-action-consistency",
         "palantir-action-overview",
         "palantir-action-scale-limits",
         "palantir-action-metrics"
@@ -548,6 +559,11 @@
       "targetBehavior": "Builder + sectioned runtime form + history/monitoring that render from the canonical v3 schema, support upload and inline-edit constraints, and preview a real dry-run EditPlan.",
       "status": "partial",
       "sourcePaths": [
+        "apps/foundry/src/features/objects/components/SelectionMenu.tsx",
+        "apps/foundry/src/features/objects/lib/action-selection.ts",
+        "apps/foundry/src/features/objects/hooks/use-group-action.ts",
+        "apps/foundry/src/features/objects/components/GroupActionForm.tsx",
+        "apps/foundry/src/features/objects/components/ActionTargetPicker.tsx",
         "apps/foundry/src/features/actions",
         "apps/foundry/src/features/objects/components/InlineActionCell.tsx",
         "apps/foundry/src/features/objects/components/ResultsTable.tsx",
@@ -556,6 +572,7 @@
         "libs/foundry_lite/application/services/ontology_branch_action_types.py"
       ],
       "testPaths": [
+        "tests/e2e-foundry/object-group-actions-flow.spec.ts",
         "tests/unit/test_action_contract_v3.py",
       "tests/unit/test_ontology_branches.py",
       "tests/unit/test_sdk_ts_generation.py",
@@ -563,9 +580,12 @@
       "tests/e2e-foundry/action-runtime-flow.spec.ts",
       "tests/e2e-foundry/object-explorer-flow.spec.ts"
       ],
-      "liveProof": "tests/e2e-foundry/action-builder-flow.spec.ts",
-    "remainingGap": "The branch-first browser Builder authors typed parameters including nested structs, visual sections, defaults/overrides/criteria, ordered object/link and Interface rules, version-pinned functions, registered effects, derived risk, mandatory Action Log, and explicit revert policy. The runtime form uploads media/attachments with visible progress and scan evidence before submission. The same browser journey saves on a branch, submits a proposal, has an assigned human reviewer approve and activate it (protected profiles require a reviewer other than the author; local test evidence may use self-review), dynamically executes the new Action without SDK regeneration, renders a redacted per-clause criteria decision, reads its normalized log, and reverts it. Object Explorer exposes compiler-approved single-cell Actions only and the browser proves branch activation, inline submission, dynamic Action execution and object reload. The runtime tab also proves snapshot/SSE observation, retry/takeover/fencing, receipts, cancellation and monitoring. Dedicated overlay diff UX, compensation authoring and every linked-object/identity criteria variant remain incomplete.",
+      "liveProof": "tests/e2e-foundry/action-builder-flow.spec.ts; tests/e2e-foundry/object-group-actions-flow.spec.ts",
+    "remainingGap": "Object Explorer checks action availability, selected IDs across pages or all matches up to 1,000, and the reviewed target versions. A single target uses the single form. Arbitrary object list bindings and dynamic per-target defaults are not available in group review. The branch-first browser Builder authors typed parameters including nested structs, visual sections, defaults/overrides/criteria, ordered object/link and Interface rules, version-pinned functions, registered effects, derived risk, mandatory Action Log, and explicit revert policy. The runtime form uploads media/attachments with visible progress and scan evidence before submission. The same browser journey saves on a branch, submits a proposal, has an assigned human reviewer approve and activate it (protected profiles require a reviewer other than the author; local test evidence may use self-review), dynamically executes the new Action without SDK regeneration, renders a redacted per-clause criteria decision, reads its normalized log, and reverts it. Object Explorer exposes compiler-approved single-cell Actions only and the browser proves branch activation, inline submission, dynamic Action execution and object reload. The runtime tab also proves snapshot/SSE observation, retry/takeover/fencing, receipts, cancellation and monitoring. Dedicated overlay diff UX, compensation authoring and every linked-object/identity criteria variant remain incomplete.",
       "officialReference": [
+        "palantir-action-use",
+        "palantir-explorer-actions",
+        "palantir-action-permissions",
         "palantir-action-overview",
         "palantir-action-sections",
         "palantir-action-inline-edits",

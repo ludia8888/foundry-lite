@@ -8,6 +8,8 @@ from typing import BinaryIO
 from foundry_lite.application.action_types import (
     ActionApplyResponse,
     ActionBatchApplyResponse,
+    ActionBatchPreview,
+    ActionBatchSelection,
     ActionCatalogItem,
     ActionCatalogPage,
     ActionExecutionPlanResponse,
@@ -71,11 +73,7 @@ class ActionService(CoreService):
     action_writeback_service: ActionWritebackService
 
     def list_actions(
-        self,
-        *,
-        cursor: str | None = None,
-        limit: int = 50,
-        ctx: RequestContext | None = None,
+        self, *, cursor: str | None = None, limit: int = 50, ctx: RequestContext | None = None
     ) -> ActionCatalogPage:
         return self.action_definition_service.list_actions(cursor=cursor, limit=limit, ctx=ctx)
 
@@ -403,6 +401,9 @@ class ActionService(CoreService):
             run_id, idempotency_key=idempotency_key, ctx=ctx or RequestContext()
         )
 
+    def preview_action_batch(self, selection: ActionBatchSelection, ctx: RequestContext) -> ActionBatchPreview:
+        return self.action_batch_apply_service.preview_action_batch(selection, ctx)
+
     def apply_action_batch(
         self,
         action_api_name: str,
@@ -411,6 +412,7 @@ class ActionService(CoreService):
         targets: Sequence[Mapping[str, object]],
         params: Mapping[str, object],
         idempotency_key: str,
+        expected_plan_hash: str | None = None,
         ctx: RequestContext | None = None,
     ) -> ActionBatchApplyResponse:
         if not idempotency_key:
@@ -421,6 +423,7 @@ class ActionService(CoreService):
             targets=targets,
             params=params,
             idempotency_key=idempotency_key,
+            expected_plan_hash=expected_plan_hash,
             ctx=ctx,
         )
 
@@ -473,10 +476,7 @@ class ActionService(CoreService):
         return self.action_writeback_service.list_unresolved_action_writebacks(status=status, limit=limit, ctx=ctx)
 
     def recover_action_writebacks(
-        self,
-        *,
-        limit: int = 50,
-        ctx: RequestContext | None = None,
+        self, *, limit: int = 50, ctx: RequestContext | None = None
     ) -> ActionWritebackRecoveryResult:
         return self.action_writeback_service.recover_action_writebacks(limit=limit, ctx=ctx)
 

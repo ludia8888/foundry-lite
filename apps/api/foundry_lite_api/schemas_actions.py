@@ -82,18 +82,25 @@ class ActionNotificationPolicyDisableRequest(BaseModel):
 
 
 class ActionBatchTargetItemRequest(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
 
-    object_id: str = Field(alias="objectId")
-    expected_object_version: int = Field(alias="expectedObjectVersion")
+    object_id: str = Field(alias="objectId", min_length=1, max_length=1024)
+    expected_object_version: int = Field(alias="expectedObjectVersion", strict=True, ge=1)
 
 
-class ActionApplyBatchRequest(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
+class ActionBatchSelectionRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
 
-    object_type: str = Field(alias="objectType")
-    targets: list[ActionBatchTargetItemRequest]
+    object_type: str = Field(alias="objectType", min_length=1, max_length=256)
+    targets: list[ActionBatchTargetItemRequest] = Field(min_length=1, max_length=1000)
     params: JsonObject
+
+    def target_records(self) -> list[dict[str, object]]:
+        return [target.model_dump() for target in self.targets]
+
+
+class ActionApplyBatchRequest(ActionBatchSelectionRequest):
+    expected_plan_hash: str | None = Field(default=None, alias="expectedPlanHash", pattern="^[a-f0-9]{64}$")
 
 
 class ActionFunctionBatchItemRequest(BaseModel):

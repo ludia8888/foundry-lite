@@ -11,7 +11,9 @@ from collections.abc import Mapping, Sequence
 from typing import cast
 
 from foundry_lite.application.action_types import (
+    ActionBatchApplyCommand,
     ActionBatchApplyResponse,
+    ActionBatchSelection,
     ActionBatchTarget,
     ActionBatchTargetResult,
     ActionCacheRefreshHint,
@@ -35,6 +37,43 @@ BATCH_TARGET_OBJECT_ID = "__batch__"
 BATCH_EXPECTED_OBJECT_VERSION = 0
 
 TargetFailure = dict[str, object]
+
+
+def batch_command(
+    selection: ActionBatchSelection,
+    *,
+    idempotency_key: str,
+    expected_plan_hash: str | None = None,
+) -> ActionBatchApplyCommand:
+    targets = batch_targets_from_request(selection.targets)
+    return ActionBatchApplyCommand(
+        action_api_name=selection.action_api_name,
+        object_type=selection.object_type,
+        targets=targets,
+        params=dict(selection.params),
+        idempotency_key=idempotency_key,
+        expected_plan_hash=expected_plan_hash,
+        request_fingerprint=batch_request_fingerprint(
+            action_api_name=selection.action_api_name,
+            object_type=selection.object_type,
+            targets=targets,
+            params=selection.params,
+        ),
+    )
+
+
+def batch_plan_hash(ctx: RequestContext, action_type: ActionTypeRow, command: ActionBatchApplyCommand) -> str:
+    """An optimistic review check, independent of the repeat-request key and access checks."""
+    return _json_hash(
+        {
+            "kind": "batch-plan-v1",
+            "tenant": ctx.tenant_id,
+            "actor": ctx.actor_user_id,
+            "actionType": action_type["id"],
+            "definition": action_type["definition"],
+            "request": command.request_fingerprint,
+        }
+    )
 
 
 def batch_targets_from_request(raw_targets: Sequence[Mapping[str, object]]) -> tuple[ActionBatchTarget, ...]:

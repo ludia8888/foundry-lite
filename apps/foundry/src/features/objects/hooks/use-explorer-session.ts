@@ -1,4 +1,4 @@
-import type { GenericObject, ObjectFilter } from "@foundry-lite/sdk";
+import type { ObjectFilter } from "@foundry-lite/sdk";
 import {
   useFoundryLiteClient,
   useFoundryLiteProvidedOntologyWorkspaceShell,
@@ -59,7 +59,6 @@ export function useExplorerSession() {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const [badLink, setBadLink] = useState(false);
-  const [actionTarget, setActionTarget] = useState<GenericObject | null>(null);
   const [explorations, setExplorations] = useState<Exploration[]>([]);
   const [activeExplorationId, setActiveExplorationId] = useState<string | null>(
     null,
@@ -154,7 +153,6 @@ export function useExplorerSession() {
     appliedLink.current = deepLink;
     setIsObjectSetOpen(false);
     setPendingAction(null);
-    setActionTarget(null);
     setIsLive(false);
     setCursors([]);
     setDetailStack([]);
@@ -256,7 +254,6 @@ export function useExplorerSession() {
     setPageCursor(null);
     setDetailStack([]);
     setPendingAction(null);
-    setActionTarget(null);
   };
 
   const returnHome = (savedOnly = false) => {
@@ -415,8 +412,6 @@ export function useExplorerSession() {
       (setId !== null || !!deepLinkType || openFile.requested),
     openFile,
     fileMatchesTab,
-    actionTarget,
-    setActionTarget,
     explorations,
     activeExplorationId,
     viewTab,

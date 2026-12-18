@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -35,6 +36,16 @@ def _batch_ontology(tmp_path: Path) -> Path:
     assert WRITEBACK_BLOCK in ontology
     path = tmp_path / "order-customer-batch.yaml"
     path.write_text(ontology.replace(WRITEBACK_BLOCK, "", 1), encoding="utf-8")
+    return path
+
+
+def _review_ontology(tmp_path: Path) -> Path:
+    """An action whose complete effect is representable by the shared patch."""
+    path = _batch_ontology(tmp_path)
+    source = path.read_text(encoding="utf-8")
+    event = "    sideEffects:\n      - type: event\n        topic: ops.order.approved\n"
+    assert event in source
+    path.write_text(source.replace(event, "", 1), encoding="utf-8")
     return path
 
 
@@ -92,6 +103,210 @@ def _rows_for_key(runs: Mapping[str, object], collection: str, idempotency_key: 
 def _batch_edit_rows(runs: Mapping[str, object], idempotency_key: str) -> list[Mapping[str, object]]:
     rows = cast(list[Mapping[str, object]], runs["objectEdits"])
     return [row for row in rows if str(row.get("idempotency_key", "")).startswith(f"{idempotency_key}:")]
+
+
+def test_batch_preview_pins_plan_without_editing_and_stale_review_fails_closed(
+    foundry: FoundryLite, tmp_path: Path
+) -> None:
+    actor = _prepare_demo_with_ontology(foundry, _review_ontology(tmp_path))
+    ids = ["O-1001", "O-1002"]
+    versions = [foundry.objects.get("Order", key, ctx=actor)["objectVersion"] for key in ids]
+    targets = [
+        {"object_id": key, "expected_object_version": version} for key, version in zip(ids, versions, strict=True)
+    ]
+    params = {"reason": "verified"}
+    before = foundry.operations.list_runs(ctx=actor)
+    preview = foundry.actions.preview_batch(
+        "ApproveOrder", object_type="Order", targets=targets, params=params, ctx=actor
+    )
+    assert preview["result"] == "VALID" and preview["planHash"]
+    assert [t["code"] for t in preview["targets"]] == [None, None]
+    assert set(preview["changedProperties"]) == {"status", "operatorNote"}
+    assert "verified" not in str(preview)
+    after = foundry.operations.list_runs(ctx=actor)
+    for category in ("actionRuns", "objectEdits", "outboxEvents"):
+        assert before[category] == after[category]
+    rejected = foundry.actions.preview_batch("ApproveOrder", object_type="Order", targets=targets, params={}, ctx=actor)
+    assert rejected["result"] == "INVALID" and rejected["planHash"] is None
+    assert rejected["changedProperties"] == []
+    assert all(i["code"] == "VALIDATION_FAILED" for i in rejected["targets"])
+    for changes in ({"reason": "unreviewed"}, {"reason": "verified"}):
+        reviewed_targets = targets if changes != params else targets[:1]
+        with pytest.raises(ConflictDetected, match="batch review changed"):
+            foundry.actions.apply_batch(
+                "ApproveOrder",
+                object_type="Order",
+                targets=reviewed_targets,
+                params=changes,
+                ctx=actor,
+                expected_plan_hash=preview["planHash"],
+                idempotency_key="drift",
+            )
+    assert [foundry.objects.get("Order", key, ctx=actor)["objectVersion"] for key in ids] == versions
+    foundry.actions.apply_batch(
+        "ApproveOrder", object_type="Order", targets=targets[:1], params=params, ctx=actor, idempotency_key="competing"
+    )
+    conflict = foundry.actions.preview_batch(
+        "ApproveOrder", object_type="Order", targets=targets, params=params, ctx=actor
+    )
+    assert conflict["result"] == "INVALID" and conflict["planHash"] is None
+    assert [row["code"] for row in conflict["targets"]] == ["CONFLICT", None]
+    with pytest.raises(ConflictDetected):
+        foundry.actions.apply_batch(
+            "ApproveOrder",
+            object_type="Order",
+            targets=targets,
+            params=params,
+            ctx=actor,
+            expected_plan_hash=preview["planHash"],
+            idempotency_key="stale-review",
+        )
+    assert foundry.objects.get("Order", "O-1002", ctx=actor)["objectVersion"] == versions[1]
+
+
+def test_catalog_batch_http_preview_is_bound_to_actor_and_replay_is_atomic(
+    foundry: FoundryLite, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ctx = _prepare_demo_with_ontology(foundry, _review_ontology(tmp_path))
+    monkeypatch.setenv("FOUNDRY_LITE_HOME", str(tmp_path / "isolated-api"))
+    monkeypatch.setattr(api_runtime, "foundry", foundry)
+    request = {
+        "objectType": "Order",
+        "targets": [
+            {"objectId": key, "expectedObjectVersion": foundry.objects.get("Order", key, ctx=ctx)["objectVersion"]}
+            for key in ["O-1001", "O-1002"]
+        ],
+        "params": {"reason": "Confirmed in review"},
+    }
+    headers = {"X-User-ID": "order-review", "X-Tenant-ID": ctx.tenant_id, "X-Roles": "ops_manager"}
+    api = TestClient(app, headers=headers)
+    preview = "/api/actions/ApproveOrder/preview-batch"
+    submit = "/api/actions/ApproveOrder/apply-batch"
+    for invalid in (
+        {"branchId": "draft"},
+        {"targets": []},
+        {"targets": [{"objectId": "O-1001", "expectedObjectVersion": True}]},
+    ):
+        assert api.post(preview, json={**request, **invalid}).status_code == 422
+    assert api.post(preview, json=request, headers={"X-Roles": "viewer"}).status_code == 403
+    result = api.post(preview, json=request)
+    assert result.status_code == 200, result.text
+    plan = result.json()
+    assert plan["result"] == "VALID" and len(plan["planHash"]) == 64
+    approved = {**request, "expectedPlanHash": plan["planHash"]}
+    key = {"Idempotency-Key": "checked-order-batch"}
+    assert api.post(submit, json=approved).status_code == 422
+    assert api.post(submit, json=approved, headers={**key, "X-User-ID": "different"}).status_code == 409
+    applied = api.post(submit, json=approved, headers=key)
+    assert applied.status_code == 200, applied.text
+    replay = api.post(submit, json=approved, headers=key).json()
+    assert replay["actionRunId"] == applied.json()["actionRunId"] and replay["idempotentReplay"]
+    assert len(replay["results"]) == 2
+    assert api.post(submit, json=approved, headers={**key, "X-Roles": "viewer"}).status_code == 403
+    runs = foundry.operations.list_runs(ctx=ctx)
+    assert len(_rows_for_key(runs, "actionRuns", "checked-order-batch")) == 1
+    assert len(_batch_edit_rows(runs, "checked-order-batch")) == 2
+
+
+def test_review_requires_object_read_scope_and_rechecks_scope_on_replay(foundry: FoundryLite, tmp_path: Path) -> None:
+    admin = _prepare_demo_with_ontology(foundry, _review_ontology(tmp_path))
+    execute, read = "osdk:action:ApproveOrder:execute", "osdk:object:Order:read"
+    application = foundry.developer_console.create_osdk_application(
+        app_api_name="orderReviewer",
+        display_name="Order Reviewer",
+        client_id="review-client",
+        resources=[
+            {"resourceType": "action", "resourceApiName": "ApproveOrder", "scopes": [execute]},
+            {"resourceType": "object", "resourceApiName": "Order", "scopes": [read]},
+        ],
+        idempotency_key="register-review-client",
+        ctx=admin,
+    )
+    limited = RequestContext(
+        actor_user_id="scoped-reviewer",
+        roles=("ops_manager",),
+        application_id=str(application["application"]["id"]),
+        client_id="review-client",
+        token_scopes=(execute,),
+    )
+    scoped = replace(limited, token_scopes=(execute, read))
+    targets = [
+        {
+            "object_id": "O-1001",
+            "expected_object_version": foundry.objects.get("Order", "O-1001", ctx=admin)["objectVersion"],
+        }
+    ]
+    params = {"reason": "Scoped batch"}
+    with pytest.raises(PermissionDenied, match="scope denied") as denial:
+        foundry.actions.preview_batch("ApproveOrder", object_type="Order", targets=targets, params=params, ctx=limited)
+    assert denial.value.details["requiredScope"] == read
+    plan = foundry.actions.preview_batch(
+        "ApproveOrder", object_type="Order", targets=targets, params=params, ctx=scoped
+    )
+    assert plan["result"] == "VALID" and plan["ontologyVersionId"]
+
+    def apply(ctx: RequestContext) -> str:
+        response = foundry.actions.apply_batch(
+            "ApproveOrder",
+            object_type="Order",
+            targets=targets,
+            params=params,
+            ctx=ctx,
+            expected_plan_hash=plan["planHash"],
+            idempotency_key="scope-checked",
+        )
+        return response["actionRunId"]
+
+    with pytest.raises(PermissionDenied, match="scope denied"):
+        apply(limited)
+    run_id = apply(scoped)
+    with pytest.raises(PermissionDenied, match="scope denied"):
+        apply(limited)
+    assert apply(scoped) == run_id
+
+
+def test_review_rejects_unrepresented_side_effects_before_any_edits(foundry: FoundryLite, tmp_path: Path) -> None:
+    admin = _prepare_demo_with_ontology(foundry, _batch_ontology(tmp_path))
+    before = foundry.objects.get("Order", "O-1001", ctx=admin)
+    targets = [{"object_id": "O-1001", "expected_object_version": before["objectVersion"]}]
+    params = {"reason": "Review only"}
+    with pytest.raises(ValidationFailed, match="without additional effects"):
+        foundry.actions.preview_batch("ApproveOrder", object_type="Order", targets=targets, params=params, ctx=admin)
+    with pytest.raises(ValidationFailed, match="without additional effects"):
+        foundry.actions.apply_batch(
+            "ApproveOrder",
+            object_type="Order",
+            targets=targets,
+            params=params,
+            ctx=admin,
+            expected_plan_hash="1" * 64,
+            idempotency_key="side-effect-not-reviewed",
+        )
+    assert foundry.objects.get("Order", "O-1001", ctx=admin)["objectVersion"] == before["objectVersion"]
+
+
+def test_catalog_does_not_offer_implicit_admin_only_actions_for_review(foundry: FoundryLite, tmp_path: Path) -> None:
+    path = _review_ontology(tmp_path)
+    source = path.read_text(encoding="utf-8").replace("ApproveOrder", "InternalReview")
+    path.write_text(
+        source.replace("    permissions:\n      allowedRoles: [ops_manager]\n    preconditions:", "    preconditions:"),
+        encoding="utf-8",
+    )
+    admin = _prepare_demo_with_ontology(foundry, path)
+    ops = RequestContext(actor_user_id="order-reviewer", roles=("ops_manager",))
+    action = foundry.actions.get("InternalReview", ctx=ops)
+    assert action["access"]["canView"] is True and action["access"]["canApply"] is False
+    matches = [item for item in foundry.actions.list(ctx=ops)["items"] if item["apiName"] == "InternalReview"]
+    assert matches == [action]
+    assert foundry.actions.get("InternalReview", ctx=admin)["access"]["canApply"] is True
+    with pytest.raises(PermissionDenied):
+        foundry.actions.preview_batch(
+            "InternalReview",
+            object_type="Order",
+            params={"reason": "blocked"},
+            targets=[{"object_id": "O-1001", "expected_object_version": 1}],
+            ctx=ops,
+        )
 
 
 def test_batch_apply_edits_multiple_orders_atomically_with_audit_evidence(
@@ -345,6 +560,14 @@ def test_batch_apply_execute_permission_does_not_bypass_object_read(
         {"object_id": "O-1002", "expected_object_version": second["objectVersion"]},
     ]
 
+    with pytest.raises(PermissionDenied):
+        foundry.actions.preview_batch(
+            "BatchExpediteOrder",
+            object_type="Order",
+            targets=targets,
+            params={"reason": "not available"},
+            ctx=ingest_only,
+        )
     with pytest.raises(PermissionDenied) as denied:
         foundry.actions.apply_batch(
             "BatchExpediteOrder",

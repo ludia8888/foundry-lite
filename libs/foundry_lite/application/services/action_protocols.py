@@ -37,6 +37,16 @@ class ActionObjectIndexer(Protocol):
     ) -> ObjectProperties: ...
 
 
+class ActionBatchRecordLookup(Protocol):
+    def _object_records(
+        self,
+        conn: TransactionContext,
+        ctx: RequestContext,
+        object_type_api_name: str,
+        object_ids: Sequence[str],
+    ) -> list[ObjectRecordRow]: ...
+
+
 class ActionObjectRecordLookup(Protocol):
     def _object_record(
         self,

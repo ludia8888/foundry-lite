@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from foundry_lite.application.ports.ontology_definitions import OntologyJsonObject
 
@@ -265,6 +265,31 @@ class ActionBatchTarget:
 
 
 @dataclass(frozen=True)
+class ActionBatchSelection:
+    """A proposed set of versioned targets with common parameters."""
+
+    action_api_name: str
+    object_type: str
+    targets: Sequence[Mapping[str, object]]
+    params: Mapping[str, object]
+
+
+class ActionBatchCheck(TypedDict):
+    objectId: str
+    expectedObjectVersion: int
+    code: str | None
+
+
+class ActionBatchPreview(TypedDict):
+    objectType: str
+    ontologyVersionId: str
+    result: Literal["VALID", "INVALID"]
+    planHash: str | None
+    changedProperties: list[str]
+    targets: list[ActionBatchCheck]
+
+
+@dataclass(frozen=True)
 class ActionBatchApplyCommand:
     """Normalized batch apply request; the fingerprint covers targets so replay detects body drift."""
 
@@ -274,6 +299,7 @@ class ActionBatchApplyCommand:
     params: dict[str, object]
     idempotency_key: str
     request_fingerprint: str
+    expected_plan_hash: str | None = None
 
 
 @dataclass(frozen=True)

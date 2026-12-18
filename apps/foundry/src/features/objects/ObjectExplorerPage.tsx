@@ -17,7 +17,6 @@ import { ComparisonBar } from "./components/ComparisonBar";
 import { ActionTargetPicker } from "./components/ActionTargetPicker";
 import { ShareExploration } from "./components/ShareExploration";
 import { defaultCharts } from "./lib/chart-series";
-import { ActionFormDialog } from "./components/ActionFormDialog";
 import { AggregatePanel } from "./components/AggregatePanel";
 import { ExplorationTabBar } from "./components/ExplorationTabBar";
 import { FilterChipBar } from "./components/FilterChipBar";
@@ -37,8 +36,6 @@ export default function ObjectExplorerPage() {
     isOpening,
     openFile,
     fileMatchesTab,
-    actionTarget,
-    setActionTarget,
     explorations,
     activeExplorationId,
     viewTab,
@@ -83,7 +80,9 @@ export default function ObjectExplorerPage() {
     setBadLink,
   } = useExplorerSession();
   const checked = useCheckedObjects(activeExplorationId, where);
-  const [saveTab, showSave] = useState<string | null>(null);
+  const [saveTab, showSave] = useState<{ tab: string; list: boolean } | null>(
+    null,
+  );
   const file = openFile.file;
   if (workspace.isLoading && !workspace.catalog) {
     return (
@@ -241,7 +240,8 @@ export default function ObjectExplorerPage() {
         }}
         canSave={result.ready && !objectQuery.isLoading && !objectQuery.error}
         onOpenSaveObjectSet={() => {
-          if (result.ready) showSave(activeExplorationId);
+          if (result.ready && activeExplorationId)
+            showSave({ tab: activeExplorationId, list: false });
         }}
       />
       {activeDetail ? (
@@ -300,14 +300,26 @@ export default function ObjectExplorerPage() {
             onUndo={handleUndo}
             onRedo={handleRedo}
             actions={activeView?.actions ?? []}
+            ontologyVersion={workspace.catalog?.ontologyVersionId}
+            onReloadCatalog={() => void workspace.reload()}
             onRunAction={(action) => {
-              setActionTarget(null);
+              setIsLive(false);
               setPendingAction(action);
             }}
+            selectedCount={checked.ids.size}
+            onSaveList={() =>
+              showSave({ tab: activeExploration.id, list: true })
+            }
             onExportCsv={() => {
               if (activeView) downloadObjectsCsv(objectQuery.items, activeView);
             }}
-            canExport={activeView !== null && objectQuery.items.length > 0}
+            canExport={
+              activeView !== null &&
+              result.ready &&
+              !objectQuery.isLoading &&
+              !objectQuery.error &&
+              objectQuery.items.length > 0
+            }
             isLive={isLive}
             onLiveChange={setIsLive}
             isStreaming={live.isStreaming}
@@ -451,7 +463,7 @@ export default function ObjectExplorerPage() {
           )}
         </>
       )}
-      {saveTab === activeExploration.id && activeView && result.ready && (
+      {saveTab?.tab === activeExploration.id && activeView && result.ready && (
         <SaveExploration
           key={activeExploration.id}
           objectType={activeView.apiName}
@@ -460,6 +472,7 @@ export default function ObjectExplorerPage() {
           where={where}
           total={result.total}
           selected={checked.ids}
+          startAsList={saveTab.list}
           close={() => showSave(null)}
         />
       )}
@@ -476,27 +489,23 @@ export default function ObjectExplorerPage() {
         }}
         onApplyPills={(nextPills) => applySnapshot(nextPills, appliedSearch)}
       />
-      {pendingAction && !actionTarget && (
+      {pendingAction && activeView && (
         <ActionTargetPicker
+          key={activeExploration.id + ":" + pendingAction.apiName}
           view={activeView}
-          action={pendingAction.displayName}
-          objects={objectQuery.items}
+          action={pendingAction}
+          version={workspace.catalog?.ontologyVersionId}
+          ids={checked.ids}
+          where={where}
+          total={result.total}
           onClose={() => setPendingAction(null)}
-          onSelect={setActionTarget}
+          onChanged={() => {
+            checked.clear();
+            void workspace.reload();
+            handleObjectsChanged();
+          }}
         />
       )}
-      <ActionFormDialog
-        actionView={pendingAction}
-        targetObject={actionTarget}
-        isOpen={pendingAction !== null && actionTarget !== null}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) {
-            setPendingAction(null);
-            setActionTarget(null);
-          }
-        }}
-        onApplied={handleObjectsChanged}
-      />
     </div>
   );
 }

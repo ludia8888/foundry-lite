@@ -72,6 +72,21 @@ def margin_action_ontology_path():
       - type: setProperty
         property: margin
         valueFrom: params.margin
+  - apiName: RecordOrderReviewNote
+    displayName: 주문 점검 메모
+    description: 선택한 주문의 운영 메모를 같은 내용으로 변경합니다.
+    target: Order
+    parameters:
+      - apiName: note
+        type: string
+        description: 주문마다 동일하게 남길 점검 내용
+        required: true
+    permissions:
+      allowedRoles: [ops_manager]
+    mutations:
+      - type: setProperty
+        property: operatorNote
+        valueFrom: params.note
 """
     path = Path(os.environ["FOUNDRY_LITE_HOME"]) / "order-customer-margin-action.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)

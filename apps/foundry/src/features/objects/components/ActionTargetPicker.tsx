@@ -1,5 +1,11 @@
-import type { GenericObject } from "@foundry-lite/sdk";
-import type { FoundryLiteOntologyObjectView as View } from "@foundry-lite/sdk/react";
+import type { ObjectFilter } from "@foundry-lite/sdk";
+import {
+  useFoundryLiteClient,
+  type FoundryLiteOntologyActionView as Action,
+  type FoundryLiteOntologyObjectView as View,
+} from "@foundry-lite/sdk/react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogHeader,
@@ -7,21 +13,81 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { objectTitle } from "../lib/explorer-model";
+import { useScreenQuery } from "@/lib/use-screen-query";
+import {
+  groupActionReason,
+  resolveSelection,
+  resultLabel,
+} from "../lib/action-selection";
+import { ActionFormDialog } from "./ActionFormDialog";
+import { GroupActionForm } from "./GroupActionForm";
 
+type Props = {
+  view: View;
+  action: Action;
+  version?: string;
+  ids: ReadonlySet<string>;
+  where?: ObjectFilter;
+  total: number | null;
+  onClose: () => void;
+  onChanged: () => void;
+};
+
+/** Capture the chosen group once, then authorize every target at its current version. */
 export function ActionTargetPicker({
-  objects,
   view,
   action,
-  onSelect,
+  version,
+  ids,
+  where,
+  total,
   onClose,
-}: {
-  objects: GenericObject[];
-  view: View | null;
-  action: string;
-  onSelect: (o: GenericObject) => void;
-  onClose: () => void;
-}) {
+  onChanged,
+}: Props) {
+  const client = useFoundryLiteClient();
+  const [selection] = useState(() => ({
+    version,
+    ids: new Set(ids),
+    where,
+    count: ids.size || total || 0,
+  }));
+  const reason = selection.count > 1 ? groupActionReason(action) : null;
+  const query = useScreenQuery(
+    ["action-selection", view.apiName, action.apiName, selection.count],
+    () => resolveSelection(client, view, selection),
+    { enabled: !reason },
+  );
+  const rows = query.data;
+  const close = (refresh: boolean) => {
+    onClose();
+    if (refresh) onChanged();
+  };
+  if (rows?.length === 1)
+    return (
+      <ActionFormDialog
+        actionView={action}
+        targetObject={rows[0]}
+        isOpen
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+        onApplied={() => {
+          void query.reload();
+          onChanged();
+        }}
+      />
+    );
+  if (rows?.length && !reason)
+    return (
+      <GroupActionForm
+        action={action}
+        version={selection.version}
+        rows={rows}
+        view={view}
+        selected={!!selection.ids.size}
+        close={close}
+      />
+    );
   return (
     <Dialog
       open
@@ -29,27 +95,32 @@ export function ActionTargetPicker({
         if (!open) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{action} 대상 선택</DialogTitle>
+          <DialogTitle>{action.displayName}</DialogTitle>
           <DialogDescription>
-            현재 페이지에서 액션을 적용할 객체를 선택하세요.
+            {resultLabel(selection.count, !!selection.ids.size)}
           </DialogDescription>
         </DialogHeader>
-        <div className="max-h-80 overflow-auto">
-          {objects.map((object) => (
-            <button
-              key={object.objectId}
-              type="button"
-              className="flex w-full items-center justify-between gap-3 rounded border-b p-2 text-left text-sm hover:bg-accent"
-              onClick={() => onSelect(object)}
-            >
-              <span className="truncate">{objectTitle(object, view)}</span>
-              <span className="font-mono text-xs text-muted-foreground">
-                {object.objectId}
-              </span>
-            </button>
-          ))}
+        {reason || query.error ? (
+          <p role="alert" className="text-sm text-amber-800">
+            {reason ??
+              "대상이나 열람 권한이 달라졌습니다. 새로고침한 뒤 선택을 확인하세요."}
+          </p>
+        ) : (
+          <p role="status" className="text-sm text-slate-500">
+            대상별 현재 버전을 확인하는 중…
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="outline" onClick={onClose}>
+            취소
+          </Button>
+          {query.error && (
+            <Button size="sm" onClick={() => close(true)}>
+              닫고 새로고침
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>
