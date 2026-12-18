@@ -2628,6 +2628,50 @@ await expectSdkCall("explorations.favorite", () =>
   });
 assertMissingIdempotencyFailFast("explorations.favorite", () =>
   client.explorations.favorite("my/view", viewFavorite), "explorations.favorite");
+const workshopEdit = { expectedRevision: 4 };
+const workshopSave = { ...workshopEdit, definition: { name: "Team", pages: [] }, description: "Review" };
+const workshopNote = { ...workshopEdit, description: "Ready" };
+const workshopPreferences = { ...workshopEdit, autoPublish: false, promptDescription: true };
+await expectSdkCall("workshop.get", () =>
+  client.workshop.get("my/view", { version: 2, before: 3, published: false }), {
+    path: "/api/workshop/modules/my%2Fview?version=2&before=3&published=false",
+  });
+await expectSdkCall("workshop.save", () =>
+  client.workshop.save("my/view", workshopSave, { idempotencyKey: "workshop-save" }), {
+    path: "/api/workshop/modules/my%2Fview/versions", method: "POST", body: workshopSave,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "workshop-save" },
+  });
+assertMissingIdempotencyFailFast("workshop.save", () =>
+  client.workshop.save("my/view", workshopSave), "workshop.save");
+await expectSdkCall("workshop.publish", () =>
+  client.workshop.publish("my/view", 2, workshopEdit, { idempotencyKey: "workshop-publish" }), {
+    path: "/api/workshop/modules/my%2Fview/versions/2/publish", method: "POST", body: workshopEdit,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "workshop-publish" },
+  });
+assertMissingIdempotencyFailFast("workshop.publish", () =>
+  client.workshop.publish("my/view", 2, workshopEdit), "workshop.publish");
+await expectSdkCall("workshop.restore", () =>
+  client.workshop.restore("my/view", 2, workshopEdit, { idempotencyKey: "workshop-restore" }), {
+    path: "/api/workshop/modules/my%2Fview/versions/2/restore", method: "POST", body: workshopEdit,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "workshop-restore" },
+  });
+assertMissingIdempotencyFailFast("workshop.restore", () =>
+  client.workshop.restore("my/view", 2, workshopEdit), "workshop.restore");
+await expectSdkCall("workshop.describe", () =>
+  client.workshop.describe("my/view", 2, workshopNote, { idempotencyKey: "workshop-describe" }), {
+    path: "/api/workshop/modules/my%2Fview/versions/2/description", method: "POST", body: workshopNote,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "workshop-describe" },
+  });
+assertMissingIdempotencyFailFast("workshop.describe", () =>
+  client.workshop.describe("my/view", 2, workshopNote), "workshop.describe");
+await expectSdkCall("workshop.configure", () =>
+  client.workshop.configure("my/view", workshopPreferences, { idempotencyKey: "workshop-configure" }), {
+    path: "/api/workshop/modules/my%2Fview/settings", method: "POST", body: workshopPreferences,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "workshop-configure" },
+  });
+assertMissingIdempotencyFailFast("workshop.configure", () =>
+  client.workshop.configure("my/view", workshopPreferences), "workshop.configure");
+
 await expectSdkCall("worksheets.list", () => client.worksheets.list(), { path: "/api/sql/worksheets" });
 await expectSdkCall("worksheets.get", () =>
   client.worksheets.get("my/sheet", { version: 1, before: 3 }), {

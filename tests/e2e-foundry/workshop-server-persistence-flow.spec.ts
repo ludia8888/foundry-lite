@@ -207,7 +207,7 @@ test("Workshop saves its app definition to the backend resource catalog and relo
   await page.goto("/workshop");
   await waitForWorkshopReady(page);
   await expect(page.locator("body")).toContainText(
-    "GPT 안의 화면과 외부 앱에 동일하게 적용됩니다",
+    "초안은 편집자에게만 보입니다. 게시하면 사용자가 보는 화면이 바뀝니다.",
   );
 
   await (await pageNameInput(page)).fill(firstPageName);

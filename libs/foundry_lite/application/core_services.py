@@ -203,6 +203,7 @@ class CoreServices:
     lineage_files: discovery.LineageFileService
     sql_objects: discovery.SqlObjectService
     explorations: discovery.ExplorationService
+    workshop: discovery.WorkshopService
     sql_worksheets: discovery.SqlWorksheetService
     resources: ResourceCatalogService
     runtime_evidence: RuntimeEvidenceService

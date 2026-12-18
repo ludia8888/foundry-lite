@@ -98,6 +98,7 @@ from foundry_lite.application.ports.source_stream_adapter import SourceStreamAda
 from foundry_lite.application.ports.tool_executor import ToolExecutor
 from foundry_lite.application.ports.trained_model_inference import TrainedModelInferencePort
 from foundry_lite.application.ports.vision_embedding_model import VisionEmbeddingModelAdapter
+from foundry_lite.application.ports.workshop_repository import WorkshopRepository
 from foundry_lite.observability.tracing import trace_direct_public_methods
 from foundry_lite.security.policy import PolicyService
 from foundry_lite.security.tenant_context import bind_tenant_context_public_methods
@@ -331,6 +332,7 @@ class CoreService:
     code_repository: CodeRepository
     ontology_discovery_repository: OntologyDiscoveryRepository
     exploration_repository: ExplorationRepository
+    workshop_repository: WorkshopRepository
     sql_worksheet_repository: SqlWorksheetRepository
     transform_source_store: TransformSourceStore
     osdk_release_artifact_store: OsdkReleaseArtifactStore

@@ -133,6 +133,7 @@ from foundry_lite_api.schemas_sources import (  # noqa: F401 - compatibility re-
     SourceStatusUpdateRequest,
     SourceWebhookListenerCreateRequest,
 )
+from foundry_lite_api.schemas_workshop import WorkshopPublication
 
 MEDIA_UPLOAD_FILE = File(...)
 
@@ -418,6 +419,7 @@ class ProjectFolderMoveRequest(BaseModel):
 
 class ResourceRegisterRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
+    workshop_publication: WorkshopPublication | None = Field(default=None, alias="workshopPublication")
 
     resource_type: str = Field(alias="resourceType")
     display_name: str = Field(alias="displayName")

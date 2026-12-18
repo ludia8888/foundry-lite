@@ -247,6 +247,12 @@ def register_resource_mutation(
     svc._require_project(conn, ctx, project_id, "editor")
     folder_id = _optional_text(request.get("folderId"))
     svc._require_parent_folder(conn, ctx, project_id, folder_id)
+    if request["sourceSurface"] == "workshop":
+        svc.resource_catalog_repository.lock_source(
+            transaction=conn, tenant_id=ctx.tenant_id, source_surface="workshop", source_ref=str(request["sourceRef"])
+        )
+        if "workshopVersioned" in _metadata(request.get("metadata")):
+            raise ValidationFailed("Workshop version metadata is reserved")
     _check_registration(svc, conn, ctx, project_id, request)
     row = svc.resource_catalog_repository.upsert_resource(
         transaction=conn,
@@ -286,6 +292,8 @@ def _check_registration(
     if current["project_id"] != project_id:
         raise PermissionDenied("use an authorized move to change a resource's project")
     require_active(current["status"])
+    if current["source_surface"] == "workshop" and current["metadata"].get("workshopVersioned"):
+        raise ConflictDetected("use Workshop versions to change this application")
 
 
 def move_resource_mutation(

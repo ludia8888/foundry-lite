@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { StatusPill } from "@/components/shared/StatusPill";
 import { businessActionName, businessObjectTitle } from "../lib/business-display";
-import { useWorkshopRuntimeApplicationId, useWorkshopRuntimeDefinition } from "./runtime-application-context";
+import { useWorkshopPreview, useWorkshopRuntimeApplicationId, useWorkshopRuntimeDefinition } from "./runtime-application-context";
 
 /** apply 성공 evidence 형태. */
 type ActionRunResult = {
@@ -68,6 +68,7 @@ export function RuntimeActionForm({
   });
   const osdk = useFoundryLiteOsdkClient();
   const client = useFoundryLiteClient();
+  const isPreview = useWorkshopPreview();
   const applicationId = useWorkshopRuntimeApplicationId();
   const definition = useWorkshopRuntimeDefinition();
   const session = useFoundryLiteSession();
@@ -153,6 +154,7 @@ export function RuntimeActionForm({
   };
 
   const handleSubmit = () => {
+    if (isPreview) return;
     if (requiresHumanConfirmation && !isConfirmationOpen) {
       setIsConfirmationOpen(true);
       return;
@@ -282,12 +284,15 @@ export function RuntimeActionForm({
           type="button"
           className="h-10 rounded-xl bg-[var(--workshop-accent)] px-4 text-[13px] font-bold text-white shadow-sm hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
           disabled={
+            isPreview ||
             (pinnedRequest === null && !form.canSubmitAction) ||
             applyMutation.isRunning
           }
           onClick={handleSubmit}
         >
-          {applyMutation.isRunning
+          {isPreview
+            ? "미리보기에서는 실행할 수 없습니다"
+            : applyMutation.isRunning
             ? "실행 중..."
             : pinnedRequest
               ? "같은 내용 다시 시도"

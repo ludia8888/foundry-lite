@@ -105,6 +105,9 @@ def _upsert_dataset_resource(
     folder_id: str | None,
     display_name: str,
 ) -> dict[str, Any]:
+    repo.lock_source(
+        transaction=transaction, tenant_id=ctx.tenant_id, source_surface="dataset", source_ref="raw.orders"
+    )
     return repo.upsert_resource(
         transaction=transaction,
         record=resource_record(
@@ -144,6 +147,19 @@ def _write_favorite_and_idempotency(
         response_payload={"resource": {"rid": rid}},
         now=_NOW,
     )
+    repo.store_idempotency_record(
+        transaction=transaction,
+        tenant_id="second-tenant",
+        scope="resources.register",
+        idempotency_key="resource-key",
+        request_hash="hash-b",
+        response_payload={"resource": {"rid": "second-rid"}},
+        now=_NOW,
+    )
+    other = repo.idempotency_record(
+        transaction=transaction, tenant_id="second-tenant", scope="resources.register", idempotency_key="resource-key"
+    )
+    assert other is not None and other["request_hash"] == "hash-b"
 
 
 def _read_catalog(repo: SqlAlchemyResourceCatalogRepository, transaction: Any, project_id: str) -> dict[str, Any]:

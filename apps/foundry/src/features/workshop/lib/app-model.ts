@@ -318,7 +318,7 @@ export type AppDefinition = {
   overlays: AppOverlay[];
   /** 앱 스코프 변수(파라미터). 위젯 간 명시적 배선. */
   variables: AppVariable[];
-  /** 저장 시각 (published evidence). */
+  /** 이 버전을 서버에 저장한 시각. 게시 여부는 모듈의 publishedVersion으로 확인한다. */
   savedAt: string | null;
   /** 저장 시 부여되는 버전. */
   version: number;
@@ -484,8 +484,6 @@ export const WIDGET_PALETTE: readonly PaletteItem[] = [
     isAvailable: false,
   },
 ];
-
-const STORAGE_KEY = "foundry-lite:workshop:app-definition";
 
 export const WORKSHOP_APP_RESOURCE_TYPE = "workshop_app";
 export const WORKSHOP_APP_SOURCE_SURFACE = "workshop";
@@ -720,39 +718,12 @@ export function replaceAppPage(
   return withAppPages({ ...definition, page: nextPage }, pages);
 }
 
-export function loadAppDefinition(): AppDefinition {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createEmptyAppDefinition();
-    const migrated = migrateAppDefinition(JSON.parse(raw));
-    return migrated ?? createEmptyAppDefinition();
-  } catch {
-    return createEmptyAppDefinition();
-  }
-}
-
-/** 보조 로컬 캐시: 서버 저장 실패·오프라인에서도 마지막 상태를 복구한다. */
-export function saveAppDefinition(definition: AppDefinition): AppDefinition {
-  const synchronized = replaceAppPage(definition, definition.page);
-  const next: AppDefinition = {
-    ...synchronized,
-    savedAt: new Date().toISOString(),
-    version: synchronized.version + 1,
-  };
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    /* localStorage 미지원 환경에서도 화면 상태는 유지 */
-  }
-  return next;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
- * 저장된 정의를 현재 스키마(v4)로 정규화한다.
+ * 저장된 정의를 현재 스키마(v5)로 정규화한다.
  * v1-v3 contracts gain safe shell, theme, intent, responsive-span, and
  * customer-facing business-language defaults.
  */

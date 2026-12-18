@@ -65,6 +65,7 @@ from foundry_lite_api.routers import (
     sql_worksheets,
     transforms,
     virtual_tables,
+    workshop,
 )
 from foundry_lite_api.routers.aip import (  # noqa: F401
     promote_aip_release,
@@ -439,6 +440,7 @@ for resource_router in (
     virtual_tables.router,
     connectors.router,
     explorations.router,
+    workshop.router,
     sql_worksheets.router,
     transforms.router,
     actions.router,

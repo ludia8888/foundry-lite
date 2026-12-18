@@ -1518,6 +1518,83 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "workshop.get",
+      "route": "GET /api/workshop/modules/{source_ref}",
+      "productArea": "workshop",
+      "sdkSurface": "workshop.get",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Open a published Workshop module or select an editor version and its history under the current project role.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "workshop.save",
+      "route": "POST /api/workshop/modules/{source_ref}/versions",
+      "productArea": "workshop",
+      "sdkSurface": "workshop.save",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Save a Workshop layout and description against the current revision. Automatic publication uses the stored preference. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "workshop.publish",
+      "route": "POST /api/workshop/modules/{source_ref}/versions/{version}/publish",
+      "productArea": "workshop",
+      "sdkSurface": "workshop.publish",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Make a previously saved version visible in the project without changing the latest editor version. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "workshop.restore",
+      "route": "POST /api/workshop/modules/{source_ref}/versions/{version}/restore",
+      "productArea": "workshop",
+      "sdkSurface": "workshop.restore",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Copy a historical version to a new head with a generated explanation. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "workshop.describe",
+      "route": "POST /api/workshop/modules/{source_ref}/versions/{version}/description",
+      "productArea": "workshop",
+      "sdkSurface": "workshop.describe",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Edit a Workshop history note without changing a saved definition or its author. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "workshop.configure",
+      "route": "POST /api/workshop/modules/{source_ref}/settings",
+      "productArea": "workshop",
+      "sdkSurface": "workshop.configure",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Set publication on save and the optional description prompt. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "worksheets.list",
       "route": "GET /api/sql/worksheets",
       "productArea": "sql-studio",

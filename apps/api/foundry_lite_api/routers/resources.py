@@ -6,6 +6,7 @@ from fastapi import APIRouter, Header, Query, Request
 from foundry_lite.application.services.project_references import ProjectReference, ReferenceKind
 from foundry_lite.application.services.quicksearch_results import SearchMode, SearchOptions
 from foundry_lite.application.services.resource_entry_details import CatalogEdit, EntryKind
+from foundry_lite.application.services.workshop_definitions import publication
 from foundry_lite.domain.errors import FoundryLiteError
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -322,6 +323,25 @@ def register_resource(
     idempotency_key: str = Header(alias="Idempotency-Key"),
 ) -> JsonObject:
     try:
+        if payload.workshop_publication is not None:
+            options = payload.workshop_publication
+            change = publication(
+                payload.source_ref,
+                payload.resource_type,
+                payload.source_surface,
+                payload.project_id,
+                payload.folder_id,
+                payload.operations_path,
+                payload.display_name,
+                payload.metadata,
+                options.expected_revision,
+                options.description,
+            )
+            return runtime.foundry.workshop.change_version(
+                change,
+                ctx=_ctx(request),
+                idempotency_key=idempotency_key,
+            )
         return runtime.foundry.resources.register_resource(
             resource_type=payload.resource_type,
             display_name=payload.display_name,

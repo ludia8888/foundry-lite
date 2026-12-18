@@ -835,6 +835,19 @@ def _client_type_lines(surface: SdkClientSurface) -> list[str]:
             "    favorite(id: string, payload: { active: boolean }, "
             "options: { idempotencyKey: string }): Promise<SavedExplorationReceipt>;",
             "  };",
+            "  workshop: {",
+            "    get(ref: string, options?: WorkshopViewOptions): Promise<WorkshopModule>;",
+            "    save(ref: string, payload: WorkshopSave, options: { idempotencyKey: string }): "
+            "Promise<WorkshopReceipt>;",
+            "    publish(ref: string, version: number, payload: WorkshopRevision, options: { idempotencyKey: "
+            "string }): Promise<WorkshopReceipt>;",
+            "    restore(ref: string, version: number, payload: WorkshopRevision, options: { idempotencyKey: "
+            "string }): Promise<WorkshopReceipt>;",
+            "    describe(ref: string, version: number, payload: WorkshopRevision & { description: string }, "
+            "options: { idempotencyKey: string }): Promise<WorkshopReceipt>;",
+            "    configure(ref: string, payload: WorkshopRevision & WorkshopPreferences, options: { "
+            "idempotencyKey: string }): Promise<WorkshopReceipt>;",
+            "  };",
             "  worksheets: {",
             "    list(): Promise<SqlWorksheetList>;",
             "    get(id: string, options?: { version?: number; before?: number }): Promise<SqlWorksheet>;",
@@ -4556,6 +4569,62 @@ def _client_runtime_lines(surface: SdkClientSurface) -> list[str]:
         '          method: "PUT",',
         '          headers: { "Content-Type": "application/json", "Idempotency-Key": requireIdempotencyKey(',
         '            options?.idempotencyKey, "explorations.favorite") },',
+        "          body: JSON.stringify(payload),",
+        "        }),",
+        "    },",
+        "    workshop: {",
+        "      get: (ref, options = {}) => {",
+        "        const params = new URLSearchParams();",
+        '        if (options.version !== undefined) params.set("version", String(options.version));',
+        '        if (options.before !== undefined) params.set("before", String(options.before));',
+        '        if (options.published !== undefined) params.set("published", String(options.published));',
+        "        const query = params.toString();",
+        "        return request<WorkshopModule>(",
+        '          `/api/workshop/modules/${encodeURIComponent(ref)}` + (query ? "?" + query : ""),',
+        "        );",
+        "      },",
+        "      save: (ref, payload, options) =>",
+        "        request<WorkshopReceipt>(`/api/workshop/modules/${encodeURIComponent(ref)}/versions`, {",
+        '          method: "POST",',
+        '          headers: { "Content-Type": "application/json", "Idempotency-Key": requireIdempotencyKey(',
+        '            options?.idempotencyKey, "workshop.save") },',
+        "          body: JSON.stringify(payload),",
+        "        }),",
+        "      publish: (ref, version, payload, options) =>",
+        (
+            "        request<WorkshopReceipt>(`/api/workshop/modules/${encodeURIComponent(ref)}"
+            "/versions/${version}/publish`, {"
+        ),
+        '          method: "POST",',
+        '          headers: { "Content-Type": "application/json", "Idempotency-Key": requireIdempotencyKey(',
+        '            options?.idempotencyKey, "workshop.publish") },',
+        "          body: JSON.stringify(payload),",
+        "        }),",
+        "      restore: (ref, version, payload, options) =>",
+        (
+            "        request<WorkshopReceipt>(`/api/workshop/modules/${encodeURIComponent(ref)}"
+            "/versions/${version}/restore`, {"
+        ),
+        '          method: "POST",',
+        '          headers: { "Content-Type": "application/json", "Idempotency-Key": requireIdempotencyKey(',
+        '            options?.idempotencyKey, "workshop.restore") },',
+        "          body: JSON.stringify(payload),",
+        "        }),",
+        "      describe: (ref, version, payload, options) =>",
+        (
+            "        request<WorkshopReceipt>(`/api/workshop/modules/${encodeURIComponent(ref)}"
+            "/versions/${version}/description`, {"
+        ),
+        '          method: "POST",',
+        '          headers: { "Content-Type": "application/json", "Idempotency-Key": requireIdempotencyKey(',
+        '            options?.idempotencyKey, "workshop.describe") },',
+        "          body: JSON.stringify(payload),",
+        "        }),",
+        "      configure: (ref, payload, options) =>",
+        "        request<WorkshopReceipt>(`/api/workshop/modules/${encodeURIComponent(ref)}/settings`, {",
+        '          method: "POST",',
+        '          headers: { "Content-Type": "application/json", "Idempotency-Key": requireIdempotencyKey(',
+        '            options?.idempotencyKey, "workshop.configure") },',
         "          body: JSON.stringify(payload),",
         "        }),",
         "    },",

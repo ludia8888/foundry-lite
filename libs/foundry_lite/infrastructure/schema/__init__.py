@@ -208,6 +208,7 @@ from foundry_lite.infrastructure.schema.transforms import (
     transform_runs,
     transforms,
 )
+from foundry_lite.infrastructure.schema.workshop import workshop_modules, workshop_versions
 
 __all__ = [
     "metadata",
@@ -241,6 +242,8 @@ __all__ = [
     "explorations",
     "exploration_versions",
     "exploration_favorites",
+    "workshop_modules",
+    "workshop_versions",
     "sql_worksheets",
     "sql_worksheet_drafts",
     "sql_worksheet_versions",

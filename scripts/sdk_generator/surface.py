@@ -69,6 +69,7 @@ class SdkClientSurface:
     aip: tuple[OperationClientSurface, ...]
     code: tuple[str, ...]
     explorations: tuple[str, ...]
+    workshop: tuple[str, ...]
     worksheets: tuple[str, ...]
     transforms: tuple[str, ...]
     pipelines: tuple[OperationClientSurface, ...]
@@ -268,6 +269,7 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
             "merge",
         ),
         explorations=("list", "get", "create", "save", "favorite"),
+        workshop=("get", "save", "publish", "restore", "describe", "configure"),
         worksheets=("list", "get", "create", "save", "updateDraft"),
         transforms=(
             "registerSql",
@@ -446,6 +448,7 @@ def render_client_surface_json(surface: SdkClientSurface) -> str:
         "system": list(surface.system),
         "code": list(surface.code),
         "explorations": list(surface.explorations),
+        "workshop": list(surface.workshop),
         "worksheets": list(surface.worksheets),
         "transforms": list(surface.transforms),
     }

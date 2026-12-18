@@ -14,6 +14,7 @@ from foundry_lite.application.services.ontology_search import OntologySearchServ
 from foundry_lite.application.services.quicksearch import QuicksearchService
 from foundry_lite.application.services.sql_object_service import SqlObjectService
 from foundry_lite.application.services.sql_worksheet_service import SqlWorksheetService
+from foundry_lite.application.services.workshop_service import WorkshopService
 
 __all__ = [
     "OntologySearchService",
@@ -23,6 +24,7 @@ __all__ = [
     "LineageFileService",
     "SqlObjectService",
     "ExplorationService",
+    "WorkshopService",
     "SqlWorksheetService",
     "create_discovery_services",
     "discovery_service_items",
@@ -37,6 +39,7 @@ class DiscoveryServices(TypedDict):
     lineage_files: LineageFileService
     sql_objects: SqlObjectService
     explorations: ExplorationService
+    workshop: WorkshopService
     sql_worksheets: SqlWorksheetService
 
 
@@ -56,6 +59,8 @@ class BoundDiscoveryServices(Protocol):
     @property
     def explorations(self) -> ExplorationService: ...
     @property
+    def workshop(self) -> WorkshopService: ...
+    @property
     def sql_worksheets(self) -> SqlWorksheetService: ...
 
 
@@ -68,6 +73,7 @@ def discovery_service_items(services: BoundDiscoveryServices) -> list[CoreServic
         services.lineage_files,
         services.sql_objects,
         services.explorations,
+        services.workshop,
         services.sql_worksheets,
     ]
 
@@ -81,5 +87,6 @@ def create_discovery_services(dependencies: CoreDependencies) -> DiscoveryServic
         "lineage_files": build_service(LineageFileService, dependencies),
         "sql_objects": build_service(SqlObjectService, dependencies),
         "explorations": build_service(ExplorationService, dependencies),
+        "workshop": build_service(WorkshopService, dependencies),
         "sql_worksheets": build_service(SqlWorksheetService, dependencies),
     }

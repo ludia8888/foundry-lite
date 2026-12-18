@@ -40,6 +40,7 @@ import {
   useRuntimeStateReducer,
 } from "../lib/runtime-state";
 import { WorkshopRuntimeApplicationProvider } from "./runtime-application-context";
+import { PageObjectsProvider } from "./page-objects";
 import { WidgetRenderer } from "./widgets/registry";
 
 interface RuntimeModeProps {
@@ -47,12 +48,13 @@ interface RuntimeModeProps {
   objectViewsByApiName: Record<string, FoundryLiteOntologyObjectView>;
   actionViews: readonly FoundryLiteOntologyActionView[];
   applicationId?: string | null;
+  isPreview?: boolean;
 }
 
 type RuntimeBindings = Pick<RuntimeModeProps, "objectViewsByApiName" | "actionViews">;
 
 /** Canonical Workshop graph rendered as a customer-facing operational SaaS. */
-export function RuntimeMode({ definition, objectViewsByApiName, actionViews, applicationId = null }: RuntimeModeProps) {
+export function RuntimeMode({ definition, objectViewsByApiName, actionViews, applicationId = null, isPreview = false }: RuntimeModeProps) {
   const [state, dispatch] = useRuntimeStateReducer(initialVariableValues(definition.variables));
   const defaultPage = definition.pages.find((page) => page.isDefault) ?? definition.page;
   const [selectedPageId, setSelectedPageId] = useState(defaultPage.id);
@@ -60,28 +62,30 @@ export function RuntimeMode({ definition, objectViewsByApiName, actionViews, app
   const selectedPage = definition.pages.find((page) => page.id === selectedPageId) ?? defaultPage;
   const bindings = { objectViewsByApiName, actionViews };
   return (
-    <WorkshopRuntimeApplicationProvider applicationId={applicationId} definition={definition}>
+    <WorkshopRuntimeApplicationProvider applicationId={applicationId} definition={definition} isPreview={isPreview}>
       <RuntimeStateProvider value={state}>
-        <RuntimeDispatchProvider value={dispatch}>
-          <main data-workshop-runtime aria-label={`${definition.name} 업무 앱`} className="flex h-full min-h-0 overflow-hidden bg-[var(--workshop-canvas)] font-sans text-[var(--workshop-ink)]" style={themeVariables(definition.theme.preset)}>
-            <RuntimeSidebar definition={definition} selectedPage={selectedPage} onSelect={setSelectedPageId} />
-            <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-              <MobileProductBar definition={definition} isOpen={isNavigationOpen} onToggle={() => setIsNavigationOpen((current) => !current)} />
-              {isNavigationOpen ? <MobileNavigation pages={definition.pages} selectedPage={selectedPage} onSelect={(pageId) => { setSelectedPageId(pageId); setIsNavigationOpen(false); }} /> : null}
-              <DesktopProductBar definition={definition} />
-              <div className="min-h-0 flex-1 overflow-auto pb-20 lg:pb-0">
-                <PageContext definition={definition} page={selectedPage} actionCount={actionViews.length} />
-                {definition.shell.navigation === "topbar" ? <TopNavigation pages={definition.pages} selectedPage={selectedPage} onSelect={setSelectedPageId} /> : null}
-                <RuntimeHeaderSlots definition={definition} bindings={bindings} />
-                <div className={cn("mx-auto w-full", definition.shell.pageWidth === "contained" && "max-w-[1360px]")} style={{ backgroundColor: selectedPage.backgroundColor }}>
-                  <RuntimeSections sections={selectedPage.sections} bindings={bindings} />
+        <PageObjectsProvider pageId={selectedPage.id}>
+          <RuntimeDispatchProvider value={dispatch}>
+            <main data-workshop-runtime aria-label={`${definition.name} 업무 앱`} className="flex h-full min-h-0 overflow-hidden bg-[var(--workshop-canvas)] font-sans text-[var(--workshop-ink)]" style={themeVariables(definition.theme.preset)}>
+              <RuntimeSidebar definition={definition} selectedPage={selectedPage} onSelect={setSelectedPageId} />
+              <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+                <MobileProductBar definition={definition} isOpen={isNavigationOpen} onToggle={() => setIsNavigationOpen((current) => !current)} />
+                {isNavigationOpen ? <MobileNavigation pages={definition.pages} selectedPage={selectedPage} onSelect={(pageId) => { setSelectedPageId(pageId); setIsNavigationOpen(false); }} /> : null}
+                <DesktopProductBar definition={definition} />
+                <div className="min-h-0 flex-1 overflow-auto pb-20 lg:pb-0">
+                  <PageContext definition={definition} page={selectedPage} actionCount={actionViews.length} />
+                  {definition.shell.navigation === "topbar" ? <TopNavigation pages={definition.pages} selectedPage={selectedPage} onSelect={setSelectedPageId} /> : null}
+                  <RuntimeHeaderSlots definition={definition} bindings={bindings} />
+                  <div className={cn("mx-auto w-full", definition.shell.pageWidth === "contained" && "max-w-[1360px]")} style={{ backgroundColor: selectedPage.backgroundColor }}>
+                    <RuntimeSections sections={selectedPage.sections} bindings={bindings} />
+                  </div>
+                  <RuntimeOverlay overlays={definition.overlays} bindings={bindings} />
                 </div>
-                <RuntimeOverlay overlays={definition.overlays} bindings={bindings} />
+                <MobileBottomNavigation pages={definition.pages} selectedPage={selectedPage} onSelect={setSelectedPageId} />
               </div>
-              <MobileBottomNavigation pages={definition.pages} selectedPage={selectedPage} onSelect={setSelectedPageId} />
-            </div>
-          </main>
-        </RuntimeDispatchProvider>
+            </main>
+          </RuntimeDispatchProvider>
+        </PageObjectsProvider>
       </RuntimeStateProvider>
     </WorkshopRuntimeApplicationProvider>
   );
@@ -212,7 +216,7 @@ function RuntimeSections({ sections, bindings }: { sections: AppSection[]; bindi
 function RuntimeSection({ section, bindings, isHeader = false }: { section: AppSection; bindings: RuntimeBindings; isHeader?: boolean }) {
   const [activeTab, setActiveTab] = useState(0);
   const widgets = section.layout === "tabs" ? section.widgets.slice(activeTab, activeTab + 1) : section.widgets;
-  return <section aria-label={section.title} className={cn(sectionClass(section), isHeader && "border-0 bg-transparent p-0 shadow-none")} style={{ backgroundColor: isHeader ? "transparent" : section.style.background }}>{section.title && !isHeader ? <h2 className="mb-3 text-[12px] font-bold tracking-[-.01em] text-[#475569]">{section.title}</h2> : null}{section.layout === "tabs" ? <RuntimeTabs widgets={section.widgets} active={activeTab} onChange={setActiveTab} /> : null}<div className={widgetLayoutClass(section.layout)}>{widgets.map((widget) => <RuntimeWidget key={widget.id} widget={widget} bindings={bindings} />)}</div></section>;
+  return <section aria-label={section.title} className={cn(sectionClass(section), isHeader && "border-0 bg-transparent p-0 shadow-none")} style={{ backgroundColor: isHeader ? "transparent" : section.style.background }}>{section.title && !isHeader ? <h2 className="mb-3 text-[12px] font-bold tracking-[-.01em] text-[#475569]">{section.title}</h2> : null}{section.layout === "tabs" ? <RuntimeTabs widgets={section.widgets} active={activeTab} onChange={setActiveTab} /> : null}<div className={widgetLayoutClass(section.layout, widgets.length)}>{widgets.map((widget) => <RuntimeWidget key={widget.id} widget={widget} bindings={bindings} />)}</div></section>;
 }
 
 function RuntimeTabs({ widgets, active, onChange }: { widgets: AppWidget[]; active: number; onChange: (index: number) => void }) {
@@ -237,5 +241,12 @@ function themeVariables(preset: AppThemePreset): CSSProperties {
 function pageIcon(intent: AppPage["intent"]): LucideIcon { return { workbench: BriefcaseBusiness, overview: LayoutDashboard, records: Database, governance: CheckCircle2, evidence: ShieldCheck, relationships: GitBranch }[intent]; }
 function spanClass(span: AppSection["span"]): string { return { 3: "lg:col-span-3", 4: "lg:col-span-4", 6: "lg:col-span-6", 8: "lg:col-span-8", 9: "lg:col-span-9", 12: "lg:col-span-12" }[span]; }
 function sectionClass(section: AppSection): string { const padding = { none: "p-0", compact: "p-2", regular: "p-3 md:p-4", large: "p-5 md:p-6" }[section.style.padding]; const border = { none: "", bordered: "border border-[var(--workshop-line)]", shadow: "border border-[var(--workshop-line)] shadow-[0_18px_50px_-38px_rgba(15,23,42,.7)]" }[section.style.border]; return cn("rounded-2xl bg-white", padding, border); }
-function widgetLayoutClass(layout: AppSection["layout"]): string { if (layout === "columns") return "grid gap-4 md:grid-cols-2 xl:grid-cols-3"; if (layout === "rows") return "grid gap-4 md:grid-flow-col md:auto-cols-[minmax(280px,1fr)] md:overflow-x-auto"; if (layout === "toolbar") return "grid gap-3 sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-stretch"; return "grid gap-4"; }
+function widgetLayoutClass(layout: AppSection["layout"], count: number): string {
+  if (layout === "columns") {
+    return cn("grid min-w-0 gap-4", count>1 && "md:grid-cols-2", count>2 && count!==4 && "xl:grid-cols-3");
+  }
+  if (layout === "rows") return "grid gap-4 md:grid-flow-col md:auto-cols-[minmax(280px,1fr)] md:overflow-x-auto";
+  if (layout === "toolbar") return "grid gap-3 sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-stretch";
+  return "grid gap-4";
+}
 function widgetHeightClass(kind: AppWidget["kind"]): string { if (["objectTable", "objectList", "timeline", "barChart", "pieChart", "kanban", "calendar", "pivotTable"].includes(kind)) return "min-h-0 md:min-h-[280px]"; if (["objectDetail", "actionForm", "aipChatbot"].includes(kind)) return "min-h-0 md:min-h-[200px]"; return "min-h-0"; }

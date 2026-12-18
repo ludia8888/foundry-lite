@@ -32,7 +32,8 @@ import {
   PivotTableWidget,
   StatusTrackerWidget,
 } from "./OperationalWidgets";
-import type { WidgetRuntimeProps } from "./widget-kit";
+import { usePageObjects } from "../page-objects";
+import { WidgetDataState, type WidgetRuntimeProps } from "./widget-kit";
 
 type WidgetComponent = (props: WidgetRuntimeProps) => React.ReactNode;
 
@@ -64,7 +65,28 @@ export const WIDGET_RENDERERS: Record<WidgetKind, WidgetComponent> = {
 };
 
 export function WidgetRenderer(props: WidgetRuntimeProps) {
-  const Component = WIDGET_RENDERERS[props.widget.kind];
+  const { kind, config } = props.widget;
+  const isDisplayOnly = [
+    "divider",
+    "sectionHeader",
+    "markdown",
+    "aipChatbot",
+    "searchBar",
+  ].includes(kind);
+  const source = usePageObjects(
+    isDisplayOnly ? null : (config.objectApiName ?? null),
+  );
+  const Component = WIDGET_RENDERERS[kind];
   if (!Component) return null;
+  if (source.isLoading || source.error) {
+    return (
+      <WidgetDataState
+        isLoading={source.isLoading}
+        error={source.error}
+        isEmpty={false}
+        onRetry={source.reload}
+      />
+    );
+  }
   return <Component {...props} />;
 }

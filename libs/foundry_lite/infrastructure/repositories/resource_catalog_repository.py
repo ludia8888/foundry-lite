@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from typing import Any, cast
+from uuid import uuid4
 
-from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
@@ -93,6 +94,17 @@ class SqlAlchemyResourceCatalogRepository:
             .all()
         )
         return [_cast(row, ProjectGrantRow) for row in rows]
+
+    def lock_source(self, *, transaction: Any, tenant_id: str, source_surface: str, source_ref: str) -> None:
+        """Reserve an absent or existing source before register, including across projects."""
+        if transaction.dialect.name == "postgresql":
+            name = f"catalog/{len(tenant_id)}:{tenant_id}/{len(source_surface)}:{source_surface}/{source_ref}"
+            transaction.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(name, 0))))
+        else:
+            table = db.resources
+            transaction.execute(
+                update(table).where(table.c.tenant_id == tenant_id, table.c.id == "").values(id=table.c.id)
+            )
 
     def lock_project(self, *, transaction: Any, tenant_id: str, project_id: str) -> None:
         """Serialize hierarchy and grant edits before reading the affected rows."""
@@ -357,7 +369,9 @@ class SqlAlchemyResourceCatalogRepository:
     ) -> None:
         transaction.execute(
             db.resource_idempotency_records.insert().values(
-                id=f"resource_idem_{scope}_{idempotency_key}",
+                # The key is unique only within a tenant and scope. Keep the
+                # table-wide primary key independent of the caller's text.
+                id=f"resource_idem_{uuid4().hex}",
                 tenant_id=tenant_id,
                 scope=scope,
                 idempotency_key=idempotency_key,

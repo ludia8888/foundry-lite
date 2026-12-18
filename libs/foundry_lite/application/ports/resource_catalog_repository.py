@@ -166,6 +166,10 @@ class ResourceCatalogRepository(Protocol):
         self, *, transaction: TransactionContext, tenant_id: str, project_id: str
     ) -> list[ProjectGrantRow]: ...
 
+    def lock_source(
+        self, *, transaction: TransactionContext, tenant_id: str, source_surface: str, source_ref: str
+    ) -> None: ...
+
     def lock_project(self, *, transaction: TransactionContext, tenant_id: str, project_id: str) -> None: ...
 
     def update_project(
