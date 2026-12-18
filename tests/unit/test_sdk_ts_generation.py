@@ -274,6 +274,7 @@ def test_sdk_generator_emits_typed_order_and_action_contract() -> None:
     assert "generic: {" in generated
     assert "links(objectType: string, id: string, linkType: string): Promise<ObjectLinkPayload[]>;" in generated
     assert "objectSets: {" in generated
+    assert 'requireIdempotencyKey(options?.idempotencyKey, "objectSets.create")' in generated
     assert "materializations: {" in generated
     assert "backupRestore: {" in generated
     assert "export class FoundryLiteApiError extends Error" in generated

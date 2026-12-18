@@ -5195,7 +5195,7 @@ export type FoundryLiteGeneratedClient = {
   objectSets: {
     list(filters?: { objectType?: string }): Promise<ObjectSetQueryResult>;
     summaries(filters?: { objectType?: string }): Promise<ObjectSetSummaries>;
-    create(payload: ObjectSetCreateRequest): Promise<ObjectSetPayload>;
+    create(payload: ObjectSetCreateRequest, options: { idempotencyKey: string }): Promise<ObjectSetPayload>;
     get(id: string): Promise<ObjectSetPayload>;
     searchAround(payload: SearchAroundRequest): Promise<LinkedObjectSet>;
   };
@@ -8946,9 +8946,11 @@ export function createFoundryLiteClient(clientOptions: FoundryLiteClientOptions)
         const suffix = filters.objectType ? `?objectType=${encodeURIComponent(filters.objectType)}` : '';
         return request<ObjectSetQueryResult>(`/api/object-sets${suffix}`);
       },
-      create: (payload: ObjectSetCreateRequest) => request<ObjectSetPayload>(`/api/object-sets`, {
+      create: (payload: ObjectSetCreateRequest, options: { idempotencyKey: string }) =>
+        request<ObjectSetPayload>(`/api/object-sets`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json",
+          "Idempotency-Key": requireIdempotencyKey(options?.idempotencyKey, "objectSets.create") },
         body: JSON.stringify(payload),
       }),
       searchAround: (payload: SearchAroundRequest) =>

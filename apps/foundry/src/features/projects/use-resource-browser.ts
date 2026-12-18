@@ -166,7 +166,7 @@ function useWorkspaceRows(
   );
   const sets = useScreenQuery(
     ["files", scopeKey, "object-sets"],
-    () => client.objectSets.list(),
+    () => client.objectSets.summaries(),
     opts,
   );
   const apps = useScreenQuery(

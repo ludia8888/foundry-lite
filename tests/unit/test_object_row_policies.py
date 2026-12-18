@@ -17,7 +17,7 @@ import yaml
 from foundry_lite.application.foundry import FoundryLite
 from foundry_lite.application.services.quicksearch_results import SearchOptions
 from foundry_lite.domain.context import RequestContext, demo_admin_context
-from foundry_lite.domain.errors import NotFound, ValidationFailed
+from foundry_lite.domain.errors import NotFound, PermissionDenied, ValidationFailed
 from foundry_lite.infrastructure.adapters import LocalEmbeddingAdapter
 from foundry_lite.infrastructure.local_runtime import create_local_core_dependencies
 
@@ -129,6 +129,7 @@ def test_search_around_does_not_cross_hidden_intermediate_orders(foundry: Foundr
     hidden = foundry.objects.search_around("Customer", links, ctx=_viewer_ctx(), include_items=False)
     assert hidden["objectIds"] == []
     allowed = foundry.objects.search_around("Customer", links, ctx=_ops_ctx(), include_items=False)
+    assert isinstance(allowed["objectIds"], list)
     assert set(allowed["objectIds"]) == {"C-100", "C-101"}
 
 
@@ -172,10 +173,8 @@ def test_multiple_matching_policies_union_their_filters(foundry: FoundryLite, tm
 def test_keyword_search_respects_row_policies(tmp_path: Path) -> None:
     # Keyword-only deployment: the composed runtime would wire real fastembed,
     # which needs a model download this test must not depend on.
-    dependencies = replace(
-        create_local_core_dependencies(storage_root=tmp_path / "flite"),
-        embedding_model_adapter=LocalEmbeddingAdapter(),
-    )
+    base = create_local_core_dependencies(storage_root=tmp_path / "flite")
+    dependencies = replace(base, aip=replace(base.aip, embedding_model_adapter=LocalEmbeddingAdapter()))
     foundry = FoundryLite(dependencies=dependencies)
     admin = _prepare_row_policy_demo(foundry, tmp_path)
     foundry.objects.rebuild_search("Order", ctx=admin)
@@ -220,7 +219,7 @@ def test_timestamp_row_policy_matches_query_and_single_object_visibility(
     foundry: FoundryLite,
     tmp_path: Path,
 ) -> None:
-    policy = [
+    policy: list[dict[str, object]] = [
         {
             "role": "ops_manager",
             "filter": {
@@ -261,7 +260,9 @@ def test_link_fanout_limit_applies_before_row_policy_filter(
 ) -> None:
     from foundry_lite.application.services.object_store import links as links_module
 
-    eu_policy = [{"role": "ops_manager", "filter": {"property": "region", "op": "eq", "value": "EU"}}]
+    eu_policy: list[dict[str, object]] = [
+        {"role": "ops_manager", "filter": {"property": "region", "op": "eq", "value": "EU"}}
+    ]
     _prepare_row_policy_demo(foundry, tmp_path, row_policies=eu_policy)
     monkeypatch.setattr(links_module, "MAX_LINK_FANOUT", 1)
 
@@ -387,6 +388,51 @@ def test_object_sets_materialize_only_visible_rows(foundry: FoundryLite, tmp_pat
     assert [item["objectId"] for item in ops_static["items"]] == ["O-1"]
     assert ops_dynamic["objectIds"] == ["O-1"]
     assert admin_static["objectIds"] == ["O-1", "O-2"]
+    assert admin_static["definition"] == {"ids": ["O-1", "O-2"]}
+    for ctx, expected in [(_ops_ctx(), ["O-1"]), (_viewer_ctx(), [])]:
+        item = foundry.objects.get_set(static_set["id"], ctx=ctx)
+        assert item["definition"] == {"ids": expected}
+        assert "O-2" not in str(item)
+        summaries = foundry.objects.query_sets(ctx=ctx, object_type_api_name="Order")["items"]
+        snapshot = next(row for row in summaries if row["id"] == static_set["id"])
+        assert snapshot["definition"] == {"ids": expected}
+        assert snapshot["objectIds"] == expected
+        assert "O-2" not in str(snapshot)
+    assert foundry.objects.get_set(static_set["id"], ctx=admin)["definition"] == admin_static["definition"]
+
+
+def test_static_lists_cannot_pin_a_hidden_order_or_distinguish_it_from_a_missing_one(
+    foundry: FoundryLite, tmp_path: Path
+) -> None:
+    _prepare_row_policy_demo(foundry, tmp_path)
+    for order in ["O-2", "missing"]:
+        with pytest.raises(ValidationFailed, match="missing objects") as denied:
+            foundry.objects.create_set(
+                "Invalid selection", "Order", set_type="static", object_ids=["O-1", order], ctx=_ops_ctx()
+            )
+        assert denied.value.details == {"objectIds": [order]}
+    assert foundry.objects.query_sets(ctx=_ops_ctx())["items"] == []
+    visible = foundry.objects.create_set("My selection", "Order", set_type="static", object_ids=["O-1"], ctx=_ops_ctx())
+    assert visible["definition"] == {"ids": ["O-1"]}
+
+
+def test_static_list_identifiers_require_the_current_application_read_grant(
+    foundry: FoundryLite, tmp_path: Path
+) -> None:
+    admin = _prepare_row_policy_demo(foundry, tmp_path)
+    shared = foundry.objects.create_set(
+        "Shared selection", "Order", set_type="static", object_ids=["O-1"], access_scope="public", ctx=admin
+    )
+    restricted = replace(_ops_ctx(), application_id="unavailable-app", client_id="inactive-client")
+    with pytest.raises(PermissionDenied):
+        foundry.objects.get_set(shared["id"], ctx=restricted, include_items=False)
+    with pytest.raises(PermissionDenied):
+        foundry.objects.query_sets(ctx=restricted)
+    with pytest.raises(PermissionDenied):
+        foundry.objects.create_set(
+            "Invalid", "Order", set_type="static", object_ids=["O-1"], ctx=restricted, idempotency_key="unauthorized"
+        )
+    assert [x["id"] for x in foundry.objects.query_sets(ctx=admin)["items"]] == [shared["id"]]
 
 
 def test_apply_time_validation_rejects_bad_row_policy_declarations(foundry: FoundryLite, tmp_path: Path) -> None:

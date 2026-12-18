@@ -1,6 +1,6 @@
 import type {
   Dataset,
-  ObjectSetPayload,
+  ObjectSetSummary,
   OntologyCatalog,
   OsdkApplication,
   PipelineBranch,
@@ -289,7 +289,7 @@ export function toOntologyRows(catalog: OntologyCatalog): ResourceRow[] {
 }
 
 export function toObjectSetRows(
-  objectSets: readonly ObjectSetPayload[],
+  objectSets: readonly ObjectSetSummary[],
 ): ResourceRow[] {
   return objectSets.map((objectSet) => ({
     ...SURFACE_ROW_DEFAULTS,
@@ -298,7 +298,7 @@ export function toObjectSetRows(
     kind: "object_set" as const,
     updatedAt: objectSet.createdAt,
     status: objectSet.lifecycle,
-    description: `${objectSet.objectType} · ${objectSet.setType} · ${objectSet.objectIds.length}건`,
+    description: `${objectSet.objectType} · ${objectSet.setType === "static" ? "고정" : objectSet.setType === "dynamic" ? "동적" : "연결"} · ${objectSet.accessScope === "private" ? "비공개" : "공유"}`,
   }));
 }
 

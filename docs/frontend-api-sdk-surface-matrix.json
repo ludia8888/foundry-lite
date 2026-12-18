@@ -1210,7 +1210,8 @@
       "productArea": "object-explorer",
       "sdkSurface": "objectSets.create",
       "rawRequestPolicy": "named-sdk-only",
-      "operatorEvidence": "Object set mutation runs through application policy, audit-on-mutation gates, and explicit accessScope/lifecycle validation.",
+      "requiresIdempotencyKey": true,
+      "operatorEvidence": "The SDK requires an Idempotency-Key for list creation. The legacy route accepts unkeyed calls. Keyed attempts validate actor, tenant, accessScope, lifecycle and current read rights, record the creation and resolve visible members again on replay.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],

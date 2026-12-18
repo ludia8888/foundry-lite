@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Header, Query, Request
 from foundry_lite.application.ports import ObjectSetPayload, ObjectSetQueryResult, ObjectSetSummaries
 from foundry_lite.domain.errors import FoundryLiteError
 from pydantic import BaseModel, ConfigDict, Field
@@ -59,7 +59,11 @@ def query_object_sets(
 
 
 @router.post("/api/object-sets")
-def create_object_set(request: Request, payload: ObjectSetCreateRequest) -> ObjectSetPayload:
+def create_object_set(
+    request: Request,
+    payload: ObjectSetCreateRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+) -> ObjectSetPayload:
     try:
         return runtime.foundry.objects.create_set(
             payload.name,
@@ -72,6 +76,7 @@ def create_object_set(request: Request, payload: ObjectSetCreateRequest) -> Obje
             access_scope=payload.access_scope,
             lifecycle=payload.lifecycle,
             ttl_seconds=payload.ttl_seconds,
+            idempotency_key=idempotency_key,
             ctx=_ctx(request),
         )
     except FoundryLiteError as exc:

@@ -1,4 +1,5 @@
 import { idempotencyKey } from "@foundry-lite/sdk";
+import { useCreateObjectSet } from "../objects/hooks/use-create-object-set";
 import {
   useFoundryLiteClient,
   useFoundryLiteMutation,
@@ -69,7 +70,7 @@ const CREATABLE_META: Record<
 interface CreateSuccessEvidence {
   createdName: string;
   createdId: string;
-  idempotencyKeyUsed: string | null;
+  idempotencyKeyUsed: string;
 }
 
 interface NewResourceMenuProps {
@@ -98,6 +99,7 @@ function useCreateResource(
   onEvidence: (evidence: CreateSuccessEvidence) => void,
 ) {
   const client = useFoundryLiteClient();
+  const createSet = useCreateObjectSet();
 
   return useFoundryLiteMutation(
     async (fields: CreateFormFields) => {
@@ -114,7 +116,7 @@ function useCreateResource(
         return { createdName: fields.name, createdId: branch.id, key };
       }
       if (kind === "object_set") {
-        const objectSet = await client.objectSets.create({
+        const { item: objectSet, key } = await createSet({
           name: fields.name,
           objectType: fields.objectType,
           setType: "static",
@@ -123,7 +125,7 @@ function useCreateResource(
         return {
           createdName: objectSet.name,
           createdId: objectSet.id,
-          key: null,
+          key,
         };
       }
       const key = idempotencyKey("projects.create_osdk_app", fields.appApiName);
@@ -237,13 +239,9 @@ function SuccessEvidenceBox({ evidence }: { evidence: CreateSuccessEvidence }) {
       <div className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
         <div>name={evidence.createdName}</div>
         <div>id={evidence.createdId}</div>
-        {evidence.idempotencyKeyUsed ? (
-          <div className="break-all">
-            idempotency_key={evidence.idempotencyKeyUsed}
-          </div>
-        ) : (
-          <div>이 endpoint는 idempotency key를 받지 않습니다.</div>
-        )}
+        <div className="break-all">
+          idempotency_key={evidence.idempotencyKeyUsed}
+        </div>
         {session.lastRequestId ? (
           <div>request_id={session.lastRequestId}</div>
         ) : null}

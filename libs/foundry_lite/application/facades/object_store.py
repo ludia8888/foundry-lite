@@ -250,6 +250,7 @@ class ObjectStore:
         access_scope: str | None = None,
         lifecycle: str | None = None,
         ttl_seconds: int | None = None,
+        idempotency_key: str | None = None,
     ) -> ObjectSetPayload:
         return self._objects.sets.create_object_set(
             name,
@@ -263,6 +264,7 @@ class ObjectStore:
             access_scope=access_scope,
             lifecycle=lifecycle,
             ttl_seconds=ttl_seconds,
+            idempotency_key=idempotency_key,
         )
 
     def search_around(

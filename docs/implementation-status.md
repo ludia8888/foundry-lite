@@ -97,6 +97,14 @@ ChatGPT Pilot 생성의 현재 경계: `project:<id>`를 선택한 Builder MCP �
 
 `tests/sdk/object_home_model.mjs`에서 그룹 밖 연결·양방향 관계·고립된 타입의 배치와 검색을 점검한다. `tests/e2e-foundry/object-home-flow.spec.ts`에서 실제 예시 데이터로 주문과 고객 사이의 이동, 뒤로 가기, 사용자별 목록 접근, 검색 응답 순서, 390픽셀 고객 상세를 확인한다. 전체 검색 문법과 모듈·비교 화면 검색, 그래프 배치 저장은 남아 있다.
 
+### 고정 목록의 접근 권한과 저장 재시도 (partial)
+
+[공식 목록 저장 동작](https://www.palantir.com/docs/foundry/object-explorer/save-lists)에서 목록 공유와 원본 데이터의 접근 권한을 분리한다. 프로젝트 파일, 저장 창과 비교 창은 저장된 목록의 제목과 공개 범위 같은 요약만 읽는다. 사용자가 조건을 적용하거나 목록을 열 때 선택한 목록 한 건의 상세를 읽는다. 기존 ObjectSet의 상세와 전체 조회에서 고정 목록 정의의 식별자를 현재 허용된 행으로만 구성한다. 접근할 수 없는 식별자를 고정 목록에 직접 넣으면 없는 식별자와 같은 방식으로 거절한다. 제한된 운영 담당자에게 1건, 조회 전용 사용자에게 0건, 관리자에게 2건을 허용하는 시험에서 정의와 실제 결과를 함께 확인한다.
+
+`libs/foundry_lite/application/services/object_store/set_creation.py`에서 요청 번호가 있는 생성은 권한, 사용자와 앱, 요청 내용, 테넌트를 확인한다. 저장과 감사, 이벤트, 응답에 사용할 식별자를 같은 트랜잭션에 기록한다. 재시도 시 식별자로 현재 결과를 다시 조회하고 만료 시각은 연장하지 않는다. `tests/integration/test_object_set_receipts.py`와 `tests/e2e-foundry/object-list-save-flow.spec.ts`로 동시 저장, 저장 응답 유실, 실패 시 되돌리기와 조건 변경을 검증한다.
+
+기존 API에서 요청 번호를 생략한 호출은 하위 호환을 위해 남겨 둔다. 타입스크립트 SDK와 제품의 저장 화면은 번호를 사용한다. 기존 ObjectSet 대화창의 고정 저장은 현재 페이지를 기준으로 하며 비공개 목록에는 기존 관리자 접근 규칙이 적용된다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

@@ -58,7 +58,7 @@ export function ComparisonBar({
   const client = useFoundryLiteClient();
   const saved = useScreenQuery(
     ["comparisons", view.apiName],
-    () => client.objectSets.list({ objectType: view.apiName }),
+    () => client.objectSets.summaries({ objectType: view.apiName }),
     { enabled: open },
   );
   const prop = view.properties.find((p) => p.apiName === field);
@@ -258,7 +258,14 @@ export function ComparisonBar({
                   }
                 >
                   <span className="truncate">{item.name}</span>
-                  <span>{item.objectIds.length}개</span>
+                  <span className="shrink-0 text-muted-foreground">
+                    {item.setType === "static"
+                      ? "고정"
+                      : item.setType === "dynamic"
+                        ? "동적"
+                        : "연결"}{" "}
+                    · {item.accessScope === "private" ? "비공개" : "공유"}
+                  </span>
                 </button>
               ))}
             </div>

@@ -2448,6 +2448,11 @@ await expectSdkCall("object-sets.list", () => client.objectSets.summaries({ obje
 await expectSdkCall("object-sets.list", () => client.objectSets.summaries(), {
   path: "/api/object-sets?view=summary",
 });
+assertMissingIdempotencyFailFast(
+  "object-sets.create",
+  () => client.objectSets.create({ name: "Urgent orders", objectType: "Order", setType: "static", ids: ["order-1"] }),
+  "objectSets.create",
+);
 await expectSdkCall(
   "object-sets.create",
   () =>
@@ -2459,11 +2464,11 @@ await expectSdkCall(
       visibility: "private",
       ttlSeconds: 3600,
       filter: { eq: ["status", "OPEN"] },
-    }),
+    }, { idempotencyKey: "list-create-1" }),
   {
     path: "/api/object-sets",
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "list-create-1" },
     body: {
       name: "Urgent orders",
       objectType: "Order",

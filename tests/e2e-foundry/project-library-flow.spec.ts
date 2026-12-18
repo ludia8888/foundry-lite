@@ -164,8 +164,16 @@ test("saved object set links stay within the selected scope on reload", async ({
   });
   expect(response.ok(), await response.text()).toBe(true);
   const { id } = await response.json();
+  const views: string[] = [];
+  page.on("request", (req) => {
+    const url = new URL(req.url());
+    if (req.method() === "GET" && url.pathname === "/api/object-sets")
+      views.push(url.searchParams.get("view") ?? "");
+  });
   await page.goto("/projects");
   const file = page.getByRole("row").filter({ hasText: name });
+  await expect(file).toBeVisible();
+  expect(new Set(views)).toEqual(new Set(["summary"]));
   await file.getByRole("button", { name }).press("Enter");
   await expect(page).toHaveURL(/\/objects\?objectSet=/);
   expect(new URL(page.url()).searchParams.get("objectSet")).toBe(id);

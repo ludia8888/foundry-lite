@@ -7,18 +7,15 @@ from typing import cast
 
 from foundry_lite.application.ports import (
     ObjectReadRepository,
-    ObjectSetDefinition,
     ObjectSetPayload,
     ObjectSetQueryResult,
-    ObjectSetRecord,
     ObjectSetRow,
     ObjectSetSummaries,
-    ObjectTypeRow,
     TransactionContext,
 )
-from foundry_lite.application.primitives import _new_id, _now
 from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.object_store.row_policies import row_policy_scope, row_visible
+from foundry_lite.application.services.object_store.set_creation import ObjectSetCreator, require_set_change
 from foundry_lite.application.services.object_store.set_links import (
     link_types_by_api_name,
     require_link_read_scope,
@@ -49,17 +46,12 @@ from foundry_lite.application.services.object_store.set_search_around import (
     transient_search_around_row,
 )
 from foundry_lite.application.services.object_store.set_semantics import (
-    NormalizedObjectSetDefinition,
     ObjectSetMembers,
     can_read_object_set,
     object_set_is_expired,
 )
-from foundry_lite.application.services.object_store.set_validation import (
-    normalize_object_set_definition,
-    validate_object_set_definition,
-)
+from foundry_lite.application.services.resource_catalog_access import ResourceCatalogAccessHost
 from foundry_lite.application.services.workspace_identity import require_workspace_user
-from foundry_lite.application.services.write_traffic_gate import require_write_open
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import NotFound
 
@@ -68,10 +60,12 @@ class ObjectSetsService(CoreService):
     required_dependencies = ("engine", "policy", "object_set_repository", "object_read_repository")
     required_collaborators = (
         "object_query_service",
+        "resource_catalog_service",
         "ontology_service",
         "osdk_application_service",
         "runtime_service",
     )
+    resource_catalog_service: ResourceCatalogAccessHost
     object_query_service: SetObjectQuery
     object_read_repository: ObjectReadRepository
     ontology_service: SetOntologyLookup
@@ -92,124 +86,41 @@ class ObjectSetsService(CoreService):
         access_scope: str | None = None,
         lifecycle: str | None = None,
         ttl_seconds: int | None = None,
+        idempotency_key: str | None = None,
     ) -> ObjectSetPayload:
         ctx = ctx or RequestContext()
-        self._require_object_set_create(ctx, name)
-        normalized = normalize_object_set_definition(
-            name,
-            set_type=set_type,
-            definition=definition,
-            object_ids=object_ids,
-            filter_ast=filter_ast,
-            visibility=visibility,
-            access_scope=access_scope,
-            lifecycle=lifecycle,
-            ttl_seconds=ttl_seconds,
+        require_set_change(self.runtime_service, ctx, "create_object_set", name)
+        if idempotency_key is not None:
+            self.policy.require(ctx, "object:read")
+            self.osdk_application_service.require_resource_scope(
+                ctx, resource_type="object", resource_api_name=object_type_api_name, operation="read"
+            )
+        creator = ObjectSetCreator(
+            repository=self.object_set_repository,
+            runtime=self.runtime_service,
+            catalog=self.resource_catalog_service,
+            ontology=self.ontology_service,
+            scopes=self.osdk_application_service,
+            policy=self.policy,
         )
-        return self._persist_object_set(ctx, name, object_type_api_name, set_type, normalized)
-
-    def _require_object_set_create(self, ctx: RequestContext, name: str) -> None:
-        self.runtime_service._require_or_audit(ctx, "object:set:manage", "object_set", name)
-        require_write_open(self.runtime_service, ctx, "create_object_set", "object_set", name)
-
-    def _persist_object_set(
-        self,
-        ctx: RequestContext,
-        name: str,
-        object_type_api_name: str,
-        set_type: str,
-        normalized: NormalizedObjectSetDefinition,
-    ) -> ObjectSetPayload:
         with self.engine.begin() as conn:
-            object_type = self.ontology_service._active_object_type(conn, ctx, object_type_api_name)
-            validate_object_set_definition(
+            set_id = creator.create(
                 conn,
                 ctx,
-                object_type,
-                normalized,
-                object_set_repository=self.object_set_repository,
-                ontology_service=self.ontology_service,
-                policy=self.policy,
-                link_types_by_api=lambda connection, request_ctx: link_types_by_api_name(
-                    self.ontology_service, connection, request_ctx
-                ),
-                require_link_read=lambda request_ctx, link_api: require_link_read_scope(
-                    self.osdk_application_service, request_ctx, link_api
-                ),
-            )
-            set_id = self._create_object_set_record(
-                conn,
-                ctx,
-                name=name.strip(),
-                object_type=object_type,
-                set_type=set_type,
-                definition=normalized["definition"],
-                visibility=normalized["visibility"],
-                expires_at=normalized["expires_at"],
-            )
-            self._emit_object_set_created_events(conn, ctx, set_id, name.strip(), object_type_api_name, set_type)
-            return self._object_set_payload(conn, ctx, set_id, include_items=True)
-
-    def _create_object_set_record(
-        self,
-        conn: TransactionContext,
-        ctx: RequestContext,
-        *,
-        name: str,
-        object_type: ObjectTypeRow,
-        set_type: str,
-        definition: ObjectSetDefinition,
-        visibility: str,
-        expires_at: str | None,
-    ) -> str:
-        set_id = _new_id("oset")
-        now = _now()
-        self.object_set_repository.create_object_set(
-            transaction=conn,
-            record=ObjectSetRecord(
-                set_id=set_id,
-                tenant_id=ctx.tenant_id,
-                name=name,
-                object_type_id=object_type["id"],
+                name,
+                object_type_api_name,
                 set_type=set_type,
                 definition=definition,
+                object_ids=object_ids,
+                filter_ast=filter_ast,
                 visibility=visibility,
-                owner_user_id=ctx.actor_user_id,
-                expires_at=expires_at,
-                created_at=now,
-            ),
-        )
-        return set_id
-
-    def _emit_object_set_created_events(
-        self,
-        conn: TransactionContext,
-        ctx: RequestContext,
-        set_id: str,
-        name: str,
-        object_type_api_name: str,
-        set_type: str,
-    ) -> None:
-        event_ref = {"name": name, "objectType": object_type_api_name, "setType": set_type}
-        self.runtime_service._audit(
-            conn,
-            ctx,
-            event_type="object_set.created",
-            resource_type="object_set",
-            resource_id=set_id,
-            action="create",
-            after_ref=event_ref,
-        )
-        self.runtime_service._outbox(
-            conn,
-            ctx,
-            "object_set.created",
-            "object_set",
-            set_id,
-            event_ref,
-            idempotency_key=set_id,
-            correlation_id=ctx.request_id,
-        )
+                access_scope=access_scope,
+                lifecycle=lifecycle,
+                ttl_seconds=ttl_seconds,
+                idempotency_key=idempotency_key,
+            )
+            # The receipt only names a set. Recompute visible members under the current request.
+            return self._object_set_payload(conn, ctx, set_id, include_items=True)
 
     def get_object_set(
         self,
@@ -249,8 +160,7 @@ class ObjectSetsService(CoreService):
 
     def cleanup_expired_object_sets(self, *, ctx: RequestContext | None = None) -> dict[str, int]:
         ctx = ctx or RequestContext()
-        self.runtime_service._require_or_audit(ctx, "object:set:manage", "object_set", "expired")
-        require_write_open(self.runtime_service, ctx, "cleanup_expired_object_sets", "object_set", "expired")
+        require_set_change(self.runtime_service, ctx, "cleanup_expired_object_sets", "expired")
         with self.engine.begin() as conn:
             rows = self.object_set_repository.object_sets(transaction=conn, tenant_id=ctx.tenant_id)
             expired_ids = [row["id"] for row in rows if object_set_is_expired(row)]
@@ -325,10 +235,14 @@ class ObjectSetsService(CoreService):
         include_items: bool,
     ) -> ObjectSetPayload:
         object_type = object_type_by_id(self.object_set_repository, conn, ctx, row["object_type_id"])
+        self.osdk_application_service.require_resource_scope(
+            ctx, resource_type="object", resource_api_name=object_type["api_name"], operation="read"
+        )
         object_ids, items = self._object_set_members(conn, ctx, object_type["api_name"], row, include_items)
         payload: ObjectSetPayload = {
             **object_set_summary(row, object_type["api_name"]),
-            "definition": row["definition"],
+            # A stored snapshot can include members outside this reader's row policy.
+            "definition": {"ids": list(object_ids)} if row["set_type"] == "static" else row["definition"],
             "visibility": row["visibility"],
             "ownerUserId": row["owner_user_id"],
             "expiresAt": row["expires_at"],

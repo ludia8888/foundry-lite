@@ -1319,6 +1319,47 @@
         "Keyboard hints match type and property metadata. Submitted searches use allowed searchable text fields and identifiers on up to 250 types, 40 rows per type and 200 total. There is no full-text index, full syntax parser, or automatic pagination of further object matches.",
         "This stage lists existing accessible object sets by name and type. These include dynamic and linked scopes as well as fixed lists. Summary responses omit owner, filter, definition and member IDs. Full module and comparison artifact search, favorites for lists and cross-application search-around menus are not covered."
       ]
+    },
+    {
+      "id": "object-list-visible-members-and-save-replay",
+      "status": "partial",
+      "sourceIds": [
+        "explorer-lists",
+        "ontology-permissions",
+        "object-explorer"
+      ],
+      "publicBehavior": "Save an explicit list of object identifiers and reopen the fixed selection with the reader's current data permissions. A list alone must not grant object access.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/ObjectSetDialog.tsx",
+        "apps/foundry/src/features/objects/hooks/use-create-object-set.ts",
+        "apps/foundry/src/features/projects/NewResourceMenu.tsx",
+        "apps/api/foundry_lite_api/routers/object_sets.py",
+        "libs/foundry_lite/application/facades/object_store.py",
+        "libs/foundry_lite/application/services/object_store/sets.py",
+        "libs/foundry_lite/application/services/object_store/set_validation.py",
+        "libs/foundry_lite/application/services/object_store/set_creation.py",
+        "libs/foundry_lite/application/ports/object_set_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/object_set_repository.py",
+        "scripts/sdk_generator/client.py",
+        "packages/sdk-ts/src/generated.ts",
+        "apps/foundry/src/features/objects/components/ComparisonBar.tsx",
+        "apps/foundry/src/features/projects/resource-model.ts",
+        "apps/foundry/src/features/projects/use-resource-browser.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/object-list-save-flow.spec.ts",
+        "tests/integration/test_object_set_receipts.py",
+        "tests/contracts/test_object_set_repository_contract.py",
+        "tests/unit/test_object_row_policies.py",
+        "tests/sdk/request_contract.mjs",
+        "tests/e2e-foundry/object-comparison-flow.spec.ts",
+        "tests/e2e-foundry/project-library-flow.spec.ts"
+      ],
+      "gaps": [
+        "The existing ObjectSet dialog fixes the displayed page or saves a dynamic query. These are legacy ObjectSet semantics. The documented bulk / selected row choice and project-backed sharing require a distinct saved artifact workflow.",
+        "ObjectSet visibility is an existing access-scope rule, with admin access to private sets. Object, application and row authorization are checked independently. API callers omitting the optional header on this legacy route receive no retry protection. The SDK and in-app callers require a key.",
+        "The browser retains a key for an unchanged payload in the mounted form. Reloading the page starts a new operation. A retry re-resolves visible members, not the original HTTP body. Deleted or expired sets are not revived."
+      ]
     }
   ]
 }

@@ -88,6 +88,10 @@ class ObjectSetRecord:
 class ObjectSetRepository(Protocol):
     """DB boundary for object set rows and supporting object membership reads."""
 
+    def lock_create(self, *, transaction: TransactionContext, tenant_id: str, key: str) -> None:
+        """Serialize writers for one tenant and object set creation key."""
+        ...
+
     def create_object_set(self, *, transaction: TransactionContext, record: ObjectSetRecord) -> None:
         """Persist a new object set."""
         ...
