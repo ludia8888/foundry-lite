@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from foundry_lite.application.core_discovery_services import (
+    DatasetLineageService,
+    OntologySearchService,
+    QuicksearchService,
+    create_discovery_services,
+)
 from foundry_lite.application.core_service_dependencies import pipeline_dependencies as _pipeline_dependencies
 from foundry_lite.application.core_service_groups import (
     ExternalReleaseDeliveryService,
@@ -46,7 +52,6 @@ from foundry_lite.application.services.function_execution_service import Functio
 from foundry_lite.application.services.materialization_service import MaterializationService
 from foundry_lite.application.services.media_service import MediaServices
 from foundry_lite.application.services.object_service import ObjectServices
-from foundry_lite.application.services.ontology_search import OntologySearchService
 from foundry_lite.application.services.ontology_service import OntologyService
 from foundry_lite.application.services.ontology_services import OntologyServices
 from foundry_lite.application.services.osdk_application_service import OsdkApplicationService
@@ -58,7 +63,6 @@ from foundry_lite.application.services.osdk_oauth_client_credentials_service imp
 from foundry_lite.application.services.osdk_oauth_session_service import OsdkOAuthSessionService
 from foundry_lite.application.services.pipeline_services import PipelineServices
 from foundry_lite.application.services.python_function_runtime import PythonFunctionRuntimeService
-from foundry_lite.application.services.quicksearch import QuicksearchService
 from foundry_lite.application.services.runtime_bundle import (
     ErasureService,
     IcebergMaintenanceService,
@@ -121,6 +125,7 @@ __all__ = [
     "OutboxPublisherService",
     "RecordDlqService",
     "QuicksearchService",
+    "DatasetLineageService",
     "ResourceCatalogService",
     "RuntimeEvidenceService",
     "RuntimeService",
@@ -193,6 +198,7 @@ class CoreServices:
     outbox_publisher: OutboxPublisherService
     record_dlq: RecordDlqService
     quicksearch: QuicksearchService
+    dataset_lineage: DatasetLineageService
     resources: ResourceCatalogService
     runtime_evidence: RuntimeEvidenceService
     runtime: RuntimeService
@@ -209,11 +215,10 @@ class CoreServices:
 
 def _new_core_services(dependencies: CoreDependencies) -> CoreServices:
     model_gateway = build_service(ModelGatewayService, dependencies)
-    pipeline_dependencies = _pipeline_dependencies(dependencies, model_gateway)
     return CoreServices(
         **_shared_core_services(dependencies),
+        **create_discovery_services(dependencies),
         runtime_evidence=build_service(RuntimeEvidenceService, dependencies),
-        quicksearch=build_service(QuicksearchService, dependencies),
         action=ActionServices.create(dependencies),
         action_effects=build_service(ActionEffectDeliveryService, dependencies),
         agent_runtime=build_service(AgentRuntimeService, dependencies),
@@ -239,12 +244,11 @@ def _new_core_services(dependencies: CoreDependencies) -> CoreServices:
         tool_broker=build_service(ToolBrokerService, dependencies),
         visual_builder=build_service(VisualBuilderService, dependencies),
         ontology=OntologyServices.create(dependencies),
-        ontology_search=build_service(OntologySearchService, dependencies),
         osdk_applications=OsdkApplicationServices.create(dependencies),
         osdk_access_sessions=build_service(OsdkAccessSessionService, dependencies),
         osdk_oauth_client_credentials=build_service(OsdkOAuthClientCredentialsService, dependencies),
         osdk_oauth_sessions=build_service(OsdkOAuthSessionService, dependencies),
-        pipelines=PipelineServices.create(pipeline_dependencies),
+        pipelines=PipelineServices.create(_pipeline_dependencies(dependencies, model_gateway)),
         transform=TransformServices.create(dependencies),
     )
 
@@ -312,6 +316,7 @@ def _core_service_items(services: CoreServices) -> list[CoreService]:
         services.outbox_publisher,
         services.record_dlq,
         services.quicksearch,
+        services.dataset_lineage,
         services.resources,
         services.runtime_evidence,
         services.runtime,

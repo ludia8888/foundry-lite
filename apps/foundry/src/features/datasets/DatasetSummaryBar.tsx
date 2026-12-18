@@ -94,7 +94,15 @@ export function DatasetSummaryBar({
           />
         </button>
         <Button size="sm" variant="outline" asChild>
-          <Link to={`/lineage?ref=${encodeURIComponent(datasetRef)}`}>
+          <Link
+            to={
+              "/lineage?" +
+              new URLSearchParams({
+                ref: datasetRef,
+                ...(version ? { versionId: version.id } : {}),
+              })
+            }
+          >
             <GitBranch />
             Data Lineage
           </Link>

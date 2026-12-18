@@ -53,6 +53,26 @@
       "id": "quicksearch",
       "url": "https://www.palantir.com/docs/foundry/compass/quicksearch",
       "contract": "Search resource titles in jump-to mode, use Enter for a wider metadata and object search and refine visible results."
+    },
+    {
+      "id": "lineage-navigation",
+      "url": "https://www.palantir.com/docs/foundry/data-lineage/navigation",
+      "contract": "Pan and drag-select nodes, inspect common properties, expand parents or children, find columns, save and share views, export SVG and keep branch context."
+    },
+    {
+      "id": "lineage-explore",
+      "url": "https://www.palantir.com/docs/foundry/data-lineage/explore-lineage",
+      "contract": "Explore the path between resources, their inputs, dependents and common ancestors or descendants."
+    },
+    {
+      "id": "lineage-logic",
+      "url": "https://www.palantir.com/docs/foundry/data-lineage/dataset-preview-logic",
+      "contract": "Inspect a selected dataset and the logic that generated it from the bottom helper."
+    },
+    {
+      "id": "lineage-colors",
+      "url": "https://www.palantir.com/docs/foundry/data-lineage/node-coloring",
+      "contract": "Color resources by attributes, inspect the legend and group the layout by color."
     }
   ],
   "capabilities": [
@@ -238,6 +258,84 @@
       "gaps": [
         "Metadata search checks up to 1000 dataset heads, 16 object types for individual instances, and 40 instances per scanned type. Matches are bounded to 200 server results. The UI signals truncated results and refines the returned collection.",
         "Object property search is restricted to unmasked text fields. Raw document bodies, cross-tenant discovery, request-access workflows and administrative search relevance tuning remain outside this scope."
+      ]
+    },
+    {
+      "id": "lineage-graph-navigation",
+      "publicBehavior": "A graph of permission-filtered heads carries the recorded input version even when that input later changes. Users can switch the viewed branch, pin a version, explore parents/children, add paths, search by column, use multiple selection and histograms, align and drag nodes, undo and redo, group and color nodes and inspect scheduler decisions.",
+      "sourceIds": [
+        "lineage-navigation",
+        "lineage-explore",
+        "lineage-colors"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/dataset_lineage.py",
+        "apps/api/foundry_lite_api/routers/operations.py",
+        "libs/foundry_lite/infrastructure/repositories/dataset_lineage_reads.py",
+        "apps/foundry/src/features/lineage/lineage-model.ts",
+        "apps/foundry/src/features/lineage/graph-tools.ts",
+        "apps/foundry/src/features/lineage/LineagePage.tsx",
+        "apps/foundry/src/features/lineage/SelectionHistogram.tsx",
+        "apps/foundry/src/features/lineage/SchedulePanel.tsx"
+      ],
+      "proofTests": [
+        "tests/integration/test_dataset_lineage_graph.py",
+        "tests/contracts/test_dataset_repository_contract.py",
+        "tests/e2e-foundry/lineage-flow.spec.ts",
+        "tests/e2e-foundry/lineage-navigation-flow.spec.ts"
+      ],
+      "gaps": [
+        "At most 500 dataset heads and 5000 dependencies, plus sync/index links matched to the recent run window. Only main fallback, no custom precedence. Existing scheduler decisions reflect current operational state, not a branch simulation.",
+        "No complete set of resource kinds, related artifacts, project mutations, schedule authoring or distributed multi-resource build semantics."
+      ]
+    },
+    {
+      "id": "lineage-logic-preview",
+      "publicBehavior": "Open the data preview for the selected head, inspect recorded transform SQL with text literals removed and follow a projected column back to the version consumed by the producer. Stored query text is parsed and never executed by the explainer.",
+      "sourceIds": [
+        "lineage-logic",
+        "lineage-navigation"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/dataset_lineage.py",
+        "libs/foundry_lite/infrastructure/adapters/sql_column_lineage.py",
+        "libs/foundry_lite/infrastructure/adapters/compute.py",
+        "apps/foundry/src/features/lineage/LineageBottomDock.tsx",
+        "apps/foundry/src/features/lineage/LineageLogicTab.tsx",
+        "apps/foundry/src/features/lineage/use-lineage-dataset-explorer.ts"
+      ],
+      "proofTests": [
+        "tests/integration/test_dataset_lineage_graph.py",
+        "tests/contracts/test_compute_adapter_contract.py",
+        "tests/e2e-foundry/lineage-navigation-flow.spec.ts"
+      ],
+      "gaps": [
+        "Only hash-verified SQL snapshots with supported syntax and readable inputs. Projection origins describe direct value dependencies, not every predicate. No Python, Spark plan or external source code browser.",
+        "Health summary is dataset-wide. Preview reads at most 300 rows. The display is normalized SQL with quoted text hidden, not the original repository."
+      ]
+    },
+    {
+      "id": "lineage-graph-views",
+      "publicBehavior": "Save and reopen the visible graph with coordinates, colors and branch context. Share a link and export the current structure to SVG. Opened views intersect nodes with current access.",
+      "sourceIds": [
+        "lineage-navigation",
+        "lineage-colors"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/lineage/SavedGraph.tsx",
+        "apps/foundry/src/features/lineage/graph-session.ts",
+        "apps/foundry/src/features/lineage/graph-export.ts",
+        "apps/foundry/src/features/lineage/LineageTopBar.tsx"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/lineage-navigation-flow.spec.ts"
+      ],
+      "gaps": [
+        "Saved graphs are personal to a tenant and user on this browser, up to 20. Share links contain node identifiers and positions with a length limit. They do not grant access to data.",
+        "No server-hosted collaborative graph resource, embedded graph comments, or access-grant workflow. SVG simplifies shape variants."
       ]
     }
   ]

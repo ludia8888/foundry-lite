@@ -36,6 +36,7 @@ from foundry_lite.application.ports import (
     TransformRecordDlqRetryResult,
     TransformRetryResult,
 )
+from foundry_lite.application.services.dataset_lineage_payloads import LineageGraph, LineageLogic
 from foundry_lite.domain.errors import FoundryLiteError
 
 from foundry_lite_api import runtime
@@ -110,6 +111,29 @@ def list_operation_runs(
             limit=limit,
             cursor=cursor,
         )
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.get("/api/operations/lineage/graph")
+def get_lineage_graph(
+    request: Request,
+    branch: str = Query(default="main", min_length=1, max_length=128),
+    version_id: str | None = Query(default=None, alias="versionId", min_length=1, max_length=200),
+) -> LineageGraph:
+    try:
+        return runtime.foundry.operations.lineage_graph(ctx=_ctx(request), branch=branch, version_id=version_id)
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.get("/api/operations/lineage/logic")
+def get_lineage_logic(
+    request: Request,
+    version_id: str = Query(alias="versionId", min_length=1, max_length=200),
+) -> LineageLogic:
+    try:
+        return runtime.foundry.operations.lineage_logic(version_id, ctx=_ctx(request))
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol, TypedDict
 
 from foundry_lite.application.ports.transaction_context import TransactionContext
@@ -34,6 +36,29 @@ class DatasetRow(TypedDict):
     updated_at: str
 
 
+@dataclass(frozen=True)
+class DatasetHeadSelection:
+    branch: str = "main"
+    version_id: str | None = None
+    is_pinned_only: bool = False
+
+
+class DatasetLineageInput(TypedDict):
+    edge_id: str
+    from_dataset_id: str
+    from_namespace: str
+    from_name: str
+    from_version_id: str
+    to_version_id: str
+    from_classification: str | None
+    from_security_contract: object
+    from_serving_columns: object
+    from_schema_columns: object
+    relation: str
+    run_id: str | None
+    created_at: str
+
+
 class DatasetSearchRow(TypedDict):
     """Search metadata, excluding storage addresses and data rows."""
 
@@ -43,7 +68,17 @@ class DatasetSearchRow(TypedDict):
     description: str | None
     classification: str | None
     updated_at: str
+    storage_kind: str
+    owner_team: str | None
     version_id: str | None
+    version_number: int | None
+    version_status: str | None
+    version_created_at: str | None
+    row_count: int | None
+    byte_size: int | None
+    schema_version: int | None
+    branch: str | None
+    tx_type: str | None
     transaction_id: str | None
     security_contract: object
     serving_columns: object
@@ -105,6 +140,14 @@ class DatasetRepository(Protocol):
         """Return all active dataset rows for one tenant in stable order."""
         ...
 
-    def list_dataset_search_rows(self, *, tenant_id: str, limit: int) -> list[DatasetSearchRow]:
+    def list_dataset_search_rows(
+        self, *, tenant_id: str, limit: int, selection: DatasetHeadSelection | None = None
+    ) -> list[DatasetSearchRow]:
         """Return latest serving and security evidence in one tenant-scoped query."""
+        ...
+
+    def list_lineage_inputs(
+        self, *, tenant_id: str, version_ids: Sequence[str], limit: int
+    ) -> list[DatasetLineageInput]:
+        """Load exact recorded input versions and their serving evidence for selected outputs."""
         ...

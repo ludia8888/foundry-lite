@@ -1741,6 +1741,30 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "operations.lineage.graph",
+      "route": "GET /api/operations/lineage/graph",
+      "productArea": "dataset-explorer",
+      "sdkSurface": "operations.lineage.graph",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Selected heads and recorded input versions are resolved together. The caller sees only permitted nodes, projected columns and links with an explicit truncation flag.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "operations.lineage.logic",
+      "route": "GET /api/operations/lineage/logic",
+      "productArea": "dataset-explorer",
+      "sdkSurface": "operations.lineage.logic",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Check the producing run and source digest for one output. Return a normalized literal-redacted projection with column origins or an explicit unavailability reason.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "operations.lineage.get",
       "route": "GET /api/operations/lineage",
       "productArea": "dataset-explorer",

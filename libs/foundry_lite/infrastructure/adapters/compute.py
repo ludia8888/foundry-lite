@@ -26,6 +26,8 @@ from foundry_lite.application.ports.compute_adapter import (
     ParquetFieldType,
     PreviewPage,
     PythonTransformPlan,
+    SqlExplanation,
+    SqlLineagePlan,
     SqlTransformPlan,
     TabularRow,
     TransformExecutionResult,
@@ -51,6 +53,7 @@ from foundry_lite.application.primitives import (
 )
 from foundry_lite.domain.errors import ValidationFailed
 from foundry_lite.infrastructure.adapters.dataset_exploration import explore_parquet_files
+from foundry_lite.infrastructure.adapters.sql_column_lineage import explain_projection
 
 _MAX_NESTED_PARQUET_DECODE_BYTES = 16 * 1024 * 1024
 
@@ -198,6 +201,9 @@ class DuckDBComputeAdapter:
             schema_json=schema_json,
             schema_hash=_json_hash(schema_json),
         )
+
+    def explain_sql_columns(self, plan: SqlLineagePlan) -> SqlExplanation | None:
+        return explain_projection(plan)
 
     def explore_parquet(self, parquet_paths: Sequence[Path], plan: DatasetExplorationPlan) -> PreviewPage:
         return explore_parquet_files(parquet_paths, plan)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, cast
 
 from sqlalchemy import and_, insert, select
@@ -9,8 +10,13 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
 from foundry_lite.application.ports import DatasetAlreadyExistsError, DatasetRow
-from foundry_lite.application.ports.dataset_repository import DatasetSearchRow
+from foundry_lite.application.ports.dataset_repository import (
+    DatasetHeadSelection,
+    DatasetLineageInput,
+    DatasetSearchRow,
+)
 from foundry_lite.infrastructure import schema as db
+from foundry_lite.infrastructure.repositories.dataset_lineage_reads import read_lineage_inputs, selected_version_id
 
 
 class SqlAlchemyDatasetRepository:
@@ -135,17 +141,12 @@ class SqlAlchemyDatasetRepository:
             )
             return [cast(DatasetRow, dict(row)) for row in rows]
 
-    def list_dataset_search_rows(self, *, tenant_id: str, limit: int) -> list[DatasetSearchRow]:
+    def list_dataset_search_rows(
+        self, *, tenant_id: str, limit: int, selection: DatasetHeadSelection | None = None
+    ) -> list[DatasetSearchRow]:
         datasets, versions = db.datasets, db.dataset_versions
         tx, schemas = db.dataset_transactions, db.dataset_schemas
-        latest = (
-            select(versions.c.id)
-            .where(versions.c.tenant_id == tenant_id, versions.c.dataset_id == datasets.c.id)
-            .order_by(versions.c.version_number.desc())
-            .limit(1)
-            .correlate(datasets)
-            .scalar_subquery()
-        )
+        latest = selected_version_id(tenant_id, selection)
         statement = (
             select(
                 datasets.c.id,
@@ -154,6 +155,16 @@ class SqlAlchemyDatasetRepository:
                 datasets.c.description,
                 datasets.c.classification,
                 datasets.c.updated_at,
+                datasets.c.storage_kind,
+                datasets.c.owner_team,
+                versions.c.branch,
+                versions.c.version_number,
+                versions.c.row_count,
+                versions.c.byte_size,
+                versions.c.schema_version,
+                versions.c.status.label("version_status"),
+                versions.c.created_at.label("version_created_at"),
+                tx.c.tx_type,
                 versions.c.id.label("version_id"),
                 tx.c.id.label("transaction_id"),
                 tx.c.metadata["securityContract"].label("security_contract"),
@@ -175,5 +186,12 @@ class SqlAlchemyDatasetRepository:
             .order_by(datasets.c.namespace, datasets.c.name)
             .limit(limit)
         )
+        if selection and selection.is_pinned_only:
+            statement = statement.where(versions.c.id == selection.version_id)
         with self.engine.begin() as conn:
             return [cast(DatasetSearchRow, dict(row)) for row in conn.execute(statement).mappings()]
+
+    def list_lineage_inputs(
+        self, *, tenant_id: str, version_ids: Sequence[str], limit: int
+    ) -> list[DatasetLineageInput]:
+        return read_lineage_inputs(self.engine, tenant_id, version_ids, limit)

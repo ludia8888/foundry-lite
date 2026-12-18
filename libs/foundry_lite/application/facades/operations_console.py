@@ -38,6 +38,8 @@ from foundry_lite.application.ports import (
     StoredObservabilityIncident,
 )
 from foundry_lite.application.ports.iceberg_maintenance import IcebergMaintenancePlan, IcebergMaintenanceRun
+from foundry_lite.application.services.dataset_lineage import DatasetLineageService
+from foundry_lite.application.services.dataset_lineage_payloads import LineageGraph, LineageLogic
 from foundry_lite.application.services.iceberg_maintenance_service import (
     DEFAULT_FILE_COUNT_THRESHOLD,
     DEFAULT_READ_AMPLIFICATION_THRESHOLD,
@@ -69,6 +71,7 @@ class OperationsConsole(OperationsConsoleBackupMixin):
         workflow: WorkflowOrchestrationService,
         prompt_artifact: PromptArtifactReader,
         outbox_publisher: OutboxPublisher,
+        dataset_lineage: DatasetLineageService,
     ) -> None:
         self._action = action
         self._runtime = runtime
@@ -79,6 +82,15 @@ class OperationsConsole(OperationsConsoleBackupMixin):
         self._workflow = workflow
         self._prompt_artifact = prompt_artifact
         self._outbox_publisher = outbox_publisher
+        self._dataset_lineage = dataset_lineage
+
+    def lineage_graph(
+        self, *, ctx: RequestContext, branch: str = "main", version_id: str | None = None
+    ) -> LineageGraph:
+        return self._dataset_lineage.query_lineage_graph(ctx=ctx, branch=branch, version_id=version_id)
+
+    def lineage_logic(self, version_id: str, *, ctx: RequestContext) -> LineageLogic:
+        return self._dataset_lineage.get_lineage_logic(version_id, ctx=ctx)
 
     def lineage(self, resource_id: str, *, ctx: RequestContext | None = None) -> list[LineageEdgeRow]:
         resolved_ctx = ctx or RequestContext()

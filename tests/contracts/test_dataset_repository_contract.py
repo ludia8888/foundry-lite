@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -76,7 +77,12 @@ class FakeDatasetRepository:
                 return dict(dataset)
         return None
 
-    def list_dataset_search_rows(self, *, tenant_id: str, limit: int) -> list[dict[str, Any]]:
+    def list_lineage_inputs(self, *, tenant_id: str, version_ids: Sequence[str], limit: int) -> list[dict[str, Any]]:
+        return []
+
+    def list_dataset_search_rows(self, *, tenant_id: str, limit: int, selection: Any = None) -> list[dict[str, Any]]:
+        if selection and selection.is_pinned_only:
+            return []
         fields = ("id", "namespace", "name", "description", "classification", "updated_at")
         return [
             {
@@ -221,4 +227,5 @@ def test_dataset_repository_contract_lists_active_datasets_by_tenant(
     assert [hit["id"] for hit in hits] == ["ds_customers"]
     assert hits[0]["version_id"] is None
     assert "storage_uri" not in hits[0]
+    assert harness.repository.list_lineage_inputs(tenant_id="tenant-demo", version_ids=["missing"], limit=5) == []
     assert harness.repository.list_dataset_search_rows(tenant_id="absent", limit=5) == []

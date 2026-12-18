@@ -1,6 +1,6 @@
 import { Cable, Waypoints } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams, useLocation } from "react-router";
 
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -21,94 +21,142 @@ import {
   buildLineageGraphModel,
   datasetNodeId,
   runTypeFromRunId,
-  type LineageColorMode,
+  type LineageGraphModel,
+  type LineageGraphSource,
 } from "@/features/lineage/lineage-model";
 import type { SelectedRunRef } from "@/features/lineage/lineage-selection";
 import { useLineageDatasetExplorer } from "@/features/lineage/use-lineage-dataset-explorer";
 import { useLineageGraphSource } from "@/features/lineage/use-lineage-graph";
 import { useLineageRunList } from "@/features/lineage/use-lineage-runs";
 
-/** Data Lineage / Data Health — 리니지 그래프와 run/품질 evidence를 한 화면에서 연결한다. */
+import { useGraphView } from "./graph-session";
+
+const tabs = new Set<string>([
+  "preview",
+  "history",
+  "logic",
+  "health",
+  "timeline",
+]);
+function requestedTab(value: string | null): BottomDockTab | null {
+  return value && tabs.has(value) ? (value as BottomDockTab) : null;
+}
+
 export default function LineagePage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [selectedRun, setSelectedRun] = useState<SelectedRunRef | null>(null);
-  const [selectedBranch, setSelectedBranch] = useState("main");
-  const [colorMode, setColorMode] = useState<LineageColorMode>("resource");
-  const [isLegendVisible, setIsLegendVisible] = useState(true);
-  const [rightTab, setRightTab] = useState<RightPanelTab>("detail");
-  const [isRightPanelOpen, setIsRightPanelOpen] = useState(true);
-  const [bottomTab, setBottomTab] = useState<BottomDockTab>("history");
-  const [isBottomOpen, setIsBottomOpen] = useState(true);
-  const [layoutSeed, setLayoutSeed] = useState(0);
-
-  const graphSource = useLineageGraphSource();
-  const runList = useLineageRunList(100);
-
+  const [params] = useSearchParams();
+  const { hash } = useLocation();
+  const branch = params.get("branch") || "main";
+  const version = params.get("versionId") || undefined;
+  const source = useLineageGraphSource(branch, version);
+  const runs = useLineageRunList(100);
   const model = useMemo(
     () =>
-      graphSource.data
-        ? buildLineageGraphModel(graphSource.data, runList.runRows)
-        : null,
-    [graphSource.data, runList.runRows],
+      source.data ? buildLineageGraphModel(source.data, runs.runRows) : null,
+    [source.data, runs.runRows],
   );
-  const requestedDatasetRef = searchParams.get("ref");
+  const ref = params.get("ref");
+  if (source.error)
+    return (
+      <div className="p-6">
+        <ErrorState error={source.error} onRetry={() => void source.reload()} />
+        <Link className="mt-4 inline-block text-xs text-primary" to="/lineage">
+          기본 그래프로 돌아가기
+        </Link>
+      </div>
+    );
+  if (!source.data || !model || runs.isLoading)
+    return (
+      <div className="p-6">
+        <LoadingState rowCount={8} />
+      </div>
+    );
+  if (!model.nodes.length)
+    return (
+      <div className="flex h-full flex-1 items-center justify-center bg-canvas p-6">
+        <EmptyState
+          icon={Waypoints}
+          title="리니지에 표시할 리소스가 없습니다"
+          description="데이터 연결에서 소스를 등록하고 첫 동기화를 실행하면 그래프가 그려집니다."
+          action={
+            <Button size="sm" asChild>
+              <Link to="/data/connections">
+                <Cable className="size-3.5" />
+                데이터 연결로 이동
+              </Link>
+            </Button>
+          }
+        />
+      </div>
+    );
+  return (
+    <GraphWorkspace
+      key={JSON.stringify([branch, version, ref, hash, params.get("tab")])}
+      model={model}
+      source={source.data}
+      graphSource={source}
+      runList={runs}
+      focus={ref ? datasetNodeId(ref) : null}
+      fragment={hash}
+      tab={requestedTab(params.get("tab"))}
+    />
+  );
+}
 
+type WorkspaceProps = {
+  model: LineageGraphModel;
+  source: LineageGraphSource;
+  graphSource: ReturnType<typeof useLineageGraphSource>;
+  runList: ReturnType<typeof useLineageRunList>;
+  focus: string | null;
+  fragment: string;
+  tab: BottomDockTab | null;
+};
+function GraphWorkspace({
+  model,
+  source,
+  graphSource,
+  runList,
+  focus,
+  fragment,
+  tab,
+}: WorkspaceProps) {
+  const view = useGraphView(model, focus, fragment);
+  const [selectedRun, setSelectedRun] = useState<SelectedRunRef | null>(null);
+  const [rightTab, setRightTab] = useState<RightPanelTab>("detail");
+  const [isRightPanelOpen, setIsRightPanelOpen] = useState(
+    () => !!view.state.selected.length,
+  );
+  const [bottomTab, setBottomTab] = useState<BottomDockTab>(tab ?? "history");
+  const [isBottomOpen, setIsBottomOpen] = useState(!!tab);
   const selectedNode =
-    selectedNodeId && model
-      ? (model.nodesById.get(selectedNodeId) ?? null)
+    view.state.selected.length === 1
+      ? (model.nodesById.get(view.state.selected[0]) ?? null)
       : null;
-  const selectedDatasetRef =
-    selectedNode?.kind === "dataset" ? selectedNode.datasetRef : null;
-
   const explorer = useLineageDatasetExplorer({
     namespace: selectedNode?.namespace ?? null,
     name:
       selectedNode?.name && selectedNode.kind === "dataset"
         ? selectedNode.name
         : null,
-    previewLimit: 50,
+    version: selectedNode?.latestVersion?.id,
+    previewLimit: 300,
+    includePreview: isBottomOpen && bottomTab === "preview",
+    includeHealth:
+      (isBottomOpen && bottomTab === "health") ||
+      (isRightPanelOpen && rightTab === "quality"),
   });
 
-  const branches = useMemo(() => {
-    const branchSet = new Set<string>(["main"]);
-    for (const versions of Object.values(
-      graphSource.data?.versionsByDatasetRef ?? {},
-    )) {
-      for (const version of versions) branchSet.add(version.branch);
+  function select(ids: string[]) {
+    view.choose(ids);
+    if (ids.length) {
+      if (rightTab === "search" || rightTab === "schedule" || ids.length > 1)
+        setRightTab("detail");
+      if (!isRightPanelOpen) setIsRightPanelOpen(true);
     }
-    return [...branchSet];
-  }, [graphSource.data]);
-
-  const handleSelectNode = (nodeId: string | null) => {
-    setSelectedNodeId(nodeId);
-    if (nodeId && rightTab === "search") setRightTab("detail");
-    const nextParams = new URLSearchParams(searchParams);
-    if (!nodeId) {
-      nextParams.delete("ref");
-      setSearchParams(nextParams, { replace: true });
-      return;
-    }
-    const nextNode = model?.nodesById.get(nodeId);
-    if (nextNode?.kind === "dataset" && nextNode.datasetRef) {
-      nextParams.set("ref", nextNode.datasetRef);
-      setSearchParams(nextParams, { replace: true });
-    }
-  };
-
-  const handleSelectDatasetRef = (ref: string) => {
-    handleSelectNode(datasetNodeId(ref));
-  };
-
-  useEffect(() => {
-    if (!requestedDatasetRef || !model) return;
-    const requestedNodeId = datasetNodeId(requestedDatasetRef);
-    if (!model.nodesById.has(requestedNodeId)) return;
-    setSelectedNodeId((previous) =>
-      previous === requestedNodeId ? previous : requestedNodeId,
-    );
-  }, [model, requestedDatasetRef]);
-
+  }
+  function handleSelectNode(id: string | null) {
+    select(id ? [id] : []);
+  }
   const handleSelectRunFromGraph = (runId: string | null) => {
     if (!runId) return;
     setSelectedRun({ runType: runTypeFromRunId(runId), runId });
@@ -130,85 +178,52 @@ export default function LineagePage() {
     void explorer.reload();
   };
 
-  const renderCanvasArea = () => {
-    if (graphSource.isLoading) {
-      return (
-        <div className="flex-1 bg-canvas p-6">
-          <LoadingState rowCount={8} />
-        </div>
-      );
-    }
-    if (graphSource.error) {
-      return (
-        <div className="flex-1 bg-canvas p-6">
-          <ErrorState
-            error={graphSource.error}
-            onRetry={() => void graphSource.reload()}
-          />
-        </div>
-      );
-    }
-    if (!model || model.nodes.length === 0) {
-      return (
-        <div className="flex flex-1 items-center justify-center bg-canvas p-6">
-          <EmptyState
-            icon={Waypoints}
-            title="리니지에 표시할 리소스가 없습니다"
-            description="데이터 연결에서 소스를 등록하고 첫 동기화를 실행하면 그래프가 그려집니다."
-            action={
-              <Button size="sm" asChild>
-                <Link to="/data/connections">
-                  <Cable className="size-3.5" />
-                  데이터 연결로 이동
-                </Link>
-              </Button>
-            }
-          />
-        </div>
-      );
-    }
-    return (
-      <div className="min-w-0 flex-1">
-        <LineageCanvas
-          model={model}
-          colorMode={colorMode}
-          isLegendVisible={isLegendVisible}
-          selectedNodeId={selectedNodeId}
-          layoutSeed={layoutSeed}
-          onSelectNode={handleSelectNode}
-          onSelectRun={handleSelectRunFromGraph}
-        />
-      </div>
-    );
-  };
-
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-w-0 flex-col">
       <LineageTopBar
-        datasets={graphSource.data?.datasets ?? []}
-        branches={branches}
-        selectedDatasetRef={selectedDatasetRef}
-        selectedBranch={selectedBranch}
-        onSelectDatasetRef={handleSelectDatasetRef}
-        onSelectBranch={setSelectedBranch}
+        view={view}
+        source={source}
+        refreshing={graphSource.isRefreshing || runList.isRefreshing}
+        onReload={handleMutated}
+        onSelect={select}
+        tab={isBottomOpen ? bottomTab : null}
       />
-
       <div className="flex min-h-0 flex-1">
-        <LineageToolbar
-          colorMode={colorMode}
-          isLegendVisible={isLegendVisible}
-          onChangeColorMode={setColorMode}
-          onToggleLegend={() => setIsLegendVisible((previous) => !previous)}
-          onRelayout={() => setLayoutSeed((previous) => previous + 1)}
-          onClearSelection={() => handleSelectNode(null)}
-          onOpenSearch={() => {
-            setRightTab("search");
-            setIsRightPanelOpen(true);
-          }}
-        />
-        {renderCanvasArea()}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <LineageToolbar
+            view={view}
+            onOpenSearch={() => {
+              setRightTab("search");
+              setIsRightPanelOpen(true);
+            }}
+          />
+          {focus && !model.nodesById.has(focus) && (
+            <p
+              role="status"
+              className="border-b bg-amber-50 px-3 py-1.5 text-xs"
+            >
+              요청한 데이터셋을 현재 그래프에서 찾을 수 없습니다.
+            </p>
+          )}
+          {runList.error && (
+            <p
+              role="status"
+              className="border-b bg-amber-50 px-3 py-1.5 text-xs"
+            >
+              실행 이력을 불러오지 못해 소스와 객체 연결이 일부 표시되지
+              않습니다.
+            </p>
+          )}
+          <div className="min-h-0 min-w-0 flex-1">
+            <LineageCanvas
+              view={view}
+              onSelectNodes={select}
+              onSelectRun={handleSelectRunFromGraph}
+            />
+          </div>
+        </div>
         <LineageRightPanel
-          model={model}
+          view={view}
           selectedNode={selectedNode}
           selectedRun={selectedRun}
           activeTab={rightTab}
@@ -224,11 +239,14 @@ export default function LineagePage() {
       </div>
 
       <LineageBottomDock
+        node={selectedNode}
+        model={model}
+        onSelectNode={handleSelectNode}
         activeTab={bottomTab}
         isOpen={isBottomOpen}
         explorer={explorer}
         runList={runList}
-        datasets={graphSource.data?.datasets ?? []}
+        datasets={source.datasets}
         selectedRun={selectedRun}
         onChangeTab={setBottomTab}
         onToggleOpen={() => setIsBottomOpen((previous) => !previous)}

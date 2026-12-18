@@ -27,6 +27,7 @@ dependencies = [
   "SQLAlchemy>=2.0",
   "uvicorn>=0.29",
   "websockets>=15.0",
+  "sqlglot>=30.41,<31",
 ]
 
 [project.optional-dependencies]

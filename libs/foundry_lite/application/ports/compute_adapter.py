@@ -156,6 +156,30 @@ class DatasetExplorationResult(PreviewPage):
     datasetRef: str
 
 
+@dataclass(frozen=True)
+class SqlLineagePlan:
+    template: str
+    inputs: Mapping[str, Sequence[str]]
+    outputs: Sequence[str]
+    masked: frozenset[str]
+
+
+class SqlColumnOrigin(TypedDict):
+    datasetRef: str
+    column: str
+
+
+class SqlColumnExplanation(TypedDict):
+    column: str
+    expression: str
+    inputs: list[SqlColumnOrigin]
+
+
+class SqlExplanation(TypedDict):
+    sql: str
+    columns: list[SqlColumnExplanation]
+
+
 class ComputeAdapter(Protocol):
     """Compute boundary for local tabular file work and logical transforms."""
 
@@ -202,6 +226,10 @@ class ComputeAdapter(Protocol):
 
     def inspect_parquet(self, parquet_path: Path, primary_key: list[str]) -> StagedFileStats:
         """Return row count, schema, hash, and size for a Parquet file."""
+        ...
+
+    def explain_sql_columns(self, plan: SqlLineagePlan) -> SqlExplanation | None:
+        """Parse a recorded SQL template without executing it or resolving storage."""
         ...
 
     def explore_parquet(self, parquet_paths: Sequence[Path], plan: DatasetExplorationPlan) -> PreviewPage:

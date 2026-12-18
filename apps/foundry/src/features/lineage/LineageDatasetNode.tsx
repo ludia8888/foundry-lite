@@ -15,11 +15,15 @@ import type {
 } from "@/features/lineage/lineage-model";
 import { SELECTION_ORANGE } from "@/features/lineage/lineage-model";
 import { cn } from "@/lib/utils";
+import type { Direction } from "./graph-tools";
 
 export type LineageNodeData = Record<string, unknown> & {
   model: LineageGraphNode;
   colorway: NodeColorway;
   isImpactHighlighted: boolean;
+  expand: (direction: Direction) => void;
+  upstream: number;
+  downstream: number;
   hasSyncBadge: boolean;
 };
 
@@ -61,7 +65,7 @@ function NodeBadges({
       {model.isStale ? (
         <span
           className="flex size-4 items-center justify-center rounded-full border bg-white text-amber-700 shadow-sm"
-          title="만료됨 — 업스트림에 더 새로운 버전이 있습니다"
+          title="계산에 사용한 입력 버전이 지금 선택한 입력 버전과 다릅니다"
         >
           <Clock className="size-2.5" />
         </span>
@@ -70,7 +74,32 @@ function NodeBadges({
   );
 }
 
-/** 플랫 컬러 사각형 데이터셋 노드 + 데이터 소스/오브젝트 타입 변형 (스크린샷 재현). */
+function Arrow({ data, side }: { data: LineageNodeData; side: Direction }) {
+  const Icon = side === "upstream" ? ChevronLeft : ChevronRight;
+  const count = data[side];
+  const name =
+    data.model.label +
+    " " +
+    (side === "upstream" ? "상위" : "하위") +
+    " " +
+    count +
+    "개 펼치기";
+  if (!count) return <span className="size-4 shrink-0" />;
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      title={name}
+      className="nodrag nopan flex size-[18px] shrink-0 items-center justify-center rounded-sm hover:bg-black/15"
+      onClick={(e) => {
+        e.stopPropagation();
+        data.expand(side);
+      }}
+    >
+      <Icon className="size-3.5" />
+    </button>
+  );
+}
 export function LineageDatasetNode({
   data,
   selected,
@@ -80,7 +109,8 @@ export function LineageDatasetNode({
   if (model.kind === "data_source") {
     return (
       <div
-        className="relative flex h-16 w-32 flex-col items-center justify-center gap-1 rounded-[3px] border"
+        title={model.label}
+        className="relative flex h-16 w-44 flex-col items-center justify-center gap-1 rounded-[3px] border"
         style={{
           background: colorway.background,
           borderColor: colorway.border,
@@ -93,8 +123,11 @@ export function LineageDatasetNode({
           position={Position.Right}
           className="opacity-0!"
         />
+        <div className="absolute top-1/2 right-1 -translate-y-1/2">
+          <Arrow data={data} side="downstream" />
+        </div>
         <Database className="size-4" />
-        <span className="max-w-28 truncate px-1 text-[10px] font-medium">
+        <span className="max-w-40 truncate px-1 text-[10px] font-medium">
           {model.label}
         </span>
         {model.detail ? (
@@ -109,7 +142,7 @@ export function LineageDatasetNode({
   if (model.kind === "object_type") {
     return (
       <div
-        className="relative w-36 overflow-hidden rounded-[3px] border"
+        className="relative w-44 rounded-[3px] border"
         style={{
           borderColor: colorway.border,
           ...selectionStyle(Boolean(selected), isImpactHighlighted),
@@ -123,7 +156,7 @@ export function LineageDatasetNode({
           <User className="size-4" />
         </div>
         <div className="flex h-6 items-center gap-1 bg-slate-600 px-1.5 text-white">
-          <ChevronLeft className="size-3 opacity-70" />
+          <Arrow data={data} side="upstream" />
           <span className="flex-1 truncate text-center text-[11px] font-semibold">
             {model.label}
           </span>
@@ -135,6 +168,7 @@ export function LineageDatasetNode({
 
   return (
     <div
+      title={model.label}
       className={cn(
         "relative flex h-8 w-52 items-center rounded-[3px] border px-1",
       )}
@@ -147,11 +181,11 @@ export function LineageDatasetNode({
     >
       <Handle type="target" position={Position.Left} className="opacity-0!" />
       <Handle type="source" position={Position.Right} className="opacity-0!" />
-      <ChevronLeft className="size-3.5 shrink-0 opacity-70" />
+      <Arrow data={data} side="upstream" />
       <span className="flex-1 truncate text-center font-mono text-[11px] font-semibold">
         {model.label}
       </span>
-      <ChevronRight className="size-3.5 shrink-0 opacity-70" />
+      <Arrow data={data} side="downstream" />
       <NodeBadges model={model} hasSyncBadge={hasSyncBadge} />
     </div>
   );

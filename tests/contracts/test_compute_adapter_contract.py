@@ -14,6 +14,7 @@ from foundry_lite.application.ports.compute_adapter import (
     PreviewFilter,
     PreviewSort,
     PythonTransformPlan,
+    SqlLineagePlan,
     SqlTransformPlan,
     TransformExecutionResult,
 )
@@ -27,6 +28,57 @@ from foundry_lite.infrastructure.adapters import compute as compute_module
 def adapter(request: pytest.FixtureRequest) -> ComputeAdapter:
     adapter_type = request.param
     return adapter_type()
+
+
+def test_sql_projection_explains_actual_columns_in_joins_and_ctes_without_running_sql(adapter: ComputeAdapter) -> None:
+    plan = SqlLineagePlan(
+        template="""with priced as (
+           select order_id, price * quantity as total from {{ input('shop.lines') }}
+        )
+        select p.order_id, p.total, upper(c.name) as customer, 'private literal' as region
+        from priced p join {{ input('shop.people') }} c on p.order_id=c.id -- do not expose
+        """,
+        inputs={"shop.lines": ["order_id", "price", "quantity"], "shop.people": ["id", "name"]},
+        outputs=["order_id", "total", "customer", "region"],
+        masked=frozenset(),
+    )
+    report = adapter.explain_sql_columns(plan)
+    assert report is not None
+    columns = {item["column"]: item for item in report["columns"]}
+    assert columns["total"]["inputs"] == [
+        {"datasetRef": "shop.lines", "column": "price"},
+        {"datasetRef": "shop.lines", "column": "quantity"},
+    ]
+    assert columns["customer"]["inputs"] == [{"datasetRef": "shop.people", "column": "name"}]
+    assert columns["region"]["inputs"] == []
+    assert "private literal" not in str(report)
+    assert "do not expose" not in str(report)
+    assert "shop.lines" in report["sql"]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select margin from {{ input('shop.orders') }}",
+        "select * from {{ input('shop.orders') }}",
+        "select id from {{ input('other.tenant') }}",
+        "select id from {{ input('shop.orders') }}; drop table users",
+        "select id from read_csv_auto('secret.csv')",
+        "select e'private value' as id from {{ input('shop.orders') }}",
+        "select $$private value$$ as id from {{ input('shop.orders') }}",
+        "with lineage_input_0 as (select 42 as id) select id from lineage_input_0",
+        "select id from {{ input('shop.orders') }} where id in (select id from unexpected_table)",
+        "select this_is_invalid from {{ input('shop.orders') }}",
+        "select id from {{ input('shop.orders') }} where margin > 5",
+        "select " + "(" * 2000,
+        "select " + "x" * 66_000,
+    ],
+)
+def test_sql_projection_is_fail_closed_for_masked_unknown_or_unsafe_inputs(adapter: ComputeAdapter, sql: str) -> None:
+    plan = SqlLineagePlan(
+        template=sql, inputs={"shop.orders": ["id", "margin"]}, outputs=["id", "margin"], masked=frozenset({"margin"})
+    )
+    assert adapter.explain_sql_columns(plan) is None
 
 
 def test_compute_adapter_contract_csv_parquet_preview_inspect_and_rows(

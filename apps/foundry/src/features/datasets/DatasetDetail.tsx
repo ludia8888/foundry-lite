@@ -149,7 +149,11 @@ export function DatasetDetail({
           )}
           {tab === "compare" && <DatasetComparison explorer={explorer} />}
           {tab === "lineage" && (
-            <LineagePanel lineage={explorer.lineage} datasetRef={datasetRef} />
+            <LineagePanel
+              lineage={explorer.lineage}
+              datasetRef={datasetRef}
+              versionId={explorer.inspectedVersion?.id}
+            />
           )}
         </div>
       )}

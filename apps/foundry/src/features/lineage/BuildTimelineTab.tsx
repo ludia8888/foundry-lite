@@ -1,4 +1,4 @@
-import type { Dataset } from "@foundry-lite/sdk";
+import type { LineageDataset as Dataset } from "@foundry-lite/sdk";
 import type {
   FoundryLiteOperationsRunListState,
   FoundryLiteOperationsRunRow,

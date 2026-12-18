@@ -3081,6 +3081,12 @@ await expectSdkCall(
     path: "/api/operations/runs/ai/ai%2Frun-1/prompt-artifacts/ai%2Frun-1-compiled-prompt",
   },
 );
+await expectSdkCall("operations.lineage.graph", () => client.operations.lineage.graph({
+  branch: "review/b", versionId: "test version",
+}), { path: "/api/operations/lineage/graph?branch=review%2Fb&versionId=test+version" });
+await expectSdkCall("operations.lineage.logic", () => client.operations.lineage.logic("v/1"), {
+  path: "/api/operations/lineage/logic?versionId=v%2F1",
+});
 await expectSdkCall("operations.lineage.get", () => client.operations.lineage.get("dataset-version/1"), {
   path: "/api/operations/lineage?resourceId=dataset-version%2F1",
 });
