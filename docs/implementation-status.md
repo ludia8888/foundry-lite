@@ -33,6 +33,12 @@ ChatGPT Pilot 생성의 현재 경계: `project:<id>`를 선택한 Builder MCP �
 
 브라우저 SDK의 `pipelines.branches.updateGraph`는 `expectedFingerprint`와 `Idempotency-Key`를 요구한다. 이전 HTTP 클라이언트는 키 없이도 기존 버전 검사로 저장할 수 있다. 키가 있으면 서버는 권한을 다시 확인하고 사용자와 요청 내용이 같은지 검사한다. 브랜치 생성과 그래프 저장은 감사·변경 이벤트와 함께 확정되며, 변경 이벤트에는 SQL 원문이나 표본을 넣지 않는다. `tests/integration/test_pipeline_branch_receipts.py`와 `tests/e2e-foundry/pipeline-draft-flow.spec.ts`가 동시 요청, 응답 유실, 오래된 초안, 권한 변경 및 롤백을 확인한다. 전역 브랜치와 노드별 충돌 병합은 남아 있다.
 
+### Pipeline Builder 연결과 중간 결과
+
+[열 변환](https://www.palantir.com/docs/foundry/pipeline-builder/transforms-transform-data), [두 표 결합](https://www.palantir.com/docs/foundry/pipeline-builder/transforms-join-data), [행 합치기](https://www.palantir.com/docs/foundry/pipeline-builder/transforms-union-data)의 일부를 지원한다. 입력 옆의 추가 메뉴에서 설정한 단계와 연결은 한 번에 적용하고 되돌릴 수 있다. 최종 출력이 없는 초안에서도 명시적으로 선택한 v2 단계까지 미리 본다. 연결, 실행 권한과 표본 한도 검사는 유지하며 전체 실행에는 출력을 요구한다. 표본은 결과 버전으로 저장되지 않는다.
+
+결합 기준이 비어 있는 두 행은 서로 매칭되지 않는다. 같은 이름의 두 열은 오른쪽에 번호를 붙여 구분한다. 로컬 계산기는 저장 폴더의 `branch`와 `version`을 데이터 열로 읽지 않으며 파일 자체에 있는 같은 이름의 열은 보존한다. `test_pipeline_connected_steps.py`는 임시 주문과 고객 자료로 미리보기와 검토 후 실행한 결과를 대조한다. `pipeline-connected-flow.spec.ts`는 초안 변경 전 표본, 취소, 한 번에 되돌리기, 이름이 있는 입력 연결과 저장 후 복구를 검증한다. 현재 편집기는 한 쌍의 기준 열과 같은 형식의 두 표 합치기를 지원한다. 대규모 데이터의 모든 행과 형 변환까지 표본이 보장하지는 않는다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

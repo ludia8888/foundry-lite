@@ -1,0 +1,132 @@
+"""Real local Pipeline Builder execution against two temporary CSVs."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from foundry_lite.application.foundry import FoundryLite
+from foundry_lite.domain.context import RequestContext, demo_admin_context
+
+
+def _node(name: str, descriptor: str, **config: object) -> dict[str, object]:
+    return {
+        "id": name,
+        "kind": descriptor.split(".")[0],
+        "descriptorId": descriptor,
+        "specVersion": 1,
+        "config": config,
+    }
+
+
+def _edge(source: str, target: str, port: str = "input") -> dict[str, str]:
+    return {
+        "id": source + "-" + target,
+        "sourceNodeId": source,
+        "sourcePortId": "dataset",
+        "targetNodeId": target,
+        "targetPortId": port,
+    }
+
+
+def _join_graph() -> dict[str, object]:
+    return {
+        "schemaVersion": 2,
+        "nodes": [
+            _node("orders", "source.dataset", datasetRef="raw.orders"),
+            _node("customers", "source.dataset", datasetRef="raw.customers"),
+            _node(
+                "match",
+                "transform.join",
+                leftKey="customer_id",
+                rightKey="customer_id",
+                joinType="left",
+                outputDatasetRef="work.joined",
+            ),
+            _node(
+                "project",
+                "transform.select_cast",
+                outputDatasetRef="work.projected",
+                columns=[
+                    {"source": "order_id", "name": "order_id", "type": "VARCHAR"},
+                    {"source": "region", "name": "order_region", "type": "VARCHAR"},
+                    {"source": "region_1", "name": "customer_region", "type": "VARCHAR"},
+                ],
+            ),
+            _node("out", "output.dataset", outputDatasetRef="clean.match"),
+        ],
+        # Intentionally submit right before left to catch order-dependent compilers.
+        "edges": [
+            _edge("customers", "match", "right"),
+            _edge("orders", "match", "left"),
+            _edge("match", "project"),
+            _edge("project", "out"),
+        ],
+        "layout": {},
+        "outputContract": {"columns": []},
+        "tests": [],
+        "schedule": None,
+    }
+
+
+def _review_and_run(foundry: FoundryLite, ctx: RequestContext, branch_id: str, pipeline_id: str) -> None:
+    proposal = foundry.pipelines.propose(branch_id, title="Test linked steps", idempotency_key="test-proposal", ctx=ctx)
+    proposal_id = str(proposal["id"])
+    foundry.pipelines.run_tests(branch_id, ctx=ctx)
+    reviewer = RequestContext(tenant_id=ctx.tenant_id, actor_user_id="pipeline-reviewer", roles=ctx.roles)
+    foundry.pipelines.assign(proposal_id, assignee_user_id=reviewer.actor_user_id, ctx=ctx)
+    foundry.pipelines.approve(proposal_id, ctx=reviewer)
+    version = foundry.pipelines.execute(proposal_id, ctx=ctx)
+    foundry.pipelines.deploy(pipeline_id, str(version["id"]), idempotency_key="test-local-version", ctx=ctx)
+    run = foundry.pipelines.run(pipeline_id, idempotency_key="test-run", ctx=ctx)
+    assert run["status"] == "succeeded", run.get("error")
+
+
+def _load_sources(foundry: FoundryLite, ctx: RequestContext, tmp_path: Path) -> None:
+    for name, content in {
+        "orders": "order_id,customer_id,region\nO-1,C-1,EU\nO-2,,NA\nO-3,C-3,AU\n",
+        "customers": "customer_id,region\nC-1,APAC\n,EMPTY\nC-2,MENA\n",
+    }.items():
+        path = tmp_path / (name + ".csv")
+        path.write_text(content, encoding="utf-8")
+        foundry.datasets.ensure("raw." + name, ctx=ctx)
+        foundry.datasets.upload_csv("raw." + name, path, ctx=ctx)
+
+
+def test_two_sources_join_then_project_matches_preview_and_preserves_nulls(
+    foundry: FoundryLite, tmp_path: Path
+) -> None:
+    ctx = demo_admin_context()
+    _load_sources(foundry, ctx, tmp_path)
+    graph = _join_graph()
+    branch = foundry.pipelines.create_branch(
+        pipeline_id="match_test", name="edits", idempotency_key="test-branch", ctx=ctx
+    )
+    branch_id = str(branch["id"])
+    queued = foundry.pipelines.create_preview_run(
+        branch_id,
+        graph=graph,
+        target_node_id="project",
+        limits={"tableRows": 10},
+        idempotency_key="preview-project",
+        ctx=ctx,
+    )
+    preview = foundry.pipelines.execute_preview_run(str(queued["id"]), ctx=ctx)
+    assert preview["commitForbidden"] is True
+    assert preview["servingVersionCreated"] is False
+    assert preview["status"] == "SUCCEEDED", preview.get("error")
+    expected = [
+        {"order_id": "O-1", "order_region": "EU", "customer_region": "APAC"},
+        {"order_id": "O-2", "order_region": "NA", "customer_region": None},
+        {"order_id": "O-3", "order_region": "AU", "customer_region": None},
+    ]
+    assert sorted(preview["outputs"][0]["items"], key=lambda row: row["order_id"]) == expected
+    foundry.pipelines.update_graph(
+        branch_id,
+        graph=graph,
+        expected_fingerprint=str(branch["graphFingerprint"]),
+        idempotency_key="save-projection",
+        ctx=ctx,
+    )
+    _review_and_run(foundry, ctx, branch_id, "match_test")
+    actual = foundry.datasets.preview("clean.match", ctx=ctx)
+    assert sorted(actual, key=lambda row: row["order_id"]) == expected

@@ -309,8 +309,8 @@ def test_pipeline_generated_sql_rejects_unsafe_refs_and_cast_types() -> None:
         {"a": "raw.a", "b": "raw.b"},
     )
     assert join_sql == (
-        "SELECT * FROM {{ input('raw.a') }} AS left_input LEFT JOIN {{ input('raw.b') }} AS right_input "
-        'ON left_input."id" = right_input."id"'
+        "SELECT * FROM (SELECT * FROM {{ input('raw.a') }} AS left_input LEFT JOIN {{ input('raw.b') }} AS right_input "
+        'ON left_input."id" = right_input."id") AS joined'
     )
     assert _generated_sql("union", {}, {"a": "raw.a", "b": "raw.b"}) == (
         "SELECT * FROM {{ input('raw.a') }} UNION ALL SELECT * FROM {{ input('raw.b') }}"

@@ -9,7 +9,8 @@ the left's and understate the preview's governance passport.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from itertools import islice
 
 from foundry_lite.domain.classification import classification_rank
 
@@ -22,29 +23,61 @@ def join_rows(
     left_key: str,
     right_key: str,
     join_type: str,
+    *,
+    limit: int | None = None,
 ) -> list[JsonObject]:
-    rows, matched_right = _left_join_rows(left, right, left_key, right_key, join_type)
-    if join_type in {"right", "full outer"}:
-        rows.extend(dict(row) for index, row in enumerate(right) if index not in matched_right)
-    return rows
+    """Follow SQL equality and stop at the preview boundary even for many-to-many joins."""
+    names = _right_column_names(left, right)
+    rows = _joined_rows(left, right, left_key, right_key, join_type, names)
+    return list(islice(rows, limit))
 
 
-def _left_join_rows(
+def _right_column_names(left: Sequence[JsonObject], right: Sequence[JsonObject]) -> dict[str, str]:
+    # Use the same case-insensitive duplicate names as our DuckDB subquery.
+    # Classifications are merged separately and must never become an ordinary field.
+    used = {name.lower() for row in left for name in row}
+    result: dict[str, str] = {}
+    for name in dict.fromkeys(key for row in right for key in row):
+        if name == "securityEnvelope":
+            continue
+        alias = name
+        index = 0
+        while alias.lower() in used:
+            index += 1
+            alias = f"{name}_{index}"
+        used.add(alias.lower())
+        result[name] = alias
+    return result
+
+
+def _joined_rows(
     left: Sequence[JsonObject],
     right: Sequence[JsonObject],
     left_key: str,
     right_key: str,
     join_type: str,
-) -> tuple[list[JsonObject], set[int]]:
-    rows: list[JsonObject] = []
+    names: Mapping[str, str],
+) -> Iterator[JsonObject]:
     matched_right: set[int] = set()
     for left_row in left:
-        matches = [(index, row) for index, row in enumerate(right) if left_row.get(left_key) == row.get(right_key)]
-        rows.extend(_merged_join_row(left_row, right_row) for _, right_row in matches)
-        matched_right.update(index for index, _ in matches)
-        if not matches and join_type in {"left", "full outer"}:
-            rows.append(dict(left_row))
-    return rows, matched_right
+        value = left_row.get(left_key)
+        matched = False
+        for index, row in enumerate(right):
+            if value is None or value != row.get(right_key):
+                continue
+            matched = True
+            matched_right.add(index)
+            yield _merged_join_row(left_row, _named_right_row(row, names))
+        if not matched and join_type in {"left", "full outer"}:
+            yield dict(left_row)
+    if join_type in {"right", "full outer"}:
+        for index, row in enumerate(right):
+            if index not in matched_right:
+                yield _named_right_row(row, names)
+
+
+def _named_right_row(row: JsonObject, names: Mapping[str, str]) -> JsonObject:
+    return {names.get(name, name): value for name, value in row.items()}
 
 
 def _merged_join_row(left_row: JsonObject, right_row: JsonObject) -> JsonObject:

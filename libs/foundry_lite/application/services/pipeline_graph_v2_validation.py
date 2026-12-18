@@ -23,10 +23,11 @@ from foundry_lite.application.services.pipeline_trained_model_contracts import i
 from foundry_lite.domain.errors import ValidationFailed
 
 
-def validate_pipeline_graph_v2(graph: Mapping[str, object]) -> JsonObject:
+def validate_pipeline_graph_v2(graph: Mapping[str, object], *, preview_target: str | None = None) -> JsonObject:
+    """A targeted, non-committing preview may stop before an output has been added."""
     nodes = _object_rows(graph.get("nodes"), "nodes")
     edges = _object_rows(graph.get("edges"), "edges")
-    errors = _limit_errors(nodes, edges)
+    errors = _limit_errors(nodes, edges, preview_target)
     errors.extend(_node_shape_errors(nodes))
     errors.extend(_edge_shape_errors(edges))
     if errors:
@@ -52,6 +53,7 @@ def _result(
 def _limit_errors(
     nodes: Sequence[Mapping[str, object]],
     edges: Sequence[Mapping[str, object]],
+    preview_target: str | None,
 ) -> list[JsonObject]:
     errors: list[JsonObject] = []
     if len(nodes) > MAX_PIPELINE_NODES:
@@ -59,7 +61,10 @@ def _limit_errors(
     if len(edges) > MAX_PIPELINE_EDGES:
         errors.append({"code": "too_many_edges", "limit": MAX_PIPELINE_EDGES, "actual": len(edges)})
     output_count = sum(1 for node in nodes if node.get("kind") == PipelineNodeKind.OUTPUT.value)
-    if output_count < 1:
+    if preview_target is not None:
+        if not preview_target or not any(node.get("id") == preview_target for node in nodes):
+            errors.append({"code": "unknown_preview_target", "targetNodeId": preview_target})
+    elif output_count < 1:
         errors.append({"code": "output_node_count", "minimum": 1, "actual": output_count})
     return errors
 

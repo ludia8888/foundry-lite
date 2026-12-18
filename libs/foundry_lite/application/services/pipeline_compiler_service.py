@@ -349,9 +349,10 @@ def _join_sql(data: Mapping[str, object], refs: list[str]) -> str:
     left_input = _input_macro(refs[0])
     right_input = _input_macro(refs[1])
     return (
-        f"SELECT * FROM {left_input} AS left_input "  # nosec B608
+        # A subquery makes DuckDB assign unique names before Arrow/Parquet serialization.
+        f"SELECT * FROM (SELECT * FROM {left_input} AS left_input "  # nosec B608
         f"{join_type} JOIN {right_input} AS right_input "
-        f"ON left_input.{left_key} = right_input.{right_key}"
+        f"ON left_input.{left_key} = right_input.{right_key}) AS joined"
     )
 
 

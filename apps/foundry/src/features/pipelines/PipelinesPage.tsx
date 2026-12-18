@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import { BottomDock } from "./components/BottomDock";
 import { BranchCreateDialog } from "./components/BranchCreateDialog";
 import { BuilderToolbar, type BuilderView } from "./components/BuilderToolbar";
+import type { StepRequest } from "./connected-step";
+import { ConnectedStepDialog } from "./components/ConnectedStepDialog";
 import { CanvasToolbar } from "./components/CanvasToolbar";
 import { NodeInspector } from "./components/NodeInspector";
 import { PipelineCapabilityCatalog } from "./components/PipelineCapabilityCatalog";
@@ -50,6 +52,8 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
   const [interactionMode, setInteractionMode] =
     useState<CanvasInteractionMode>("pan");
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
+  const [step, setStep] = useState<StepRequest | null>(null);
+  const stepSource = workbench.doc?.nodes.find((node) => node.id === step?.sourceId);
   const [isBranchDialogOpen, setIsBranchDialogOpen] = useState(false);
   const [isProposeDialogOpen, setIsProposeDialogOpen] = useState(false);
   const [lastRun, setLastRun] = useState<PipelineRun | null>(null);
@@ -199,6 +203,20 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
 
   return (
     <div className="pipeline-builder-workspace flex h-full flex-col overflow-hidden">
+      {step && stepSource && workbench.doc && workbench.branch ? (
+        <ConnectedStepDialog
+          key={workbench.branch.id + ":" + step.sourceId + ":" + step.kind}
+          request={step}
+          branchId={workbench.branch.id}
+          pipelineId={workbench.branch.pipelineId}
+          graph={workbench.doc}
+          source={stepSource}
+          descriptors={workbench.nodeDescriptors}
+          positions={workbench.positions}
+          apply={workbench.applyConnectedStep}
+          cancel={() => setStep(null)}
+        />
+      ) : null}
       <BuilderToolbar
         branches={workbench.branches}
         branchId={workbench.branchId}
@@ -397,6 +415,7 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
                         </div>
                       ) : null}
                       <PipelineFlowCanvas
+                        onChooseStep={setStep}
                         graph={workbench.doc}
                         positions={workbench.positions}
                         selectedNodeIds={workbench.selectedNodeIds}

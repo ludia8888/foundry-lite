@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from itertools import islice
 
 from foundry_lite.application.primitives import _json_hash
 from foundry_lite.application.services.pipeline_graph_contracts import (
@@ -78,8 +79,8 @@ def union(
     runtime: PipelinePreviewRuntime,
 ) -> list[JsonObject]:
     del node, runtime
-    rows = [dict(row) for group in inputs.values() for row in group]
-    return rows[: limit_value(limits, "tableRows")]
+    rows = (dict(row) for group in inputs.values() for row in group)
+    return list(islice(rows, limit_value(limits, "tableRows")))
 
 
 def join(
@@ -94,8 +95,7 @@ def join(
     left_key = required_text(node["config"], "leftKey", node)
     right_key = required_text(node["config"], "rightKey", node)
     join_type = str(node["config"].get("joinType") or "inner")
-    rows = _join_rows(left, right, left_key, right_key, join_type)
-    return rows[: limit_value(limits, "tableRows")]
+    return _join_rows(left, right, left_key, right_key, join_type, limit=limit_value(limits, "tableRows"))
 
 
 def process_media(

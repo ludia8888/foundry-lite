@@ -4,6 +4,7 @@ from typing import cast
 
 import pytest
 from foundry_lite.application.services.pipeline_graph_contracts import PipelineGraphV2, PipelineV2Node
+from foundry_lite.application.services.pipeline_graph_model import validate_pipeline_graph
 from foundry_lite.application.services.pipeline_preview_executor import (
     _ancestor_node_ids,
     _consume_topology,
@@ -22,6 +23,7 @@ from foundry_lite.application.services.pipeline_preview_executor import (
 )
 from foundry_lite.application.services.pipeline_preview_runtime import PipelinePreviewRuntime
 from foundry_lite.application.services.pipeline_preview_transforms import NODE_HANDLERS
+from foundry_lite.application.services.pipeline_preview_values import _require_valid_preview_graph
 from foundry_lite.domain.errors import ValidationFailed
 
 
@@ -161,3 +163,16 @@ def test_preview_time_budget_rejects_expired_or_fractional_remaining_time(
         _require_time_budget(0.0, {"timeoutSeconds": 1})
     with pytest.raises(ValidationFailed, match="no remaining execution time"):
         _remaining_limits(9.2, {"timeoutSeconds": 1})
+
+
+def test_outputless_graph_is_valid_only_for_an_explicitly_selected_preview_node() -> None:
+    draft = _graph(include_output=False)
+    assert validate_pipeline_graph(draft)["valid"] is False
+    _require_valid_preview_graph(draft, "source")
+    for target in (None, "missing", ""):
+        with pytest.raises(ValidationFailed, match="graph is invalid"):
+            _require_valid_preview_graph(draft, target)
+
+    draft["nodes"][0]["config"] = {}
+    with pytest.raises(ValidationFailed, match="graph is invalid"):
+        _require_valid_preview_graph(draft, "source")

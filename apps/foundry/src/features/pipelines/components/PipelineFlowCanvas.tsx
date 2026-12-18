@@ -3,6 +3,7 @@ import {
   Panel,
   ReactFlow,
   SelectionMode,
+  useNodesInitialized,
   useReactFlow,
   useStore,
   type Connection,
@@ -27,6 +28,7 @@ import type {
   PipelineValidationIssue,
   PositionsByNodeId,
 } from "../pipeline-model";
+import type { StepRequest } from "../connected-step";
 import { asText, nodeDataOf, outputArtifactKind } from "../pipeline-model";
 import {
   InsertTransformEdge,
@@ -57,6 +59,18 @@ function PreserveCanvasCenter() {
   return null;
 }
 
+function FrameNewSteps({ count }: { count: number }) {
+  const previous = useRef(count);
+  const initialized = useNodesInitialized();
+  const { fitView } = useReactFlow();
+  useEffect(() => {
+    if (!initialized && count) return;
+    if (count > previous.current) void fitView({ padding: 0.18, maxZoom: 1 });
+    previous.current = count;
+  }, [count, initialized, fitView]);
+  return null;
+}
+
 const NODE_TYPES = { pipelineNode: PipelineNodeCard };
 const EDGE_TYPES = { insertEdge: InsertTransformEdge };
 
@@ -66,6 +80,7 @@ export type CanvasInteractionMode = "pan" | "select";
 export type CanvasFocusSignal = { nodeId: string; seq: number };
 
 interface PipelineFlowCanvasProps {
+  onChooseStep: (request: StepRequest) => void;
   graph: PipelineCanvasGraph;
   positions: PositionsByNodeId;
   selectedNodeIds: readonly string[];
@@ -82,6 +97,7 @@ interface PipelineFlowCanvasProps {
 
 /** 민무늬 #EEF1F4 캔버스 위 @xyflow 그래프. 노드/엣지는 워크벤치 doc에서 파생되는 controlled 구성. */
 export function PipelineFlowCanvas({
+  onChooseStep,
   graph,
   positions,
   selectedNodeIds,
@@ -112,9 +128,9 @@ export function PipelineFlowCanvas({
         type: "pipelineNode" as const,
         position: positions[node.id] ?? { x: 60, y: 60 },
         selected: selectedIdSet.has(node.id),
-        data: { node, errorCount: nodeIssues[node.id]?.length ?? 0 },
+        data: { node, errorCount: nodeIssues[node.id]?.length ?? 0, chooseStep: onChooseStep },
       })),
-    [graph.nodes, positions, selectedIdSet, nodeIssues],
+    [graph.nodes, positions, selectedIdSet, nodeIssues, onChooseStep],
   );
 
   const edges = useMemo<PipelineFlowEdge[]>(() => {
@@ -219,6 +235,7 @@ export function PipelineFlowCanvas({
       proOptions={{ hideAttribution: true }}
     >
       <PreserveCanvasCenter />
+      <FrameNewSteps count={nodes.length} />
       {/* 공식 캔버스 우하단 돋보기 줌 컨트롤 */}
       <Panel position="bottom-right" className="!m-2">
         <div className="flex flex-col overflow-hidden rounded-[2px] border border-[#AEB6C1] bg-white shadow-sm">

@@ -23,6 +23,8 @@ import {
 import type { LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import type { StepRequest } from "../connected-step";
+import { StepTrigger } from "./ConnectedStepDialog";
 
 import {
   NODE_TYPE_META,
@@ -35,6 +37,7 @@ import {
 export type PipelineFlowNodeData = {
   node: PipelineCanvasNode;
   errorCount: number;
+  chooseStep: (request: StepRequest) => void;
 };
 
 export type PipelineFlowNode = Node<PipelineFlowNodeData, "pipelineNode">;
@@ -100,6 +103,7 @@ export function PipelineNodeCard({
 
   return (
     <div
+      data-selected={selected ? "true" : "false"}
       data-read-only={isReadOnly ? "true" : "false"}
       style={
         maximumPortCount > 3
@@ -112,7 +116,7 @@ export function PipelineNodeCard({
           : undefined
       }
       className={cn(
-        "w-44 rounded-[2px] border text-[11px] shadow-[0_1px_3px_rgb(17_20_24/0.22)]",
+        "group relative w-44 rounded-[2px] border text-[11px] shadow-[0_1px_3px_rgb(17_20_24/0.22)]",
         isOutput ? "bg-[#147DB3]" : "bg-white",
         isReadOnly ? "border-dashed" : null,
         selected ? "ring-2 ring-primary/70" : null,
@@ -123,6 +127,7 @@ export function PipelineNodeCard({
             : "border-[#D5DAE0]",
       )}
     >
+      <StepTrigger node={node} choose={data.chooseStep} />
       {inputPorts.map((port, index) => (
         <Handle
           key={`input-${port}`}

@@ -1445,7 +1445,8 @@ function derivedSchemaFor(
 ): PipelineSchemaColumn[] {
   const configured = configuredSchema(nodeDataOf(node).schema);
   if (node.type === "dataset") return configured;
-  if (node.type === "join") return mergeColumns(inputSchemas);
+  if (node.type === "join")
+    return joinedColumns(inputSchemas, nodeDataOf(node).joinType);
   if (node.type === "select_cast") {
     const columns = selectCastColumnsOf(node);
     return columns.length > 0
@@ -1480,6 +1481,26 @@ function sourceColumnNullable(
   source: string,
 ): boolean | undefined {
   return schema.find((column) => column.name === source)?.nullable;
+}
+
+function joinedColumns(
+  schemas: readonly PipelineSchemaColumn[][],
+  joinType: unknown,
+): PipelineSchemaColumn[] {
+  const used = new Set<string>();
+  return schemas.flatMap((columns, side) => {
+    const unmatched = joinType === "full outer" || joinType === (side === 0 ? "right" : "left");
+    return columns.map((column) => {
+      let name = column.name;
+      let duplicate = 0;
+      while (used.has(name.toLowerCase())) {
+        duplicate += 1;
+        name = column.name + "_" + duplicate;
+      }
+      used.add(name.toLowerCase());
+      return { ...column, name, nullable: unmatched ? true : column.nullable };
+    });
+  });
 }
 
 function mergeColumns(

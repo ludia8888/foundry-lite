@@ -163,6 +163,21 @@
       "id": "pipelineMedia",
       "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-transform-media",
       "contract": "Use media processing transforms and configure document extraction as part of an editable pipeline."
+    },
+    {
+      "id": "pipelineTransform",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-transform-data",
+      "contract": "Select an input, choose and configure a transform, preview the result and apply it to the graph."
+    },
+    {
+      "id": "pipelineJoin",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-join-data",
+      "contract": "Select a left and a right input and a join type, choose matching fields and review the combined rows."
+    },
+    {
+      "id": "pipelineUnion",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-union-data",
+      "contract": "Combine the rows of compatible inputs, including duplicates, and preview the output before applying."
     }
   ],
   "capabilities": [
@@ -811,6 +826,45 @@
       "gaps": [
         "Unsaved work is kept in this mounted editor only. Reloading or leaving the page requires a saved draft. A stale draft can be compared by opening the latest branch in another tab. There is no interactive node-level conflict merge yet.",
         "Content-bound receipts are a Foundry-lite safety feature. Idempotent graph retries require the browser SDK key and an unchanged open head. Legacy HTTP callers without keys retain compare-and-set checks. This does not implement Global Branches, fallback input resolution or the hosted collaboration model."
+      ]
+    },
+    {
+      "id": "pipeline-connected-steps",
+      "publicBehavior": "Select a table on the graph, transform columns, join, union, preview the result and apply the connected step. Inspect intermediate data before configuring a final output.",
+      "sourceIds": [
+        "pipelineTransform",
+        "pipelineJoin",
+        "pipelineUnion",
+        "pipelineDataPreview"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/pipelines/connected-step.ts",
+        "apps/foundry/src/features/pipelines/components/ConnectedStepDialog.tsx",
+        "apps/foundry/src/features/pipelines/components/StepOptions.tsx",
+        "apps/foundry/src/features/pipelines/pipeline-model.ts",
+        "apps/foundry/src/features/pipelines/use-pipeline-workbench.ts",
+        "libs/foundry_lite/application/services/pipeline_graph_v2_validation.py",
+        "libs/foundry_lite/application/services/pipeline_preview_values.py",
+        "libs/foundry_lite/application/services/pipeline_preview_executor.py",
+        "libs/foundry_lite/application/services/pipeline_preview_joins.py",
+        "libs/foundry_lite/application/services/pipeline_preview_transforms.py",
+        "libs/foundry_lite/application/services/pipeline_compiler_service.py",
+        "libs/foundry_lite/infrastructure/adapters/compute.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/pipeline-connected-flow.spec.ts",
+        "tests/integration/test_pipeline_connected_steps.py",
+        "tests/unit/test_pipeline_preview_executor_edges.py",
+        "tests/unit/test_pipeline_preview_join_properties.py",
+        "tests/unit/test_pipeline_preview_transforms.py",
+        "tests/unit/test_pipeline_graph_model.py",
+        "tests/contracts/test_compute_adapter_contract.py"
+      ],
+      "gaps": [
+        "The connected-step editor supports selection, renaming, casts, single-key equality joins and two-input strict unions. It does not yet implement the full transformation library, multiple join conditions, custom right-side prefixes or union alignment by column name.",
+        "Targeted v2 preview is bounded to sampled data. It does not guarantee full-data statistics, conflict-free publication, or identical runtime type coercions. Output-less drafts cannot be deployed.",
+        "Duplicate column suffixes follow local DuckDB rules. The editor is an independent layout. The evidence does not establish private implementation, brand or pixel parity."
       ]
     }
   ]

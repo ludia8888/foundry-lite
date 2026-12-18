@@ -744,3 +744,39 @@ def test_duckdb_compute_adapter_helper_edges() -> None:
         compute_module._check_values({"type": "accepted_values", "values": []})
     with pytest.raises(ValidationFailed, match="accepted values check requires scalar values"):
         compute_module._check_values({"type": "accepted_values", "values": [["nested"]]})
+
+
+@pytest.mark.parametrize("business_columns", [False, True])
+def test_explicit_parquet_files_never_derive_columns_from_storage_paths(
+    adapter: ComputeAdapter, tmp_path: Path, business_columns: bool
+) -> None:
+    """A version folder is storage metadata, including when its names are real fields."""
+    source = tmp_path / "branch=main" / "version=internal_1" / "part.parquet"
+    other = tmp_path / "branch=main" / "version=internal_2" / "part.parquet"
+    dest = tmp_path / "branch=results" / "version=internal_3" / "result.parquet"
+    row: dict[str, object] = {"id": 1}
+    if business_columns:
+        row.update(branch="sales", version=42)
+    for path in (source, other):
+        path.parent.mkdir(parents=True)
+        pq.write_table(pa.Table.from_pylist([row]), path)
+    assert adapter.rows_from_parquet(source) == [row]
+    assert adapter.rows_from_parquet_bounded(source, max_rows=2, max_decoded_bytes=65536).rows == (row,)
+    assert adapter.preview_parquet(source, limit=5) == [row]
+    stats = adapter.inspect_parquet(source, [])
+    assert [column["name"] for column in stats.schema_json["columns"]] == list(row)
+    for files, count in ((source, 1), ((source, other), 2)):
+        adapter.execute_transform(
+            SqlTransformPlan("SELECT * FROM {{ input('raw.orders') }}", {"raw.orders": files}, dest)
+        )
+        assert pq.ParquetFile(dest).schema_arrow.names == list(row)
+        assert adapter.rows_from_parquet(dest) == [row] * count
+        if business_columns:
+            plan = DatasetAggregationPlan(
+                group_by=("branch",),
+                metrics=({"name": "n", "function": "count", "property": None},),
+                filters=(),
+                group_limit=3,
+            )
+            result = adapter.aggregate_parquet([source] if count == 1 else [source, other], plan)
+            assert result["groups"] == [{"key": {"branch": "sales"}, "metrics": {"n": count}}]

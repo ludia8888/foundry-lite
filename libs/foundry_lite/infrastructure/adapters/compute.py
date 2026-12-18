@@ -126,7 +126,7 @@ class DuckDBComputeAdapter:
     def rows_from_parquet(self, parquet_path: Path) -> list[TabularRow]:
         con = duckdb.connect()
         try:
-            result = con.execute("select * from read_parquet(?)", [str(parquet_path)])
+            result = con.execute("select * from read_parquet(?, hive_partitioning=false)", [str(parquet_path)])
             names = [str(column[0]) for column in result.description]
             return [_tabular_row(dict(zip(names, row, strict=True))) for row in result.fetchall()]
         finally:
@@ -149,7 +149,7 @@ class DuckDBComputeAdapter:
         decoded_byte_count = 0
         con = duckdb.connect()
         try:
-            result = con.execute("select * from read_parquet(?)", [str(parquet_path)])
+            result = con.execute("select * from read_parquet(?, hive_partitioning=false)", [str(parquet_path)])
             names = [str(column[0]) for column in result.description]
             while (raw_row := result.fetchone()) is not None:
                 row = _tabular_row(dict(zip(names, raw_row, strict=True)))
@@ -169,7 +169,9 @@ class DuckDBComputeAdapter:
     def preview_parquet(self, parquet_path: Path, *, limit: int) -> list[TabularRow]:
         con = duckdb.connect()
         try:
-            result = con.execute("select * from read_parquet(?) limit ?", [str(parquet_path), int(limit)])
+            result = con.execute(
+                "select * from read_parquet(?, hive_partitioning=false) limit ?", [str(parquet_path), int(limit)]
+            )
             columns = [str(column[0]) for column in result.description]
             return [_tabular_row(dict(zip(columns, row, strict=True))) for row in result.fetchall()]
         finally:
@@ -179,10 +181,14 @@ class DuckDBComputeAdapter:
         con = duckdb.connect()
         try:
             row_count = _required_int_cell(
-                con.execute("select count(*) from read_parquet(?)", [str(parquet_path)]).fetchone(),
+                con.execute(
+                    "select count(*) from read_parquet(?, hive_partitioning=false)", [str(parquet_path)]
+                ).fetchone(),
                 "parquet row count",
             )
-            describe = con.execute("describe select * from read_parquet(?)", [str(parquet_path)]).fetchall()
+            describe = con.execute(
+                "describe select * from read_parquet(?, hive_partitioning=false)", [str(parquet_path)]
+            ).fetchall()
         finally:
             con.close()
         parquet_schema = pq.read_schema(parquet_path)
@@ -329,7 +335,9 @@ class DuckDBComputeAdapter:
     def _null_count(self, con: duckdb.DuckDBPyConnection, parquet_path: Path, column: str) -> int:
         column_identifier = _sql_identifier(column)
         # column_identifier is validated and parquet path is a bound parameter.
-        null_check_sql = f"select count(*) from read_parquet(?) where {column_identifier} is null"  # nosec B608
+        null_check_sql = (
+            f"select count(*) from read_parquet(?, hive_partitioning=false) where {column_identifier} is null"  # nosec B608
+        )
         return _required_int_cell(
             con.execute(null_check_sql, [str(parquet_path)]).fetchone(),  # nosec B608
             "not null health check",
@@ -391,7 +399,7 @@ class DuckDBComputeAdapter:
         values: list[object],
     ) -> int:
         predicate, params = _accepted_values_predicate(column, values)
-        invalid_count_sql = f"select count(*) from read_parquet(?) where {predicate}"  # nosec B608
+        invalid_count_sql = f"select count(*) from read_parquet(?, hive_partitioning=false) where {predicate}"  # nosec B608
         return _required_int_cell(
             con.execute(invalid_count_sql, [str(parquet_path), *params]).fetchone(),  # nosec B608
             "accepted values health check",
@@ -406,7 +414,10 @@ class DuckDBComputeAdapter:
     ) -> list[object]:
         column_identifier = _sql_identifier(column)
         predicate, params = _accepted_values_predicate(column, values)
-        sample_sql = f"select distinct {column_identifier} from read_parquet(?) where {predicate} limit 5"  # nosec B608
+        sample_sql = (
+            f"select distinct {column_identifier} from read_parquet(?, hive_partitioning=false) "  # nosec B608
+            f"where {predicate} limit 5"
+        )
         rows = con.execute(sample_sql, [str(parquet_path), *params]).fetchall()  # nosec B608
         return [_json_ready(row[0]) for row in rows]
 
@@ -414,7 +425,7 @@ class DuckDBComputeAdapter:
         column_identifier = _sql_identifier(column)
         duplicate_check_sql = (
             "select count(*) from (select "  # nosec B608
-            f"{column_identifier}, count(*) c from read_parquet(?) "
+            f"{column_identifier}, count(*) c from read_parquet(?, hive_partitioning=false) "
             f"group by {column_identifier} having c > 1)"
         )
         return _required_int_cell(
@@ -431,7 +442,7 @@ class DuckDBComputeAdapter:
         column_identifiers = ", ".join(_sql_identifier(column) for column in columns)
         duplicate_check_sql = (
             "select count(*) from (select "  # nosec B608
-            f"{column_identifiers}, count(*) c from read_parquet(?) "
+            f"{column_identifiers}, count(*) c from read_parquet(?, hive_partitioning=false) "
             f"group by {column_identifiers} having c > 1)"
         )
         return _required_int_cell(
@@ -743,9 +754,9 @@ def _accepted_values_predicate(column: str, values: list[object]) -> tuple[str, 
 
 def _dataset_aggregation_scan_sql(paths: Sequence[Path]) -> str:
     if len(paths) == 1:
-        return f"read_parquet({_sql_literal(paths[0])})"
+        return f"read_parquet({_sql_literal(paths[0])}, hive_partitioning=false)"
     path_literals = ", ".join(_sql_literal(path) for path in paths)
-    return f"read_parquet([{path_literals}])"
+    return f"read_parquet([{path_literals}], hive_partitioning=false)"
 
 
 def _execute_dataset_aggregation(
@@ -885,10 +896,17 @@ def _numeric_operator_sql(operator: str) -> str:
 
 
 def _read_arrow_tables(paths: InputFilePaths) -> Any:
+    # Inputs are explicit files. The storage path includes branch= and version=
+    # folders which are not physical fields and must never amend a SELECT *.
     parquet_paths = _input_path_tuple(paths)
     if len(parquet_paths) == 1:
-        return pq.read_table(parquet_paths[0])
-    return pa.concat_tables([pq.read_table(path) for path in parquet_paths])
+        return _read_physical_file(parquet_paths[0])
+    return pa.concat_tables([_read_physical_file(path) for path in parquet_paths])
+
+
+def _read_physical_file(path: Path) -> pa.Table:
+    with path.open("rb") as stream:
+        return pq.ParquetFile(stream).read()
 
 
 def _input_path_tuple(paths: InputFilePaths) -> tuple[Path, ...]:

@@ -35,6 +35,7 @@ import {
   withoutImportedTrainedModel,
 } from "./pipeline-model";
 import { useScreenQuery } from "@/lib/use-screen-query";
+import type { ConnectedEdit } from "./connected-step";
 import { datasetRef, type DatasetInput } from "./pipeline-inputs";
 import { useSafeQuery } from "./use-safe-query";
 
@@ -390,6 +391,20 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
     [applyDoc],
   );
 
+  const applyConnectedStep = useCallback(
+    (edit: ConnectedEdit) => {
+      if (edit.before !== docRef.current) return false;
+      pushHistory();
+      setDoc(edit.next);
+      setPositions(edit.positions);
+      setConnectionIssue(null);
+      setSelectedNodeIds([edit.added.id]);
+      markDirtyForSnapshot({ doc: edit.next, positions: edit.positions });
+      return true;
+    },
+    [markDirtyForSnapshot, pushHistory],
+  );
+
   const handleConnectNodes = useCallback(
     (connection: PipelineConnection) => {
       const current = docRef.current;
@@ -714,6 +729,7 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
     handleAddDescriptorNode,
     handleImportTrainedModel,
     handleRemoveTrainedModel,
+    applyConnectedStep,
     handleConnectNodes,
     handleInsertNodeBetween,
     handleDeleteNodes,

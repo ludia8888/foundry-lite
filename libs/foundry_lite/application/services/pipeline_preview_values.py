@@ -13,6 +13,8 @@ from foundry_lite.application.services.pipeline_graph_model import (
     pipeline_graph_fingerprint,
     validate_pipeline_graph,
 )
+from foundry_lite.application.services.pipeline_graph_normalizer import pipeline_graph_schema_version
+from foundry_lite.application.services.pipeline_graph_v2_validation import validate_pipeline_graph_v2
 from foundry_lite.application.services.pipeline_preview_recovery import (
     pipeline_preview_execution_context,
     pipeline_preview_utc_now,
@@ -109,8 +111,11 @@ def _preview_payload(row: PipelinePreviewRunRow) -> dict[str, object]:
     }
 
 
-def _require_valid_preview_graph(graph: Mapping[str, object]) -> None:
-    validation = validate_pipeline_graph(graph)
+def _require_valid_preview_graph(graph: Mapping[str, object], target_node_id: str | None = None) -> None:
+    if target_node_id is not None and pipeline_graph_schema_version(graph) == 2:
+        validation = validate_pipeline_graph_v2(graph, preview_target=target_node_id)
+    else:
+        validation = validate_pipeline_graph(graph)
     if not validation["valid"]:
         raise ValidationFailed("pipeline preview graph is invalid", details={"validation": validation})
 

@@ -16,7 +16,6 @@ from foundry_lite.application.services.pipeline_graph_contracts import (
     PipelineV2Node,
     pipeline_node_descriptor,
 )
-from foundry_lite.application.services.pipeline_graph_model import validate_pipeline_graph
 from foundry_lite.application.services.pipeline_graph_normalizer import normalize_pipeline_graph
 from foundry_lite.application.services.pipeline_preview_runtime import PipelinePreviewRuntime
 from foundry_lite.application.services.pipeline_preview_security import (
@@ -24,6 +23,7 @@ from foundry_lite.application.services.pipeline_preview_security import (
     without_internal_security_envelopes,
 )
 from foundry_lite.application.services.pipeline_preview_transforms import NODE_HANDLERS, bounded_int, object_items
+from foundry_lite.application.services.pipeline_preview_values import _require_valid_preview_graph
 from foundry_lite.domain.errors import ValidationFailed
 
 JsonObject = dict[str, object]
@@ -73,9 +73,7 @@ def execute_pipeline_preview(
     limits: Mapping[str, object],
     runtime: PipelinePreviewRuntime,
 ) -> PreviewExecutionResult:
-    validation = validate_pipeline_graph(graph)
-    if not validation["valid"]:
-        raise ValidationFailed("pipeline preview graph is invalid", details={"validation": validation})
+    _require_valid_preview_graph(graph, target_node_id)
     canonical = normalize_pipeline_graph(graph)
     target_ids = _target_node_ids(canonical, target_node_id)
     selected = _ancestor_node_ids(canonical, target_ids)
