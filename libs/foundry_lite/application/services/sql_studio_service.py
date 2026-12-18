@@ -13,7 +13,6 @@ from foundry_lite.application.services.dataset.registry import DatasetRegistrySe
 from foundry_lite.application.services.dataset.serving_projection import serving_fieldnames
 from foundry_lite.application.services.dataset.transactions import DatasetTransactionService
 from foundry_lite.application.services.resource_catalog_commands import execute_once
-from foundry_lite.application.services.resource_catalog_payloads import require_text, stable_request_hash
 from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
 from foundry_lite.application.services.runtime_service import RuntimeService
 from foundry_lite.application.services.sql_studio_results import (
@@ -23,6 +22,7 @@ from foundry_lite.application.services.sql_studio_results import (
     SqlExport,
     SqlPermissions,
     build_csv,
+    download_reference,
     result_checksum,
     sample_info,
     scan_info,
@@ -129,9 +129,7 @@ class SqlStudioService(CoreService):
 
     def download_sql_preview(self, request: SqlExport, *, ctx: RequestContext, idempotency_key: str) -> SqlCsvDownload:
         self.policy.require(ctx, "sql:download")
-        require_text(idempotency_key, "idempotency_key")
-        if len(idempotency_key) > 200:
-            raise ValidationFailed("idempotency key is too long")
+        reference = download_reference(ctx.actor_user_id, idempotency_key)
         result = self.query_datasets(
             request.sql, ctx=ctx, sample_rows=request.sample_rows, limit=request.limit, versions=request.versions
         )
@@ -153,15 +151,14 @@ class SqlStudioService(CoreService):
                 "sql.preview.download",
                 idempotency_key,
                 proof,
-                lambda db, actor, _now: self._download_proof(db, actor, proof, idempotency_key),
+                lambda db, actor, _now: self._download_proof(db, actor, proof, reference),
             )
         return download
 
     def _download_proof(
-        self, conn: TransactionContext, ctx: RequestContext, proof: dict[str, object], key: str
+        self, conn: TransactionContext, ctx: RequestContext, proof: dict[str, object], reference: str
     ) -> dict[str, object]:
         event = "sql.preview.downloaded"
-        reference = stable_request_hash({"actor": ctx.actor_user_id, "key": key})
         self.runtime_service._audit(
             conn,
             ctx,

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import TypedDict
 
 from foundry_lite.application.ports.compute_adapter import SqlPreviewPage, SqlSample, SqlTableScan
-from foundry_lite.application.services.resource_catalog_payloads import stable_request_hash
+from foundry_lite.application.services.resource_catalog_payloads import require_text, stable_request_hash
 from foundry_lite.domain.errors import ConflictDetected, ValidationFailed
 
 
@@ -56,6 +56,14 @@ class SqlExport:
         bound = {entry["datasetRef"]: entry["versionId"] for entry in result["inputs"]}
         if bound != self.versions or result["checksum"] != self.expected_checksum:
             raise ConflictDetected("SQL inputs or displayed results have changed. Run the query again.")
+
+
+def download_reference(actor_user_id: str, idempotency_key: str) -> str:
+    """Bind the export receipt to the requester before running the export query."""
+    require_text(idempotency_key, "idempotency_key")
+    if len(idempotency_key) > 200:
+        raise ValidationFailed("idempotency key is too long")
+    return stable_request_hash({"actor": actor_user_id, "key": idempotency_key})
 
 
 def sample_info(sample: SqlSample) -> PreviewInput:
