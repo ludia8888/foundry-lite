@@ -5,20 +5,54 @@ from __future__ import annotations
 from fastapi import APIRouter, Query, Request
 from foundry_lite.application.ports import TransformRow
 from foundry_lite.application.primitives import CommitResult
+from foundry_lite.application.services.transform_revisions import sql_revision
+from foundry_lite.application.services.transform_workspace_service import SqlFile, TransformPreview
 from foundry_lite.domain.errors import FoundryLiteError
 
 from foundry_lite_api import runtime
 from foundry_lite_api.errors import _handle_error
 from foundry_lite_api.request_context import _ctx
 from foundry_lite_api.schemas import JsonObject, TransformSchedulerTickRequest, TransformSqlRegisterRequest
+from foundry_lite_api.schemas_pipelines import TransformSqlPreviewRequest
 
 router = APIRouter()
 
 
-@router.post("/api/transforms/sql")
-def register_sql_transform(request: Request, payload: TransformSqlRegisterRequest) -> TransformRow:
+class RegisteredSqlTransform(TransformRow):
+    revision: str
+
+
+@router.get("/api/transforms/{api_name}/source")
+def get_sql_file(
+    request: Request,
+    api_name: str,
+    run_id: str | None = Query(default=None, alias="runId", min_length=1, max_length=160),
+) -> SqlFile:
     try:
-        return runtime.foundry.transforms.register_sql(
+        return runtime.foundry.transforms.get_sql_file(api_name, run_id=run_id, ctx=_ctx(request))
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.post("/api/transforms/sql/preview")
+def preview_sql_transform(request: Request, payload: TransformSqlPreviewRequest) -> TransformPreview:
+    try:
+        return runtime.foundry.transforms.preview_sql(
+            payload.sql,
+            payload.inputs,
+            sample_rows=payload.sample_rows,
+            limit=payload.limit,
+            versions=payload.versions,
+            ctx=_ctx(request),
+        )
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.post("/api/transforms/sql")
+def register_sql_transform(request: Request, payload: TransformSqlRegisterRequest) -> RegisteredSqlTransform:
+    try:
+        row = runtime.foundry.transforms.register_sql(
             payload.api_name,
             sql=payload.sql,
             inputs=payload.inputs,
@@ -26,7 +60,9 @@ def register_sql_transform(request: Request, payload: TransformSqlRegisterReques
             checks=payload.checks,
             mode=payload.mode,
             ctx=_ctx(request),
+            expected_revision=payload.expected_revision,
         )
+        return RegisteredSqlTransform(**row, revision=sql_revision(row, payload.sql))
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
 
@@ -51,9 +87,15 @@ def run_transform_scheduler_tick(request: Request, payload: TransformSchedulerTi
 
 
 @router.post("/api/transforms/{api_name}/run")
-def run_transform(request: Request, api_name: str) -> JsonObject:
+def run_transform(
+    request: Request,
+    api_name: str,
+    expected_revision: str | None = Query(default=None, alias="expectedRevision", pattern="^[a-f0-9]{64}$"),
+) -> JsonObject:
     try:
-        return _commit_result_payload(runtime.foundry.transforms.run(api_name, ctx=_ctx(request)))
+        return _commit_result_payload(
+            runtime.foundry.transforms.run(api_name, ctx=_ctx(request), expected_revision=expected_revision)
+        )
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -64,6 +65,9 @@ class _TransformRepository:
         self.row = existing
         self.is_missing_after_write = False
 
+    def lock_transform_definition(self, *, transaction: object, tenant_id: str, api_name: str) -> None:
+        del transaction, tenant_id, api_name
+
     def transform_by_api_name(
         self,
         *,
@@ -88,17 +92,27 @@ class _TransformRepository:
             "checks": record.checks,
         }
 
-    def update_transform_definition(self, *, transaction: object, **values: object) -> None:
+    def update_transform_definition(
+        self,
+        *,
+        transaction: object,
+        tenant_id: str,
+        transform_id: str,
+        language: str,
+        entrypoint: str,
+        mode: str,
+        inputs: dict[str, str],
+        output_dataset_ref: str,
+        checks: Sequence[Mapping[str, object]],
+    ) -> None:
         assert self.row is not None
-        self.row = {
-            **self.row,
-            "language": str(values["language"]),
-            "entrypoint": str(values["entrypoint"]),
-            "mode": str(values["mode"]),
-            "inputs": dict(values["inputs"]),  # type: ignore[arg-type]
-            "output_dataset_ref": str(values["output_dataset_ref"]),
-            "checks": [dict(check) for check in values["checks"]],  # type: ignore[union-attr]
-        }
+        assert self.row["id"] == transform_id and self.row["tenant_id"] == tenant_id
+        self.row["language"] = language
+        self.row["entrypoint"] = entrypoint
+        self.row["mode"] = mode
+        self.row["inputs"] = dict(inputs)
+        self.row["output_dataset_ref"] = output_dataset_ref
+        self.row["checks"] = [dict(check) for check in checks]
 
     def transform_by_id(self, *, transaction: object, transform_id: str) -> TransformRow | None:
         if self.is_missing_after_write or self.row is None or self.row["id"] != transform_id:
@@ -210,6 +224,7 @@ def test_register_sql_transform_persists_sql_through_source_store(tmp_path: Path
             api_name="clean_rows",
             language="sql",
             source_code="select * from source",
+            is_immutable=True,
         )
     ]
     assert row["entrypoint"].endswith("clean_rows.sql")

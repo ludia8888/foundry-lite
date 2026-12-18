@@ -68,6 +68,7 @@ class TransformService(CoreService):
         api_name: str,
         *,
         sql: str,
+        expected_revision: str | None = None,
         inputs: Mapping[str, str],
         output_dataset_ref: str,
         checks: Sequence[TransformCheck] | None = None,
@@ -77,6 +78,7 @@ class TransformService(CoreService):
         return self.transform_definition_service.register_sql_transform(
             api_name,
             sql=sql,
+            expected_revision=expected_revision,
             inputs=inputs,
             output_dataset_ref=output_dataset_ref,
             checks=checks,
@@ -107,8 +109,10 @@ class TransformService(CoreService):
             mode=mode,
         )
 
-    def run_transform(self, api_name: str, *, ctx: RequestContext | None = None) -> CommitResult:
-        return self.transform_run_service.run_transform(api_name, ctx=ctx)
+    def run_transform(
+        self, api_name: str, *, expected_revision: str | None = None, ctx: RequestContext | None = None
+    ) -> CommitResult:
+        return self.transform_run_service.run_transform(api_name, ctx=ctx, expected_revision=expected_revision)
 
     def _prepare_pipeline_transform_run(
         self,

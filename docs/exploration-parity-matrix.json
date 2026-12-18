@@ -113,6 +113,21 @@
       "id": "lineage-save-share",
       "url": "https://www.palantir.com/docs/foundry/data-lineage/save-share-graph",
       "contract": "Save to a project, save a copy, open a graph from files or the clipboard, confirm branch changes and share a graph or export SVG."
+    },
+    {
+      "id": "codeRepositoryNavigation",
+      "url": "https://www.palantir.com/docs/foundry/code-repositories/navigation",
+      "contract": "The repository includes a searchable file tree, editor, branch options, helper tools for file changes, preview and builds, status information and a command palette."
+    },
+    {
+      "id": "codeRepositoryPreview",
+      "url": "https://www.palantir.com/docs/foundry/code-repositories/preview-transforms",
+      "contract": "Preview evaluates a sample of the inputs and displays a sample output without committing, materializing a dataset or running checks."
+    },
+    {
+      "id": "codeRepositoryImpact",
+      "url": "https://www.palantir.com/docs/foundry/code-repositories/analyze-impact",
+      "contract": "Code changes can alter data content and structure. Comparing outcomes depends on matching builds to the selected code and inputs."
     }
   ],
   "capabilities": [
@@ -513,6 +528,63 @@
       ],
       "gaps": [
         "The graph represents project grants and file inheritance only. Other users' role memberships, nested groups, markings, effective source-data permissions and organization-wide access simulation are unavailable. Stored group grants are marked inactive."
+      ]
+    },
+    {
+      "id": "code-repository-sql-preview",
+      "publicBehavior": "Develop a SQL file in context, sample selected input versions and examine typed output without publishing.",
+      "sourceIds": [
+        "codeRepositoryNavigation",
+        "codeRepositoryPreview"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/transform_workspace_service.py",
+        "libs/foundry_lite/infrastructure/adapters/sql_preview.py",
+        "apps/api/foundry_lite_api/routers/transforms.py",
+        "apps/foundry/src/features/code/CodeRepositoriesPage.tsx",
+        "apps/foundry/src/features/code/components/PreviewPanel.tsx",
+        "apps/foundry/src/features/code/components/SqlEditor.tsx",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/contracts/test_compute_adapter_contract.py",
+        "tests/integration/test_transform_workspace.py",
+        "tests/e2e-foundry/code-workspace-flow.spec.ts"
+      ],
+      "gaps": [
+        "SQL support is a limited SELECT subset on bounded authorized tabular rows, with a 1,000-row input ceiling, not a distributed preview worker.",
+        "Unstructured files, model assets, language-specific debugging, package management and general Python repository execution are outside this editor."
+      ]
+    },
+    {
+      "id": "code-repository-build-history",
+      "publicBehavior": "Open registered source with its real inputs, compare changes and inspect the actual code and output from a prior build.",
+      "sourceIds": [
+        "codeRepositoryNavigation",
+        "codeRepositoryImpact"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/transform_revisions.py",
+        "libs/foundry_lite/application/services/transform_runs.py",
+        "libs/foundry_lite/application/services/transform_definition_service.py",
+        "libs/foundry_lite/infrastructure/adapters/local_transform_source_store.py",
+        "apps/foundry/src/features/code/use-code-repository.ts",
+        "apps/foundry/src/features/code/components/CodeInspector.tsx",
+        "apps/foundry/src/features/lineage/LineageLogicTab.tsx"
+      ],
+      "proofTests": [
+        "tests/contracts/test_transform_source_store_contract.py",
+        "tests/contracts/test_transform_repository_contract.py",
+        "tests/integration/test_transform_workspace.py",
+        "tests/e2e-foundry/code-transform-flow.spec.ts",
+        "tests/e2e-foundry/code-workspace-flow.spec.ts"
+      ],
+      "gaps": [
+        "History shows up to 20 recent verified, authorized build snapshots. Unbuilt saves are not a Git log.",
+        "The SQL editor is backed by the tenant transform registry. Full Git branch, pull request, branch policy and impact analysis workflows are incomplete.",
+        "Preview pins affect sampling only. A build uses current input heads and a matching SQL definition revision."
       ]
     }
   ]

@@ -15,6 +15,8 @@ from foundry_lite.application.ports.compute_adapter import (
     PreviewSort,
     PythonTransformPlan,
     SqlLineagePlan,
+    SqlPreviewPlan,
+    SqlSample,
     SqlTransformPlan,
     TransformExecutionResult,
 )
@@ -28,6 +30,43 @@ from foundry_lite.infrastructure.adapters import compute as compute_module
 def adapter(request: pytest.FixtureRequest) -> ComputeAdapter:
     adapter_type = request.param
     return adapter_type()
+
+
+def test_sql_preview_limits_rows_preserves_empty_schema_and_executes_ctes(adapter: ComputeAdapter) -> None:
+    sample = SqlSample("clean.orders", "v1", 5, {"amount": "integer"}, [{"amount": 5}, {"amount": 8}])
+    select = (
+        "WITH data AS (SELECT * FROM {{input('clean.orders')}}) SELECT amount * 2 AS total FROM data ORDER BY total;"
+    )
+    page = adapter.preview_sql_samples(SqlPreviewPlan(select, (sample,), 1))
+    assert page == {"columns": [{"name": "total", "type": "BIGINT"}], "rows": [{"total": 10}], "hasMore": True}
+    empty = SqlSample("clean.orders", "v2", 0, {"amount": "integer"}, [])
+    assert adapter.preview_sql_samples(SqlPreviewPlan(select, (empty,), 5)) == {
+        "columns": page["columns"],
+        "rows": [],
+        "hasMore": False,
+    }
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 1; SELECT 2",
+        "COPY (SELECT 1) TO 'not-a-preview'",
+        "SELECT * FROM missing",
+        "SELECT * FROM read_parquet('not-a-dataset')",
+        "SELECT * FROM information_schema.tables",
+        "SELECT * FROM {{ input('undeclared') }}",
+        "SELECT * FROM range(10)",
+        "WITH RECURSIVE x(i) AS (SELECT 1) SELECT * FROM x",
+        "SELECT * FROM 'other.csv'",
+        "SELECT * FROM duckdb_settings()",
+        "SELECT nonsense FROM {{input('clean.orders')}}",
+    ],
+)
+def test_sql_preview_rejects_non_select_and_undeclared_relations(adapter: ComputeAdapter, sql: str) -> None:
+    sample = SqlSample("clean.orders", "v1", 1, {"amount": "integer"}, [{"amount": 5}])
+    with pytest.raises(ValidationFailed):
+        adapter.preview_sql_samples(SqlPreviewPlan(sql, (sample,), 10))
 
 
 def test_sql_projection_explains_actual_columns_in_joins_and_ctes_without_running_sql(adapter: ComputeAdapter) -> None:
@@ -105,7 +144,8 @@ def test_compute_adapter_contract_csv_parquet_preview_inspect_and_rows(
     assert bounded.decoded_byte_count > 0
     assert stats.row_count == 2
     assert stats.schema_json["primary_key"] == ["order_id"]
-    assert stats.schema_json["columns"][0]["nullable"] is False
+    columns = stats.schema_json["columns"]
+    assert isinstance(columns, list) and columns[0]["nullable"] is False
 
 
 def test_exploration_across_files_keeps_ties_stable_and_treats_values_as_literals(
@@ -159,7 +199,8 @@ def test_csv_primary_key_preserves_leading_zeroes(
     stats = adapter.inspect_parquet(parquet_path, ["order_id"])
 
     assert rows == [{"order_id": "00123", "amount": 100}]
-    assert stats.schema_json["columns"][0] == {"name": "order_id", "type": "string", "nullable": False}
+    columns = stats.schema_json["columns"]
+    assert isinstance(columns, list) and columns[0] == {"name": "order_id", "type": "string", "nullable": False}
 
 
 def test_compute_adapter_contract_rows_to_parquet_and_health_checks(
@@ -198,7 +239,8 @@ def test_compute_adapter_contract_rows_to_parquet_and_health_checks(
     assert unique_tuple["status"] == "passed"
     assert accepted_values["status"] == "failed"
     assert accepted_values["invalid_count"] == 2
-    assert "REVIEW" in accepted_values["sample_invalid_values"]
+    invalid_values = accepted_values["sample_invalid_values"]
+    assert isinstance(invalid_values, list) and "REVIEW" in invalid_values
     with pytest.raises(ValidationFailed, match="unsupported dataset quality check type"):
         adapter.execute_check(parquet_path, row_count, {"type": "custom"})
 
@@ -212,7 +254,8 @@ def test_compute_adapter_contract_preserves_null_only_column_type(
 
     stats = adapter.inspect_parquet(parquet_path, ["id"])
 
-    assert stats.schema_json["columns"][1] == {"name": "note", "type": "null", "nullable": True}
+    columns = stats.schema_json["columns"]
+    assert isinstance(columns, list) and columns[1] == {"name": "note", "type": "null", "nullable": True}
 
 
 def test_compute_adapter_contract_applies_declared_type_to_null_only_column(
@@ -302,7 +345,7 @@ def test_duckdb_rows_to_parquet_validates_shape_and_cleans_partial_output(
     )
     assert adapter.rows_from_parquet(scalar_path) == [{"none": None, "approved": True, "large": large_integer}]
 
-    invalid_cases = (
+    invalid_cases: tuple[tuple[object, list[str]], ...] = (
         ([{"value": 1}], []),
         ([{"value": 1}], ["value", "value"]),
         ([{"value": 1}], [""]),
@@ -357,8 +400,11 @@ def test_duckdb_bounded_parquet_read_rejects_highly_compressed_decoded_payload(
         )
 
     assert raised.value.details["limitKind"] == "decoded_bytes"
-    assert raised.value.details["actual"] > raised.value.details["maximum"]
-    assert raised.value.details["compressedByteCount"] < raised.value.details["actual"]
+    actual = raised.value.details["actual"]
+    maximum = raised.value.details["maximum"]
+    compressed = raised.value.details["compressedByteCount"]
+    assert isinstance(actual, int) and isinstance(maximum, int) and isinstance(compressed, int)
+    assert compressed < actual and actual > maximum
 
 
 def test_duckdb_bounded_parquet_read_rejects_nested_values_before_decode(

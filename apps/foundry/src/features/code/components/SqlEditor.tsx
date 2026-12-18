@@ -1,192 +1,312 @@
-import { FileCode2, Plus, Wand2, X } from "lucide-react";
-
-import { StatusPill } from "@/components/shared/StatusPill";
-import { Input } from "@/components/ui/input";
+import {
+  Circle,
+  FileCode2,
+  Plus,
+  Settings2,
+  X,
+  History,
+  LockKeyhole,
+} from "lucide-react";
+import { useRef, useState, useEffect, type KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
-
-import { FAILING_SQL, tokenizeSql, unreferencedInputs } from "../code-model";
-
+import { isDirty, tokenizeSql, unreferencedInputs } from "../code-model";
+import type { CodeTabs } from "../use-code-tabs";
+import type { CodeRepositoryState } from "../use-code-repository";
 const TOKEN_CLASS: Record<string, string> = {
-  keyword: "text-[#1F6FEB] font-medium",
+  keyword: "text-[#1F6FEB]",
   string: "text-[#0A7B4E]",
-  comment: "text-muted-foreground italic",
+  comment: "text-muted-foreground",
   input: "text-[#8250DF] font-medium",
   number: "text-[#B5451A]",
   plain: "text-foreground",
 };
 
-interface SqlEditorProps {
-  apiName: string;
-  sql: string;
-  inputs: Record<string, string>;
-  outputDatasetRef: string;
-  onChangeApiName: (value: string) => void;
-  onChangeSql: (value: string) => void;
-  onChangeOutputDatasetRef: (value: string) => void;
-  onRemoveInput: (alias: string) => void;
-  onLoadFailingSample: () => void;
-}
-
-/**
- * 중앙 SQL 에디터(code-view.png의 examples.py 위치).
- * textarea 위에 토큰 하이라이트 오버레이를 겹쳐 mono 신택스 컬러를 낸다.
- * 상단은 transform 설정(API name·inputs·output dataset), 하단은 에디터.
- */
 export function SqlEditor({
-  apiName,
-  sql,
-  inputs,
-  outputDatasetRef,
-  onChangeApiName,
-  onChangeSql,
-  onChangeOutputDatasetRef,
-  onRemoveInput,
-  onLoadFailingSample,
-}: SqlEditorProps) {
-  const tokens = tokenizeSql(sql);
-  const lineCount = Math.max(sql.split("\n").length, 1);
-  const inputEntries = Object.entries(inputs);
-  const unusedInputs = unreferencedInputs(sql, inputs);
-
+  tabs,
+  code,
+  onCursor,
+}: {
+  tabs: CodeTabs;
+  code: CodeRepositoryState;
+  onCursor: (v: string) => void;
+}) {
+  const { current, edit } = tabs;
+  const { draft, file } = current;
+  const tabBar = useRef<HTMLDivElement>(null);
+  const disabled = code.submit.isRunning;
+  const readonly = !!file?.runId;
+  const [settings, setSettings] = useState(!file);
+  useEffect(() => {
+    tabBar.current
+      ?.querySelector('[aria-selected="true"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [current.id]);
+  const unused = unreferencedInputs(draft.sql, draft.inputs);
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-[#FBFCFD]">
-      {/* 에디터 탭 바 */}
-      <div className="flex h-8 shrink-0 items-center border-b bg-card px-2">
-        <div className="flex items-center gap-1.5 rounded-t border border-b-0 bg-[#FBFCFD] px-2 py-1 text-[12px]">
-          <FileCode2 className="size-3.5 text-[#00847A]" />
-          <span className="font-medium">{apiName || "transform"}.sql</span>
+    <div className="relative flex h-full min-h-0 min-w-0 flex-col bg-card">
+      <div className="flex h-8 shrink-0 border-b bg-[#e8eef3] dark:bg-muted">
+        <div
+          className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]"
+          ref={tabBar}
+          role="tablist"
+          aria-label="열린 SQL 파일"
+        >
+          {tabs.tabs.map((t) => (
+            <div
+              key={t.id}
+              className={cn(
+                "flex shrink-0 items-center gap-1 border-t-2 border-r border-t-transparent pr-1 text-muted-foreground",
+                current.id === t.id &&
+                  "border-t-[#2b79bb] bg-card text-foreground",
+              )}
+            >
+              <button
+                disabled={disabled}
+                role="tab"
+                aria-selected={t.id === current.id}
+                onClick={() => tabs.select(t)}
+                className="flex h-full min-w-0 items-center gap-1.5 pl-2.5"
+              >
+                {t.file?.runId ? (
+                  <History size={13} />
+                ) : (
+                  <FileCode2 size={13} className="text-[#147479]" />
+                )}
+                <span className="max-w-[205px] truncate">
+                  {t.draft.apiName || "untitled"}.sql
+                </span>
+                {t.file?.runId && (
+                  <span className="font-mono text-[10px]">
+                    {t.file.revision.slice(0, 7)}
+                  </span>
+                )}
+                {isDirty(t) && (
+                  <Circle aria-label="수정됨" size={7} fill="currentColor" />
+                )}
+              </button>
+              <button
+                type="button"
+                className="ide-icon"
+                title={t.draft.apiName + " 탭 닫기"}
+                disabled={disabled}
+                onClick={() => tabs.close(t)}
+              >
+                <X size={12} />
+              </button>
+            </div>
+          ))}
         </div>
         <button
-          type="button"
-          className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
-          title="실패 케이스 SQL 불러오기 (존재하지 않는 컬럼)"
-          onClick={onLoadFailingSample}
+          className="ide-icon mx-0.5"
+          title="새 파일"
+          disabled={disabled}
+          onClick={() => tabs.create()}
         >
-          <Wand2 className="size-3" />
-          실패 샘플
+          <Plus size={15} />
+        </button>
+        <button
+          className="ide-icon mr-1"
+          aria-pressed={settings}
+          title="입출력 설정"
+          onClick={() => setSettings(!settings)}
+        >
+          <Settings2 size={15} />
         </button>
       </div>
-
-      {/* transform 설정: API name / output dataset / inputs */}
-      <div className="shrink-0 space-y-2 border-b bg-card px-3 py-2.5">
-        <div className="grid grid-cols-2 gap-3">
-          <label className="space-y-1">
-            <span className="text-[11px] font-semibold text-muted-foreground">
+      {readonly && (
+        <div className="flex shrink-0 items-center gap-2 border-b bg-sky-50 px-2 py-1 text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+          <LockKeyhole size={13} />
+          과거 빌드 · 읽기 전용
+          <button
+            className="ml-auto font-medium underline"
+            disabled={disabled}
+            onClick={() => tabs.create(draft)}
+          >
+            사본에서 편집
+          </button>
+        </div>
+      )}
+      {settings && (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted/25 px-3 py-1.5">
+          <label className="flex min-w-32 flex-1 items-center gap-2">
+            <span className="shrink-0 text-[11px] text-muted-foreground">
               API 이름
             </span>
-            <Input
-              value={apiName}
-              onChange={(event) => onChangeApiName(event.target.value)}
-              placeholder="예: orders_over_500"
-              className="h-8 font-mono text-[12px]"
+            <input
+              className="h-[25px] min-w-0 flex-1 rounded-[2px] border bg-card px-1.5 font-mono text-[12px] outline-none focus:border-primary"
+              value={draft.apiName}
+              onChange={(e) => edit({ apiName: e.target.value })}
+              disabled={disabled || readonly}
             />
           </label>
-          <label className="space-y-1">
-            <span className="text-[11px] font-semibold text-muted-foreground">
+          <label className="flex min-w-52 flex-[1.25] items-center gap-2">
+            <span className="shrink-0 text-[11px] text-muted-foreground">
               출력 데이터셋 ref
             </span>
-            <Input
-              value={outputDatasetRef}
-              onChange={(event) => onChangeOutputDatasetRef(event.target.value)}
-              placeholder="예: pipelines.pipeline_demo_probe_output"
-              className="h-8 font-mono text-[12px]"
+            <input
+              className="h-[25px] min-w-0 flex-1 rounded-[2px] border bg-card px-1.5 font-mono text-[12px] outline-none focus:border-primary"
+              value={draft.outputDatasetRef}
+              onChange={(e) => edit({ outputDatasetRef: e.target.value })}
+              disabled={disabled || readonly}
             />
           </label>
-        </div>
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-semibold text-muted-foreground">
-              선언된 입력
-            </span>
-            <span className="text-[10px] text-muted-foreground/70">
-              좌측 Datasets에서 클릭해 추가 · SQL에서 {"{{ input('ref') }}"} 로
-              참조
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {inputEntries.length === 0 ? (
-              <span className="text-[11px] text-muted-foreground">
-                입력이 없습니다. 좌측 Datasets 트리에서 데이터셋을 추가하세요.
-              </span>
-            ) : (
-              inputEntries.map(([alias, ref]) => {
-                const isUnused = unusedInputs.includes(ref);
-                return (
-                  <span
-                    key={alias}
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px]",
-                      isUnused
-                        ? "border-warning/40 bg-warning/10 text-warning"
-                        : "border-border bg-muted text-foreground",
-                    )}
-                    title={isUnused ? "SQL에서 참조되지 않는 입력" : ref}
-                  >
-                    {ref}
-                    <button
-                      type="button"
-                      className="text-muted-foreground hover:text-destructive"
-                      title="입력 제거"
-                      onClick={() => onRemoveInput(alias)}
-                    >
-                      <X className="size-3" />
-                    </button>
-                  </span>
-                );
-              })
-            )}
-          </div>
-          {unusedInputs.length > 0 ? (
-            <StatusPill intent="warning" className="mt-1">
-              미참조 입력 {unusedInputs.length}건
-            </StatusPill>
-          ) : null}
-        </div>
-      </div>
-
-      {/* 코드 에디터: 줄번호 + 하이라이트 오버레이 + textarea */}
-      <div className="relative min-h-0 flex-1 overflow-hidden">
-        <div className="flex h-full">
-          {/* 줄번호 거터 */}
-          <div className="shrink-0 select-none border-r bg-card px-2 py-2 text-right font-mono text-[12px] leading-5 text-muted-foreground/60">
-            {Array.from({ length: lineCount }, (_, index) => (
-              <div key={index}>{index + 1}</div>
-            ))}
-          </div>
-          <div className="relative min-w-0 flex-1">
-            {/* 하이라이트 오버레이 */}
-            <pre
-              aria-hidden
-              className="pointer-events-none absolute inset-0 overflow-auto px-3 py-2 font-mono text-[12px] leading-5 break-words whitespace-pre-wrap"
+          <div className="flex w-full items-center gap-1 overflow-x-auto text-[11px]">
+            <button
+              className="shrink-0 pr-1 text-muted-foreground hover:underline"
+              onClick={() => code.setPanel("inputs")}
             >
-              {tokens.map((token, index) => (
-                <span key={index} className={TOKEN_CLASS[token.kind]}>
-                  {token.text}
-                </span>
-              ))}
-              {"\n"}
-            </pre>
-            {/* 실제 입력 textarea (텍스트는 투명, 커서만 보임) */}
-            <textarea
-              value={sql}
-              onChange={(event) => onChangeSql(event.target.value)}
-              spellCheck={false}
-              className="absolute inset-0 resize-none overflow-auto border-0 bg-transparent px-3 py-2 font-mono text-[12px] leading-5 break-words whitespace-pre-wrap text-transparent caret-foreground outline-none"
-              placeholder="SELECT ... FROM {{ input('clean.orders') }}"
-            />
+              입력 {Object.keys(draft.inputs).length}
+            </button>
+            {Object.entries(draft.inputs).map(([alias, ref]) => (
+              <span
+                key={alias}
+                className={cn(
+                  "flex shrink-0 items-center gap-1 rounded-sm bg-[#deebf3] px-1.5 py-0.5 font-mono text-[#245577]",
+                  unused.includes(ref) && "bg-amber-100 text-amber-900",
+                )}
+                title={alias + " → " + ref}
+              >
+                {ref}
+                {!readonly && (
+                  <button
+                    disabled={disabled}
+                    title={ref + " 입력 제거"}
+                    onClick={() => {
+                      const inputs = { ...draft.inputs };
+                      delete inputs[alias];
+                      edit({ inputs });
+                    }}
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </span>
+            ))}
+            <span className="ml-auto shrink-0 text-muted-foreground">
+              {draft.mode} · 검사 {draft.checks.length}
+            </span>
           </div>
         </div>
-      </div>
+      )}
+      {!settings && (
+        <button
+          className="flex h-6 shrink-0 items-center gap-2 truncate border-b px-3 text-[11px] text-muted-foreground hover:bg-muted"
+          onClick={() => setSettings(true)}
+        >
+          <span className="truncate">
+            {Object.values(draft.inputs).join(", ")} → {draft.outputDatasetRef}
+          </span>
+          <Settings2 size={12} />
+        </button>
+      )}
+      <CodeArea
+        key={current.id}
+        sql={draft.sql}
+        onChange={(sql) => edit({ sql })}
+        readOnly={readonly || disabled}
+        onCursor={onCursor}
+      />
+    </div>
+  );
+}
 
-      {/* 하단 도움말 */}
-      <div className="flex shrink-0 items-center gap-2 border-t bg-card px-3 py-1 text-[11px] text-muted-foreground">
-        <Plus className="size-3" />
-        입력은 {"{{ input('namespace.name') }}"} 플레이스홀더로 참조합니다.
-        {sql === FAILING_SQL ? (
-          <StatusPill intent="danger" className="ml-auto">
-            실패 케이스 로드됨
-          </StatusPill>
-        ) : null}
+function CodeArea({
+  sql,
+  onChange,
+  readOnly,
+  onCursor,
+}: {
+  sql: string;
+  onChange: (s: string) => void;
+  readOnly: boolean;
+  onCursor: (s: string) => void;
+}) {
+  const highlight = useRef<HTMLPreElement>(null);
+  const gutter = useRef<HTMLDivElement>(null);
+  const [line, setLine] = useState(0);
+  function position(node: HTMLTextAreaElement) {
+    const prefix = node.value.slice(0, node.selectionStart);
+    const row = prefix.split("\n").length;
+    setLine(row - 1);
+    onCursor(
+      "Ln " + row + ", Col " + (prefix.length - prefix.lastIndexOf("\n")),
+    );
+  }
+  function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (readOnly) return;
+    const node = e.currentTarget;
+    if (
+      e.key === "Tab" &&
+      !e.shiftKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey
+    ) {
+      e.preventDefault();
+      node.setRangeText("  ", node.selectionStart, node.selectionEnd, "end");
+      onChange(node.value);
+      position(node);
+    }
+  }
+  return (
+    <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div
+        ref={gutter}
+        className="ide-code w-12 shrink-0 overflow-hidden border-r py-2 pr-2 text-right text-muted-foreground/70 select-none"
+        aria-hidden
+      >
+        {sql.split("\n").map((_, i) => (
+          <div
+            key={i}
+            className={line === i ? "font-semibold text-foreground" : ""}
+          >
+            {i + 1}
+          </div>
+        ))}
+      </div>
+      <div className="relative min-w-0 flex-1">
+        <pre
+          aria-hidden
+          ref={highlight}
+          className="ide-code pointer-events-none absolute inset-0 overflow-hidden px-3 py-2 whitespace-pre"
+        >
+          <span
+            className="absolute right-0 left-0 h-5 bg-[#a6c6dd]/15"
+            style={{ top: 8 + 20 * line }}
+          />
+          {tokenizeSql(sql).map((token, i) => (
+            <span key={i} className={TOKEN_CLASS[token.kind]}>
+              {token.text}
+            </span>
+          ))}
+          {"\n"}
+        </pre>
+        <textarea
+          aria-label="SQL 편집기"
+          id="code-sql-input"
+          wrap="off"
+          value={sql}
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          readOnly={readOnly}
+          className="ide-code absolute inset-0 size-full resize-none overflow-auto border-0 bg-transparent px-3 py-2 whitespace-pre text-transparent caret-foreground outline-none"
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={onKey}
+          onSelect={(e) => position(e.currentTarget)}
+          onScroll={(e) => {
+            const { scrollTop, scrollLeft, clientWidth, clientHeight } =
+              e.currentTarget;
+            if (gutter.current) gutter.current.scrollTop = scrollTop;
+            if (highlight.current) {
+              const el = highlight.current;
+              el.style.width = clientWidth + "px";
+              el.style.height = clientHeight + "px";
+              el.scrollTop = scrollTop;
+              el.scrollLeft = scrollLeft;
+            }
+          }}
+        />
       </div>
     </div>
   );

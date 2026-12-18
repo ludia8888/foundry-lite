@@ -157,6 +157,35 @@ class DatasetExplorationResult(PreviewPage):
 
 
 @dataclass(frozen=True)
+class SqlSample:
+    """Already-authorized, projected and masked rows from one immutable input version."""
+
+    dataset_ref: str
+    version_id: str
+    total_rows: int
+    columns: Mapping[str, str]
+    rows: Sequence[TabularRow]
+
+
+@dataclass(frozen=True)
+class SqlPreviewPlan:
+    sql: str
+    samples: tuple[SqlSample, ...]
+    limit: int
+
+
+class SqlPreviewColumn(TypedDict):
+    name: str
+    type: str
+
+
+class SqlPreviewPage(TypedDict):
+    columns: list[SqlPreviewColumn]
+    rows: list[TabularRow]
+    hasMore: bool
+
+
+@dataclass(frozen=True)
 class SqlLineagePlan:
     template: str
     inputs: Mapping[str, Sequence[str]]
@@ -226,6 +255,10 @@ class ComputeAdapter(Protocol):
 
     def inspect_parquet(self, parquet_path: Path, primary_key: list[str]) -> StagedFileStats:
         """Return row count, schema, hash, and size for a Parquet file."""
+        ...
+
+    def preview_sql_samples(self, plan: SqlPreviewPlan) -> SqlPreviewPage:
+        """Evaluate a read-only query using only the supplied safe rows, without writing output."""
         ...
 
     def explain_sql_columns(self, plan: SqlLineagePlan) -> SqlExplanation | None:

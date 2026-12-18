@@ -138,6 +138,16 @@ class TransformRepository(Protocol):
         """Return all transform definitions visible to a tenant."""
         ...
 
+    def recent_transform_runs(
+        self, *, transaction: TransactionContext, tenant_id: str, transform_id: str, limit: int
+    ) -> list[TransformRunRow]:
+        """Bounded history for a single tenant and definition, newest first."""
+        ...
+
+    def lock_transform_definition(self, *, transaction: TransactionContext, tenant_id: str, api_name: str) -> None:
+        """Serialize definition writes for this tenant and name until transaction end."""
+        ...
+
     def transform_run_by_id(
         self,
         *,

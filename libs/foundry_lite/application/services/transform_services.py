@@ -12,6 +12,7 @@ from foundry_lite.application.services.transform_graph import TransformGraphServ
 from foundry_lite.application.services.transform_run_service import TransformRunService
 from foundry_lite.application.services.transform_scheduler_service import TransformSchedulerService
 from foundry_lite.application.services.transform_service import TransformService
+from foundry_lite.application.services.transform_workspace_service import TransformWorkspaceService
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,7 @@ class TransformServices:
     graph: TransformGraphService
     run: TransformRunService
     scheduler: TransformSchedulerService
+    workspace: TransformWorkspaceService
 
     @classmethod
     def create(cls, dependencies: CoreDependencies) -> TransformServices:
@@ -34,7 +36,8 @@ class TransformServices:
             graph=build_service(TransformGraphService, dependencies),
             run=build_service(TransformRunService, dependencies),
             scheduler=build_service(TransformSchedulerService, dependencies),
+            workspace=build_service(TransformWorkspaceService, dependencies),
         )
 
     def items(self) -> tuple[CoreService, ...]:
-        return (self.definition, self.dlq_replay, self.entrypoint, self.graph, self.run, self.scheduler)
+        return (self.definition, self.dlq_replay, self.entrypoint, self.graph, self.run, self.scheduler, self.workspace)

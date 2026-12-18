@@ -28,6 +28,8 @@ from foundry_lite.application.ports.compute_adapter import (
     PythonTransformPlan,
     SqlExplanation,
     SqlLineagePlan,
+    SqlPreviewPage,
+    SqlPreviewPlan,
     SqlTransformPlan,
     TabularRow,
     TransformExecutionResult,
@@ -54,6 +56,7 @@ from foundry_lite.application.primitives import (
 from foundry_lite.domain.errors import ValidationFailed
 from foundry_lite.infrastructure.adapters.dataset_exploration import explore_parquet_files
 from foundry_lite.infrastructure.adapters.sql_column_lineage import explain_projection
+from foundry_lite.infrastructure.adapters.sql_preview import preview_sql_samples
 
 _MAX_NESTED_PARQUET_DECODE_BYTES = 16 * 1024 * 1024
 
@@ -202,6 +205,9 @@ class DuckDBComputeAdapter:
             schema_hash=_json_hash(schema_json),
         )
 
+    def preview_sql_samples(self, plan: SqlPreviewPlan) -> SqlPreviewPage:
+        return preview_sql_samples(plan)
+
     def explain_sql_columns(self, plan: SqlLineagePlan) -> SqlExplanation | None:
         return explain_projection(plan)
 
@@ -264,11 +270,13 @@ class DuckDBComputeAdapter:
         # file layer.
         con = duckdb.connect(config={"enable_external_access": False})
         try:
+            views: dict[str, str] = {}
             for index, (dataset_ref, input_paths) in enumerate(plan.input_paths_by_ref.items()):
                 view = f"input_{index}"
                 _sql_identifier(view)
                 con.register(view, _read_arrow_tables(input_paths))
-                sql = sql.replace(f"{{{{ input('{dataset_ref}') }}}}", view)
+                views[dataset_ref] = view
+            sql = INPUT_PATTERN.sub(lambda match: views.get(match.group(1), match.group(0)), sql)
             unresolved = INPUT_PATTERN.findall(sql)
             if unresolved:
                 raise ValidationFailed("transform has unresolved inputs", details={"inputs": unresolved})

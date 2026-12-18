@@ -295,6 +295,23 @@ class DatasetRegistryService(CoreService):
         dataset = self.get_dataset(dataset_ref, ctx=ctx)
         return self.dataset_version_repository.list_versions(dataset_id=dataset["id"])
 
+    def get_serving_version(
+        self, dataset_ref: str, *, ctx: RequestContext, version_id: str | None = None
+    ) -> tuple[DatasetVersionRow | None, Mapping[str, object]]:
+        """Check dataset classification and the exact version contract, including empty outputs."""
+        dataset = self.get_dataset(dataset_ref, ctx=ctx)
+        row: DatasetVersionRow | None
+        if version_id is not None:
+            row = self.dataset_version_service._get_version(dataset["id"], version_id, ctx=ctx)
+        else:
+            with self.engine.begin() as conn:
+                row = self.dataset_version_service._latest_version_by_dataset_id(
+                    conn, dataset["id"], allow_missing=True
+                )
+        if row is None:
+            return None, {}
+        return row, self._require_version_security_contract(ctx, row, dataset["classification"])
+
     def preview_dataset(
         self,
         dataset_ref: str,

@@ -4091,7 +4091,7 @@ export function useFoundryLiteSqlTransformSubmit(
       let nextRun: TransformRunResult | null = null;
       if (payload.run) {
         setPhase("running");
-        nextRun = await client.transforms.run(payload.definition.apiName);
+        nextRun = await client.transforms.run(payload.definition.apiName, nextTransform.revision);
         setRun(nextRun);
       }
       return { transform: nextTransform, run: nextRun };
@@ -4111,8 +4111,8 @@ export function useFoundryLiteSqlTransformSubmit(
     },
   });
   const view = useMemo(
-    () => foundryLiteSqlTransformSubmitView(mutation.result, transform, run),
-    [mutation.result, run, transform],
+    () => foundryLiteSqlTransformSubmitView(phase === "succeeded" ? mutation.result : null, transform, run),
+    [phase, mutation.result, run, transform],
   );
 
   return {

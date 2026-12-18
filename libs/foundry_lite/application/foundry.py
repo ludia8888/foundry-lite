@@ -200,7 +200,7 @@ class FoundryLite:
 
     def _attach_data_facades(self, services: CoreServices) -> None:
         self.datasets = DatasetWorkspace(services.dataset)
-        self.transforms = TransformPipeline(services.transform.entrypoint)
+        self.transforms = TransformPipeline(services.transform.entrypoint, services.transform.workspace)
         self.pipelines = PipelineWorkspace(services.pipelines.entrypoint)
         self.resources = ResourceWorkspace(services.resources, services.quicksearch)
         self.ontology = _ontology_registry(services)

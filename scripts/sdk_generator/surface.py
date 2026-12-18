@@ -236,7 +236,7 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
             OperationClientSurface("evals", ("run",)),
             OperationClientSurface("releases", ("promote",)),
         ),
-        transforms=("registerSql", "run", "previewDue", "tick"),
+        transforms=("registerSql", "run", "previewDue", "tick", "getSqlFile", "previewSql"),
         pipelines=(
             OperationClientSurface(
                 "branches",

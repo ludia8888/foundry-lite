@@ -252,8 +252,10 @@ def test_sdk_generator_emits_typed_order_and_action_contract() -> None:
     assert "contentUnits(mediaDerivativeId: string, filters?: MediaContentUnitFilters):" in generated
     assert "upload(mediaSetId: string, mediaTransactionId: string, payload: MediaUploadRequest):" in generated
     assert "function mediaUploadFormData(payload: MediaUploadRequest): FormData" in generated
-    assert "registerSql(payload: TransformSqlRegisterRequest): Promise<TransformRow>;" in generated
-    assert "run(apiName: string): Promise<TransformRunResult>;" in generated
+    assert "registerSql(payload: TransformSqlRegisterRequest): Promise<TransformRow & {revision: string}>;" in generated
+    assert "run(apiName: string, expectedRevision?: string): Promise<TransformRunResult>;" in generated
+    assert "getSqlFile(apiName: string, runId?: string): Promise<TransformSqlFile>;" in generated
+    assert "previewSql(payload: TransformSqlPreviewRequest): Promise<TransformSqlPreview>;" in generated
     assert "sdkClient().aip.builder.validate" not in generated
     assert "insights: {" in generated
     assert "export type InsightReviewPayload = {" in generated
@@ -549,7 +551,7 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
         "ApproveOrder": ["apply", "validate", "plan", "dryRun", "applyBatch", "uploadParameter"],
     }
     assert ts_surface["materializations"] == ["run", "list"]
-    assert ts_surface["transforms"] == ["registerSql", "run", "previewDue", "tick"]
+    assert ts_surface["transforms"] == ["registerSql", "run", "previewDue", "tick", "getSqlFile", "previewSql"]
     assert ts_surface["pipelines"] == {
         "_self": ["deploy", "nodeTypes", "trainedModels"],
         "branches": ["create", "list", "get", "updateGraph", "diff", "rebase", "propose", "abandon"],
@@ -1012,7 +1014,7 @@ def test_generated_sdk_exports_every_declared_frontend_foundation_helper() -> No
     assert "export function useFoundryLiteSqlTransformSubmit" in react_helpers
     assert "export function useFoundryLiteProvidedSqlTransformSubmit" in react_helpers
     assert "client.transforms.registerSql(payload.definition)" in react_helpers
-    assert "client.transforms.run(payload.definition.apiName)" in react_helpers
+    assert "client.transforms.run(payload.definition.apiName, nextTransform.revision)" in react_helpers
     assert "outputDatasetVersionId" in react_helpers
     assert "outputDatasetRowCount" in react_helpers
     assert "outputManifestUri" in react_helpers

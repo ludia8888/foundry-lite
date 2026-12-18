@@ -13,6 +13,11 @@ from foundry_lite.application.ports import (
 )
 from foundry_lite.application.primitives import CommitResult
 from foundry_lite.application.services.transform_service import TransformService
+from foundry_lite.application.services.transform_workspace_service import (
+    SqlFile,
+    TransformPreview,
+    TransformWorkspaceService,
+)
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.observability.tracing import trace_public_methods
 
@@ -21,8 +26,26 @@ from foundry_lite.observability.tracing import trace_public_methods
 class TransformPipeline:
     """Transform bounded context: register, run, and retry SQL transforms."""
 
-    def __init__(self, transform: TransformService) -> None:
+    def __init__(self, transform: TransformService, workspace: TransformWorkspaceService) -> None:
         self._transform = transform
+        self._workspace = workspace
+
+    def get_sql_file(self, api_name: str, *, ctx: RequestContext, run_id: str | None = None) -> SqlFile:
+        return self._workspace.get_sql_file(api_name, ctx=ctx, run_id=run_id)
+
+    def preview_sql(
+        self,
+        sql: str,
+        inputs: Mapping[str, str],
+        *,
+        ctx: RequestContext,
+        sample_rows: int = 100,
+        limit: int = 200,
+        versions: Mapping[str, str] | None = None,
+    ) -> TransformPreview:
+        return self._workspace.preview_sql(
+            sql, inputs, ctx=ctx, sample_rows=sample_rows, limit=limit, versions=versions
+        )
 
     def register(
         self,
@@ -52,6 +75,7 @@ class TransformPipeline:
         api_name: str,
         *,
         sql: str,
+        expected_revision: str | None = None,
         inputs: Mapping[str, str],
         output_dataset_ref: str,
         checks: Sequence[TransformCheck] | None = None,
@@ -61,6 +85,7 @@ class TransformPipeline:
         return self._transform.register_sql_transform(
             api_name,
             sql=sql,
+            expected_revision=expected_revision,
             inputs=inputs,
             output_dataset_ref=output_dataset_ref,
             checks=checks,
@@ -91,8 +116,10 @@ class TransformPipeline:
             mode=mode,
         )
 
-    def run(self, api_name: str, *, ctx: RequestContext | None = None) -> CommitResult:
-        return self._transform.run_transform(api_name, ctx=ctx)
+    def run(
+        self, api_name: str, *, expected_revision: str | None = None, ctx: RequestContext | None = None
+    ) -> CommitResult:
+        return self._transform.run_transform(api_name, ctx=ctx, expected_revision=expected_revision)
 
     def run_graph(
         self,

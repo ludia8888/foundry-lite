@@ -73,6 +73,18 @@ export function LineageLogicTab({
       <div className="flex shrink-0 items-center gap-3 border-b px-2 pb-2">
         <Code2 size={14} />
         <strong>{logic.transform}</strong>
+        {logic.transform && logic.runId && (
+          <Link
+            className="flex items-center gap-1 text-primary hover:underline"
+            to={
+              "/code?" +
+              new URLSearchParams({ file: logic.transform, runId: logic.runId })
+            }
+          >
+            실행한 SQL 열기
+            <ExternalLink size={11} />
+          </Link>
+        )}
         <span className="text-muted-foreground">
           v{node?.latestVersion?.version_number} · SQL · 문자값 숨김
         </span>

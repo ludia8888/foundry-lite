@@ -27,7 +27,8 @@ from sqlalchemy.engine import Engine
 
 
 class TransformHarness(Protocol):
-    repository: TransformRepository
+    @property
+    def repository(self) -> TransformRepository: ...
 
     def transaction(self) -> AbstractContextManager[Any]: ...
 
@@ -108,6 +109,19 @@ class FakeTransformRepository:
     def list_transforms(self, *, transaction: Any, tenant_id: str) -> list[TransformRow]:
         del transaction
         return [cast(TransformRow, dict(row)) for row in self.transforms if row["tenant_id"] == tenant_id]
+
+    def recent_transform_runs(
+        self, *, transaction: Any, tenant_id: str, transform_id: str, limit: int
+    ) -> list[TransformRunRow]:
+        rows = [
+            cast(TransformRunRow, row)
+            for row in self.transform_runs
+            if row["tenant_id"] == tenant_id and row["transform_id"] == transform_id
+        ]
+        return sorted(rows, key=lambda r: (r["created_at"], r["id"]), reverse=True)[:limit]
+
+    def lock_transform_definition(self, *, transaction: Any, tenant_id: str, api_name: str) -> None:
+        del transaction, tenant_id, api_name
 
     def transform_run_by_id(
         self,
@@ -508,6 +522,24 @@ def test_latest_successful_transform_run_is_tenant_scoped_and_ordered(harness: T
                 completed_at="2025-01-03T00:00:00Z",
                 input_versions={"raw.orders": "dsv_3"},
             ),
+        )
+        harness.repository.lock_transform_definition(transaction=txn, tenant_id="tenant-test", api_name="clean_orders")
+        recent = harness.repository.recent_transform_runs(
+            transaction=txn, tenant_id="tenant-test", transform_id="tf_test", limit=2
+        )
+        assert len(recent) == 2
+        assert all(run["tenant_id"] == "tenant-test" for run in recent)
+        assert (
+            harness.repository.recent_transform_runs(
+                transaction=txn, tenant_id="tenant-other", transform_id="tf_test", limit=2
+            )
+            == []
+        )
+        assert (
+            harness.repository.recent_transform_runs(
+                transaction=txn, tenant_id="tenant-test", transform_id="different", limit=2
+            )
+            == []
         )
         latest = harness.repository.latest_successful_transform_run(
             transaction=txn,

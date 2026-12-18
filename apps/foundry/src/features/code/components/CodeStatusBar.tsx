@@ -1,53 +1,117 @@
-import { FolderTree, Hammer, Terminal } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarClock,
+  CheckCircle,
+  Database,
+  FastForward,
+  FileDiff,
+  Hammer,
+  History,
+  Minus,
+  Maximize2,
+  Minimize2,
+  LockKeyhole,
+  FileCode2,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { draftProblems, isDirty, type CodePanel } from "../code-model";
+import type { CodeRepositoryState } from "../use-code-repository";
+import type { CodeTabs } from "../use-code-tabs";
 
-import { FUTURE_FEATURES } from "../code-model";
-
-interface CodeStatusBarProps {
-  transformCount: number;
-  datasetCount: number;
-  phaseLabel: string;
-}
-
-/**
- * 하단 상태 바(code-view.png 최하단): 좌측 구현 항목 + 우측 future 항목 배지.
- * 미구현 IDE 고급 기능은 fabricate하지 않고 future로 정직하게 노출한다.
- */
+const menu = [
+  ["inputs", Database, "입력과 출력"],
+  ["issues", AlertTriangle, "문제"],
+  ["preview", FastForward, "미리보기"],
+  ["changes", FileDiff, "파일 변경"],
+  ["build", Hammer, "빌드 결과"],
+  ["history", History, "이력"],
+  ["scheduler", CalendarClock, "스케줄러"],
+] as const;
 export function CodeStatusBar({
-  transformCount,
-  datasetCount,
-  phaseLabel,
-}: CodeStatusBarProps) {
+  code,
+  tabs,
+  cursor,
+  expanded,
+  toggle,
+}: {
+  code: CodeRepositoryState;
+  tabs: CodeTabs;
+  cursor: string;
+  expanded: boolean;
+  toggle: () => void;
+}) {
+  const { file, draft } = tabs.current;
+  const count = draftProblems(draft).length;
+  const status = file?.runId
+    ? "읽기 전용"
+    : isDirty(tabs.current)
+      ? "저장되지 않은 변경"
+      : file
+        ? "저장됨"
+        : "새 파일";
+  const switchPanel = (p: CodePanel) =>
+    code.setPanel(p === code.panel ? null : p);
   return (
-    <div className="flex h-6 shrink-0 items-center gap-3 border-t bg-[#F1F3F5] px-3 text-[11px] text-muted-foreground">
-      <span className="flex items-center gap-1">
-        <FolderTree className="size-3" />
-        Explorer
-      </span>
-      <span className="flex items-center gap-1">
-        <Hammer className="size-3" />
-        Build: {phaseLabel}
-      </span>
-      <span className="flex items-center gap-1">
-        <Terminal className="size-3" />
-        SQL
-      </span>
-      <span className="font-mono">transforms={transformCount}</span>
-      <span className="font-mono">datasets={datasetCount}</span>
-
-      <div className="ml-auto flex items-center gap-1.5">
-        <span className="text-[10px] text-muted-foreground/70">
-          미구현(future):
-        </span>
-        {FUTURE_FEATURES.slice(0, 4).map((feature) => (
-          <span
-            key={feature}
-            className="rounded-[2px] border border-dashed border-border px-1 text-[10px] text-muted-foreground/70"
-            title="곧 제공 예정"
-          >
-            {feature}
-          </span>
-        ))}
+    <>
+      <div className="flex h-[28px] shrink-0 items-stretch border-t bg-muted/55 text-[11.5px]">
+        <div className="flex flex-1 overflow-x-auto [scrollbar-width:none]">
+          {menu.map(([key, Icon, label]) => (
+            <button
+              key={key}
+              aria-pressed={code.panel === key}
+              className={cn(
+                "flex shrink-0 items-center gap-1.5 border-t-2 border-transparent px-2.5 text-muted-foreground hover:bg-muted",
+                code.panel === key &&
+                  "border-[#2169aa] bg-primary/5 font-medium text-[#2169aa]",
+              )}
+              onClick={() => switchPanel(key)}
+            >
+              <Icon size={13} />
+              {label}
+              {key === "issues" && count > 0 && <span>({count})</span>}
+            </button>
+          ))}
+        </div>
+        {code.panel && (
+          <>
+            <button
+              className="ide-icon"
+              title={expanded ? "패널 복원" : "패널 크게 보기"}
+              onClick={toggle}
+            >
+              {expanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            </button>
+            <button
+              className="ide-icon mx-1"
+              title="아래 패널 닫기"
+              onClick={() => code.setPanel(null)}
+            >
+              <Minus size={14} />
+            </button>
+          </>
+        )}
       </div>
-    </div>
+      <div className="flex h-[21px] shrink-0 items-center gap-3 overflow-hidden bg-[#1675ae] px-2 text-[10.5px] whitespace-nowrap text-white">
+        <span className="flex items-center gap-1">
+          <FileCode2 size={12} />
+          SQL
+        </span>
+        <span className="hidden sm:block">
+          파일 {code.registeredTransforms.length} · 데이터셋{" "}
+          {code.datasets.length}
+        </span>
+        <span className="ml-auto">{cursor}</span>
+        <span>UTF-8</span>
+        <span className="flex items-center gap-1">
+          {file?.runId ? (
+            <LockKeyhole size={11} />
+          ) : file && !isDirty(tabs.current) ? (
+            <CheckCircle size={11} />
+          ) : null}
+          {status}
+        </span>
+        {file && <span className="font-mono">{file.revision.slice(0, 8)}</span>}
+      </div>
+    </>
   );
 }

@@ -2445,6 +2445,17 @@ await expectSdkCall(
 await expectSdkCall("object-sets.get", () => client.objectSets.get("set/1"), {
   path: "/api/object-sets/set%2F1",
 });
+await expectSdkCall("transforms.getSqlFile", () => client.transforms.getSqlFile("clean orders","run/1"), {
+  path: "/api/transforms/clean%20orders/source?runId=run%2F1"
+});
+const previewSqlPayload = {
+  sql: "select * from {{ input('clean.orders') }}", inputs: { orders: "clean.orders" },
+  versions: {"clean.orders":"v3"}, sampleRows: 20, limit: 10
+};
+await expectSdkCall("transforms.previewSql", () => client.transforms.previewSql(previewSqlPayload), {
+  path: "/api/transforms/sql/preview", method: "POST", headers: { "Content-Type": "application/json" },
+  body: previewSqlPayload,
+});
 await expectSdkCall(
   "transforms.register-sql",
   () =>

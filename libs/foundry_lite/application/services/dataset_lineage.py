@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from hashlib import sha256
-
 from foundry_lite.application.ports.compute_adapter import SqlLineagePlan
 from foundry_lite.application.ports.dataset_repository import (
     DatasetHeadSelection,
@@ -21,6 +19,7 @@ from foundry_lite.application.services.dataset_lineage_payloads import (
     lineage_dependency,
     unavailable_logic,
 )
+from foundry_lite.application.services.transform_revisions import verified_sql
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import NotFound, PermissionDenied, ValidationFailed
 
@@ -110,7 +109,7 @@ class DatasetLineageService(CoreService):
         run = self._producer(ctx, version_id, inputs)
         if not run:
             return unavailable_logic(version_id, "no_transform")
-        source = _verified_sql(run)
+        source = verified_sql(run)
         if source is None:
             return unavailable_logic(version_id, "no_verified_sql")
         return self._explain_sql(ctx, rows[0], inputs, run, source)
@@ -199,11 +198,3 @@ class DatasetLineageService(CoreService):
 
 def _input_name(edge: DatasetLineageInput) -> str:
     return f"{edge['from_namespace']}.{edge['from_name']}"
-
-
-def _verified_sql(run: TransformRunRow) -> str | None:
-    snapshot = run["definition_snapshot"] or {}
-    sql = snapshot.get("sql_template")
-    if not isinstance(sql, str) or snapshot.get("language") != "sql" or not snapshot.get("api_name"):
-        return None
-    return sql if sha256(sql.encode()).hexdigest() == snapshot.get("sql_template_sha256") else None

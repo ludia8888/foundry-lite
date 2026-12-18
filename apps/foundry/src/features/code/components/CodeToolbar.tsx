@@ -1,228 +1,362 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import {
-  ChevronDown,
-  Eye,
+  Braces,
+  CalendarClock,
+  CheckCheck,
+  Code2,
+  Command,
+  Copy,
+  FastForward,
+  FilePlus2,
+  Files,
   GitBranch,
-  GitPullRequestArrow,
   Hammer,
+  History,
   Loader2,
-  Star,
+  Network,
+  Save,
+  Search,
 } from "lucide-react";
-import { useState } from "react";
-
-import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import type { CodeRepositoryState } from "../use-code-repository";
+import type { CodeTabs } from "../use-code-tabs";
+import { isDirty, sourceLink, type CodePanel } from "../code-model";
 
-/** 공식 탭(code-view.png): Code | Branches | Pull requests | Checks | Settings. Code만 구현. */
-const DOCUMENT_TABS = [
-  { id: "code", label: "Code", implemented: true },
-  { id: "branches", label: "Branches", implemented: false },
-  { id: "pull-requests", label: "Pull requests", implemented: false },
-  { id: "checks", label: "Checks", implemented: false },
-  { id: "settings", label: "Settings", implemented: false },
-] as const;
-
-/** 공식 상단 바의 File/Edit/View future 메뉴. */
-const FUTURE_MENUS = ["파일", "편집", "보기"] as const;
-
-const BRANCHES = ["master"] as const;
-
-interface CodeToolbarProps {
-  repositoryName: string;
-  isBuilding: boolean;
-  canBuild: boolean;
-  onBuild: () => void;
-}
-
-/**
- * 공식 Code Repositories 상단 바(code-view.png) 2행 구조:
- * 1행 = [앱 아이콘] [Code Repositories › 저장소 › master(볼드) ☆] · [Code|Checks|Settings] ·
- *       우측 [미리보기(future)] [빌드(그린)] [변경 제안(future)]
- * 2행 = [파일/편집/보기 future 메뉴] [브랜치 ▾] [SQL 배지]
- */
 export function CodeToolbar({
-  repositoryName,
-  isBuilding,
-  canBuild,
-  onBuild,
-}: CodeToolbarProps) {
-  const [isStarred, setIsStarred] = useState(false);
-  const [activeTab, setActiveTab] = useState<string>("code");
-
+  code,
+  tabs,
+  canRun,
+  toggleFiles,
+  revealFiles,
+}: {
+  code: CodeRepositoryState;
+  tabs: CodeTabs;
+  canRun: boolean;
+  toggleFiles: () => void;
+  revealFiles: () => void;
+}) {
+  const [palette, setPalette] = useState(false);
+  const [q, setQ] = useState("");
+  const { file, draft } = tabs.current;
+  const busy = code.submit.isRunning;
+  const canSave = canRun && (!file || isDirty(tabs.current));
+  function copyFileLink() {
+    if (!file) return;
+    void navigator.clipboard.writeText(location.origin + sourceLink(file)).then(
+      () => toast.success("저장된 SQL 링크를 복사했습니다."),
+      () => toast.error("클립보드에 접근할 수 없습니다."),
+    );
+  }
+  const show = (panel: CodePanel) => () => code.setPanel(panel);
+  const commands = [
+    {
+      name: "파일 찾기",
+      icon: Search,
+      key: "⌘ P",
+      run: () => {
+        revealFiles();
+        requestAnimationFrame(() =>
+          document.getElementById("sql-files-search")?.focus(),
+        );
+      },
+    },
+    {
+      name: "새 SQL 파일",
+      icon: FilePlus2,
+      run: () => tabs.create(),
+      disabled: busy,
+    },
+    {
+      name: "사본 만들기",
+      icon: Files,
+      run: () => tabs.create(draft),
+      disabled: busy,
+    },
+    {
+      name: "저장",
+      icon: Save,
+      key: "⌘ S",
+      run: () => void code.persist(false),
+      disabled: !canSave,
+    },
+    {
+      name: "미리보기",
+      icon: FastForward,
+      key: "⌘ Enter",
+      run: code.previewDraft,
+      disabled: busy || code.preview.isRunning,
+    },
+    {
+      name: "빌드",
+      icon: Hammer,
+      run: () => void code.persist(true),
+      disabled: !canRun,
+    },
+    { name: "변경 내용", icon: Code2, run: show("changes") },
+    { name: "입력 및 검사", icon: CheckCheck, run: show("inputs") },
+    { name: "빌드 이력", icon: History, run: show("history") },
+    {
+      name: "입력 변경 감지 및 실행",
+      icon: CalendarClock,
+      run: show("scheduler"),
+    },
+    {
+      name: "저장된 코드 링크 복사",
+      icon: Copy,
+      run: copyFileLink,
+      disabled: !file,
+    },
+  ];
+  const matches = commands.filter((c) =>
+    c.name.toLowerCase().includes(q.toLowerCase()),
+  );
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "F1") {
+        event.preventDefault();
+        setPalette(!palette);
+        setQ("");
+        return;
+      }
+      if (!(event.metaKey || event.ctrlKey) || palette || tabs.discard) return;
+      const key = event.key.toLowerCase();
+      const command = commands.find((c) => c.key?.toLowerCase() === "⌘ " + key);
+      if (!command) return;
+      event.preventDefault();
+      if (!command.disabled && !event.repeat) command.run();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  function choose(c: (typeof commands)[number]) {
+    if (c.disabled) return;
+    setPalette(false);
+    c.run();
+  }
+  const output = file?.history.find(
+    (h) => h.runId === file.runId,
+  )?.outputVersionId;
+  const lineage = new URLSearchParams({
+    ref: draft.outputDatasetRef,
+    tab: "logic",
+  });
+  if (output) lineage.set("versionId", output);
   return (
-    <div className="flex h-12 shrink-0 items-stretch border-b bg-card">
-      {/* 앱 아이콘: 연민트 배경 + 틸 코드 글리프 */}
-      <div className="flex w-12 shrink-0 items-center justify-center bg-[#EAF5F4]">
-        <CodeGlyph />
-      </div>
-
-      {/* 좌측 2행: 브레드크럼 / future 메뉴 + 브랜치 + SQL 배지 */}
-      <div className="flex min-w-0 flex-col justify-center gap-0.5 pr-2 pl-3">
-        <div className="flex min-w-0 items-center gap-1 leading-none">
-          <span className="hidden truncate text-[12px] text-muted-foreground lg:inline">
-            Code Repositories
-          </span>
-          <BreadcrumbCaret />
-          <span className="hidden max-w-40 truncate text-[12px] text-muted-foreground lg:inline">
-            {repositoryName}
-          </span>
-          <BreadcrumbCaret />
-          <span className="max-w-44 truncate text-[13px] font-bold">
-            master
+    <>
+      <header className="flex shrink-0 flex-col bg-card">
+        <div className="flex h-10 items-center gap-2 border-b px-2">
+          <Braces className="mx-1 hidden size-5 shrink-0 text-teal-700 md:block" />
+          <div className="hidden min-w-0 shrink items-center gap-1.5 truncate font-medium sm:flex">
+            <span className="hidden text-muted-foreground xl:inline">
+              Code Repositories
+            </span>
+            <span className="hidden text-muted-foreground xl:inline">/</span>
+            <strong className="truncate">supply-chain-transforms</strong>
+          </div>
+          <nav className="flex h-full shrink-0 items-stretch sm:ml-auto">
+            {(
+              [
+                { label: "Code", key: null },
+                { label: "빌드 이력", key: "history" },
+                { label: "검사", key: "inputs" },
+                { label: "스케줄", key: "scheduler" },
+              ] as const
+            ).map(({ label, key }) => (
+              <button
+                key={label}
+                className={cn(
+                  "border-b-2 border-transparent px-2.5 text-muted-foreground hover:bg-muted",
+                  ((key === null &&
+                    !["history", "inputs", "scheduler"].includes(
+                      code.panel || "",
+                    )) ||
+                    (key && code.panel === key)) &&
+                    "border-[#2b72c5] font-semibold text-[#2b72c5]",
+                )}
+                onClick={() => code.setPanel(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {file && (
+              <>
+                <Link
+                  title="데이터 계보 열기"
+                  className="ide-action text-muted-foreground"
+                  to={"/lineage?" + lineage}
+                >
+                  <Network size={14} />
+                  <span className="hidden lg:inline">데이터 계보</span>
+                </Link>
+                <button
+                  className="ide-icon"
+                  title="저장된 코드 링크 복사"
+                  onClick={copyFileLink}
+                >
+                  <Copy size={14} />
+                </button>
+              </>
+            )}
+            <button
+              title="명령 팔레트 (F1)"
+              className="ide-action text-muted-foreground"
+              onClick={() => {
+                setPalette(true);
+                setQ("");
+              }}
+            >
+              <Command size={14} /> F1
+            </button>
+          </div>
+        </div>
+        <div className="flex h-[34px] items-center gap-1 overflow-x-auto border-b bg-muted/35 px-2">
+          <button
+            className="ide-icon"
+            title="파일 탐색기 접기 또는 펼치기"
+            onClick={toggleFiles}
+          >
+            <Files size={15} />
+          </button>
+          <span
+            className="flex shrink-0 items-center gap-1.5 px-2 font-medium"
+            title="현재 실행 기준"
+          >
+            <GitBranch size={14} />
+            main
           </span>
           <button
-            type="button"
-            className="flex size-4 items-center justify-center rounded text-muted-foreground hover:bg-muted"
-            title={isStarred ? "즐겨찾기 해제" : "즐겨찾기"}
-            onClick={() => setIsStarred((prev) => !prev)}
+            className="ide-icon"
+            disabled={busy}
+            title="현재 코드로 사본 만들기"
+            onClick={() => tabs.create(draft)}
           >
-            <Star
-              className={cn(
-                "size-3.5",
-                isStarred ? "fill-[#EC9A3C] text-[#EC9A3C]" : null,
-              )}
-            />
+            <FilePlus2 size={14} />
           </button>
+          <div className="ml-auto flex shrink-0 items-center divide-x">
+            <button
+              className="ide-action font-medium"
+              title="저장하지 않고 샘플 실행 (⌘/Ctrl + Enter)"
+              disabled={!draft.sql.trim() || busy || code.preview.isRunning}
+              onClick={code.previewDraft}
+            >
+              {code.preview.isRunning ? (
+                <Loader2 className="animate-spin" size={14} />
+              ) : (
+                <FastForward size={14} fill="currentColor" />
+              )}
+              미리보기
+            </button>
+            <button
+              className="ide-action font-medium"
+              title="SQL 정의만 저장 (⌘/Ctrl + S)"
+              disabled={!canSave}
+              onClick={() => void code.persist(false)}
+            >
+              <Save size={14} />
+              저장
+            </button>
+            <button
+              className="ide-action font-semibold text-[#166a4b] dark:text-green-400"
+              title="현재 SQL을 저장하고 최신 입력으로 빌드"
+              disabled={!canRun}
+              onClick={() => void code.persist(true)}
+            >
+              {busy ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <Hammer size={14} />
+              )}
+              빌드
+            </button>
+            <button
+              className="ide-action font-medium"
+              onClick={show("changes")}
+            >
+              <Code2 size={14} />
+              변경 내용
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2 leading-none">
-          <div className="flex items-center gap-1.5">
-            {FUTURE_MENUS.map((menu) => (
+      </header>
+      <Dialog open={palette} onOpenChange={setPalette}>
+        <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[480px]">
+          <DialogTitle className="sr-only">명령 팔레트</DialogTitle>
+          <DialogDescription className="sr-only">
+            파일과 미리보기, 빌드 명령
+          </DialogDescription>
+          <label className="flex h-11 items-center gap-2 border-b px-3">
+            <Search size={16} />
+            <input
+              autoFocus
+              aria-label="명령 검색"
+              className="min-w-0 flex-1 text-sm outline-none"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="명령 검색…"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && matches[0]) choose(matches[0]);
+              }}
+            />
+          </label>
+          <div className="max-h-[50vh] overflow-auto p-1">
+            {matches.map((c) => (
               <button
-                key={menu}
-                type="button"
-                disabled
-                title="곧 제공 예정"
-                className="flex cursor-not-allowed items-center gap-0.5 text-[11px] text-muted-foreground/80"
+                key={c.name}
+                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] hover:bg-muted focus:bg-muted disabled:opacity-40"
+                onClick={() => choose(c)}
+                disabled={c.disabled}
               >
-                {menu}
-                <ChevronDown className="size-2.5" />
+                <c.icon size={14} />
+                {c.name}
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {c.key}
+                </span>
               </button>
             ))}
           </div>
-          <Separator orientation="vertical" className="!h-3" />
-          <Select value="master">
-            <SelectTrigger
-              size="sm"
-              className="h-5 gap-1 border-none px-1 text-[11px] text-muted-foreground shadow-none"
-            >
-              <GitBranch className="size-3 shrink-0" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {BRANCHES.map((branch) => (
-                <SelectItem key={branch} value={branch} className="text-[12px]">
-                  {branch}
-                </SelectItem>
-              ))}
-              <div className="border-t px-2 py-1.5 text-[10px] text-muted-foreground">
-                브랜치 생성은 곧 제공 예정
-              </div>
-            </SelectContent>
-          </Select>
-          <span className="rounded-[2px] bg-[#404854] px-1.5 py-0.5 text-[10px] leading-none font-semibold text-white">
-            SQL
-          </span>
-        </div>
-      </div>
-
-      {/* 문서 탭: Code | Checks | Settings (활성 = 파란 밑줄, 미구현 = future) */}
-      <div className="ml-4 flex items-stretch gap-1">
-        {DOCUMENT_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            disabled={!tab.implemented}
-            title={tab.implemented ? undefined : "곧 제공 예정"}
-            className={cn(
-              "relative flex items-center gap-1 border-b-2 px-2.5 text-[13px] transition-colors",
-              activeTab === tab.id && tab.implemented
-                ? "border-primary font-semibold text-primary"
-                : "border-transparent text-muted-foreground",
-              tab.implemented
-                ? "hover:text-foreground"
-                : "cursor-not-allowed opacity-60",
-            )}
-            onClick={() => tab.implemented && setActiveTab(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="ml-auto flex items-center gap-1.5 pr-3">
-        <button
-          type="button"
-          disabled
-          title="미리보기 diff · 곧 제공 예정"
-          className="flex h-7 cursor-not-allowed items-center gap-1 rounded border px-2 text-[12px] text-muted-foreground/80"
-        >
-          <Eye className="size-3.5" />
-          미리보기
-        </button>
-
-        {/* Build: 공식 상단 바의 그린 Build 버튼 (register→run 실행) */}
-        <Button
-          size="sm"
-          className="h-7 bg-success px-2.5 text-[12px] text-success-foreground hover:bg-success/90 disabled:opacity-70"
-          disabled={!canBuild || isBuilding}
-          title={
-            canBuild
-              ? "SQL transform 등록 후 실행"
-              : "SQL과 출력 데이터셋을 입력하세요"
-          }
-          onClick={onBuild}
-        >
-          {isBuilding ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Hammer className="size-3.5" />
-          )}
-          {isBuilding ? "빌드 중..." : "빌드"}
-        </Button>
-
-        <button
-          type="button"
-          disabled
-          title="변경 제안 · 곧 제공 예정"
-          className="flex h-7 cursor-not-allowed items-center gap-1 px-1.5 text-[12px] text-muted-foreground/80"
-        >
-          <GitPullRequestArrow className="size-3.5" />
-          변경 제안
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function BreadcrumbCaret() {
-  return (
-    <span className="hidden text-[11px] text-muted-foreground/50 lg:inline">
-      ›
-    </span>
-  );
-}
-
-/** 공식 앱 아이콘 계열: 틸 코드 브라켓 글리프. */
-function CodeGlyph() {
-  return (
-    <svg viewBox="0 0 20 20" className="size-5" aria-hidden="true">
-      <g
-        stroke="#00847A"
-        strokeWidth="2"
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!tabs.discard}
+        onOpenChange={(open) => {
+          if (!open) tabs.setDiscard(null);
+        }}
       >
-        <path d="M7 6l-4 4 4 4" />
-        <path d="M13 6l4 4-4 4" />
-      </g>
-    </svg>
+        <DialogContent>
+          <DialogTitle>수정한 파일을 닫을까요?</DialogTitle>
+          <DialogDescription>
+            {tabs.discard?.draft.apiName}.sql에서 저장하지 않은 변경 내용은
+            사라집니다.
+          </DialogDescription>
+          <DialogFooter>
+            <button
+              className="ide-action"
+              onClick={() => tabs.setDiscard(null)}
+            >
+              계속 편집
+            </button>
+            <button
+              className="rounded bg-destructive px-3 py-1.5 text-sm text-white"
+              onClick={() => {
+                if (tabs.discard) tabs.close(tabs.discard, true);
+              }}
+            >
+              저장하지 않고 닫기
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

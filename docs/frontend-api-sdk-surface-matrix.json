@@ -1178,6 +1178,30 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "transforms.getSqlFile",
+      "route": "GET /api/transforms/{api_name}/source",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "transforms.getSqlFile",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Reads the authorized SQL file and permission-checked build revisions, without returning storage paths.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "transforms.previewSql",
+      "route": "POST /api/transforms/sql/preview",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "transforms.previewSql",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Read-only sampled SELECT on projected, masked versions returns field types, rows and input sample sizes. No registration, check or publication.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "transforms.register-sql",
       "route": "POST /api/transforms/sql",
       "productArea": "pipeline-builder",
