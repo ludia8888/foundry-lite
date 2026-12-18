@@ -9,6 +9,7 @@ from foundry_lite.application.core_discovery_services import (
     LineageFileService,
     OntologySearchService,
     QuicksearchService,
+    SqlWorksheetService,
     create_discovery_services,
 )
 from foundry_lite.application.core_service_dependencies import pipeline_dependencies as _pipeline_dependencies
@@ -201,6 +202,7 @@ class CoreServices:
     quicksearch: QuicksearchService
     dataset_lineage: DatasetLineageService
     lineage_files: LineageFileService
+    sql_worksheets: SqlWorksheetService
     resources: ResourceCatalogService
     runtime_evidence: RuntimeEvidenceService
     runtime: RuntimeService
@@ -320,6 +322,7 @@ def _core_service_items(services: CoreServices) -> list[CoreService]:
         services.quicksearch,
         services.dataset_lineage,
         services.lineage_files,
+        services.sql_worksheets,
         services.resources,
         services.runtime_evidence,
         services.runtime,

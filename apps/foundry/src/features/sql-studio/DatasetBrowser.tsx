@@ -36,6 +36,7 @@ type Props = {
   pinned: boolean;
   pin: (version: string) => void;
   atLimit: boolean;
+  readOnly: boolean;
 };
 
 export function DatasetBrowser({
@@ -51,6 +52,7 @@ export function DatasetBrowser({
   pinned,
   pin,
   atLimit,
+  readOnly,
 }: Props) {
   const [text, setText] = useState("");
   const [collapsed, setCollapsed] = useState<string[]>([]);
@@ -136,6 +138,7 @@ export function DatasetBrowser({
                       </button>
                       <button
                         className="ide-icon"
+                        disabled={readOnly}
                         onClick={() => insert(datasetName(ref))}
                         title={ref + " 이름 삽입"}
                       >
@@ -174,7 +177,7 @@ export function DatasetBrowser({
             {data && (
               <button
                 className={cn("ide-icon ml-auto", pinned && "!text-primary")}
-                disabled={atLimit && !pinned}
+                disabled={readOnly || (atLimit && !pinned)}
                 aria-pressed={pinned}
                 title={
                   pinned
@@ -203,6 +206,7 @@ export function DatasetBrowser({
                   className="flex h-6 w-full items-center justify-between gap-2 px-3 text-left hover:bg-muted"
                   title={c.name + " 열 삽입"}
                   key={c.name}
+                  disabled={readOnly}
                   onClick={() => insert(identifier(c.name))}
                 >
                   <span className="truncate font-mono text-[11px]">

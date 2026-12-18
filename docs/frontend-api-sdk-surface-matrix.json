@@ -1403,6 +1403,69 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "worksheets.list",
+      "route": "GET /api/sql/worksheets",
+      "productArea": "sql-studio",
+      "sdkSurface": "worksheets.list",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "List personal worksheets and current project files accessible to this user without SQL text.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "worksheets.get",
+      "route": "GET /api/sql/worksheets/{worksheet_id}",
+      "productArea": "sql-studio",
+      "sdkSurface": "worksheets.get",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Open an authorized worksheet, an optional historical version, the caller’s personal draft and paged version metadata.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "worksheets.create",
+      "route": "POST /api/sql/worksheets",
+      "productArea": "sql-studio",
+      "sdkSurface": "worksheets.create",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Create version 1 privately or in a project folder with current file creation rights. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "worksheets.save",
+      "route": "PUT /api/sql/worksheets/{worksheet_id}",
+      "productArea": "sql-studio",
+      "sdkSurface": "worksheets.save",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Save or restore a new immutable version after checking project role, head and personal draft revision. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "worksheets.updateDraft",
+      "route": "PUT /api/sql/worksheets/{worksheet_id}/draft",
+      "productArea": "sql-studio",
+      "sdkSurface": "worksheets.updateDraft",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Persist or discard only the caller’s personal draft with revision checks. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "transforms.queryDatasets",
       "route": "POST /api/sql/query",
       "productArea": "sql-studio",

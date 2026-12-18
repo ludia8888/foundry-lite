@@ -56,6 +56,8 @@ class PolicyService:
         "source:write": {"admin", "data_engineer"},
         "connector:read": {"admin", "data_engineer", "ops_manager"},
         "connector:write": {"admin", "data_engineer"},
+        "sql:worksheet:read": {"admin", "data_engineer", "ops_manager", "viewer", "finance"},
+        "sql:worksheet:write": {"admin", "data_engineer", "ops_manager", "finance"},
         "sql:query": {"admin", "data_engineer", "ops_manager", "viewer", "finance"},
         "transform:run": {"admin", "data_engineer", "ops_manager"},
         "pipeline:read": {"admin", "data_engineer", "ops_manager", "viewer"},

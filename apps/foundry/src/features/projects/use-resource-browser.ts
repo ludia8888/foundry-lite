@@ -115,6 +115,8 @@ export function openTarget(row: ResourceRow) {
   if (row.kind === "object_set") return "/objects?objectSet=" + ref;
   if (row.kind === "ontology" || row.kind === "link_type") return "/ontology";
   if (row.kind === "osdk_app") return "/developer";
+  if (row.kind === "sql_worksheet" && row.sourceSurface === "sql_worksheet" && row.sourceRef)
+    return "/sql-studio?worksheetId=" + ref;
   if (row.sourceSurface === "data_lineage" && row.kind === "data_lineage")
     return "/lineage?graphRid=" + encodeURIComponent(row.rid);
   return null;

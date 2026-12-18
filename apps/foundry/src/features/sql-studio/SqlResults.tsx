@@ -109,7 +109,9 @@ function Result({
   page,
   draft,
   change,
+  readOnly,
 }: {
+  readOnly: boolean;
   page: TransformSqlPreview;
   draft: SqlDraft;
   change: (update: Partial<SqlDraft>) => void;
@@ -152,7 +154,7 @@ function Result({
         {page.inputs.length > 0 && (
           <button
             className="ide-action ml-auto"
-            disabled={pinned || full}
+            disabled={readOnly || pinned || full}
             onClick={() => change({ versions })}
           >
             <Pin size={13} />
@@ -206,7 +208,9 @@ export function SqlResults({
   run,
   draft,
   change,
+  readOnly,
 }: {
+  readOnly: boolean;
   run: SqlRun;
   draft: SqlDraft;
   change: (update: Partial<SqlDraft>) => void;
@@ -268,6 +272,7 @@ export function SqlResults({
           </div>
         ) : (
           <Result
+            readOnly={readOnly}
             key={run.selected}
             page={page.result}
             draft={draft}

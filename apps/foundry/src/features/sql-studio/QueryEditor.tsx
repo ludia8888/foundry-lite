@@ -22,6 +22,7 @@ type Props = {
   columns: Array<{ name: string; type: string }>;
   insert: (text: string, start?: number) => void;
   embedded: boolean;
+  readOnly: boolean;
 };
 
 export function QueryEditor({
@@ -33,6 +34,7 @@ export function QueryEditor({
   columns,
   insert,
   embedded,
+  readOnly,
 }: Props) {
   const [settings, setSettings] = useState(false);
   const [line, setLine] = useState("Ln 1, Col 1");
@@ -49,6 +51,7 @@ export function QueryEditor({
     void run.run({ start: input.selectionStart, end: input.selectionEnd }, all);
   }
   function complete() {
+    if (readOnly) return;
     const input = editor.current;
     if (!input) return;
     setChoice(0);
@@ -106,8 +109,10 @@ export function QueryEditor({
     <div className="relative flex h-full min-h-0 flex-col bg-card">
       <div className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b px-2 whitespace-nowrap">
         <span className="mr-auto flex items-center gap-1 text-[11px] text-muted-foreground">
-          {embedded ? "스크래치패드" : "데이터 조회"} · 입력별{" "}
-          {draft.sampleRows.toLocaleString()}행
+          <span className="max-sm:hidden">
+            {embedded ? "스크래치패드" : "데이터 조회"} ·
+          </span>{" "}
+          입력별 {draft.sampleRows.toLocaleString()}행
           {pins.length > 0 && (
             <span className="inline-flex items-center gap-1 text-primary">
               <Pin size={11} />
@@ -117,6 +122,7 @@ export function QueryEditor({
         </span>
         <button
           className="ide-icon"
+          disabled={readOnly}
           title="표와 열 자동 완성 (Ctrl+Space)"
           onMouseDown={(e) => e.preventDefault()}
           onClick={complete}
@@ -131,7 +137,7 @@ export function QueryEditor({
         >
           <Settings2 size={14} />
         </button>
-        <div className="inline-flex items-stretch overflow-hidden rounded-sm bg-[#2169be] text-white">
+        <div className="inline-flex shrink-0 items-stretch overflow-hidden rounded-sm bg-[#2169be] text-white">
           <button
             title="현재 문장 또는 선택 영역 실행 (Ctrl+Enter)"
             disabled={!!run.progress}
@@ -157,6 +163,7 @@ export function QueryEditor({
             <label key={key}>
               {key === "limit" ? "결과 행 상한" : "표당 최대 입력"}{" "}
               <select
+                disabled={readOnly}
                 className="rounded-sm border bg-card px-1 py-0.5"
                 value={draft[key]}
                 onChange={(e) => change({ [key]: Number(e.target.value) })}
@@ -171,6 +178,7 @@ export function QueryEditor({
           ))}
           {pins.map(([ref, id]) => (
             <button
+              disabled={readOnly}
               key={ref}
               className="ide-action bg-primary/10 text-primary"
               title={id + " 고정 해제"}
@@ -201,7 +209,7 @@ export function QueryEditor({
           setCompletion(null);
           change({ sql });
         }}
-        readOnly={false}
+        readOnly={readOnly}
       />
       {completion && (
         <div

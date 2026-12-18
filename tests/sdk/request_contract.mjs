@@ -2554,6 +2554,36 @@ await expectSdkCall("transforms.getSqlFile", () => client.transforms.getSqlFile(
 const datasetQuery = {
   sql: "select order_id from clean.orders", versions: {"clean.orders": "v3"}, sampleRows: 8, limit: 4,
 };
+const worksheetDoc = { sql: "SELECT 1", sampleRows: 50, limit: 25, versions: {} };
+const worksheetCreate = { name: "Orders", document: worksheetDoc };
+const worksheetRestore = { expectedVersion: 3, expectedDraftRevision: "mine", document: null, restoreVersion: 1 };
+const worksheetDraft = { expectedVersion: 4, expectedDraftRevision: null, document: worksheetDoc };
+await expectSdkCall("worksheets.list", () => client.worksheets.list(), { path: "/api/sql/worksheets" });
+await expectSdkCall("worksheets.get", () =>
+  client.worksheets.get("my/sheet", { version: 1, before: 3 }), {
+    path: "/api/sql/worksheets/my%2Fsheet?version=1&before=3",
+  });
+await expectSdkCall("worksheets.create", () =>
+  client.worksheets.create(worksheetCreate, { idempotencyKey: "sheet-create" }), {
+    path: "/api/sql/worksheets", method: "POST", body: worksheetCreate,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "sheet-create" },
+  });
+assertMissingIdempotencyFailFast("worksheets.create", () =>
+  client.worksheets.create(worksheetCreate), "worksheets.create");
+await expectSdkCall("worksheets.save", () =>
+  client.worksheets.save("my/sheet", worksheetRestore, { idempotencyKey: "sheet-save" }), {
+    path: "/api/sql/worksheets/my%2Fsheet", method: "PUT", body: worksheetRestore,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "sheet-save" },
+  });
+assertMissingIdempotencyFailFast("worksheets.save", () =>
+  client.worksheets.save("my/sheet", worksheetRestore), "worksheets.save");
+await expectSdkCall("worksheets.updateDraft", () =>
+  client.worksheets.updateDraft("my/sheet", worksheetDraft, { idempotencyKey: "sheet-updateDraft" }), {
+    path: "/api/sql/worksheets/my%2Fsheet/draft", method: "PUT", body: worksheetDraft,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "sheet-updateDraft" },
+  });
+assertMissingIdempotencyFailFast("worksheets.updateDraft", () =>
+  client.worksheets.updateDraft("my/sheet", worksheetDraft), "worksheets.updateDraft");
 await expectSdkCall("transforms.queryDatasets", () => client.transforms.queryDatasets(datasetQuery), {
   path: "/api/sql/query", method: "POST", headers: { "Content-Type": "application/json" },
   body: datasetQuery,

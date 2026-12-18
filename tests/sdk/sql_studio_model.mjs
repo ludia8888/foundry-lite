@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
 import {
+  acceptReceipt,
+  changed,
+  fromWorksheet,
+  isLocked,
+  isStale,
+  matches,
+  startTask,
+} from "../../apps/foundry/src/features/sql-studio/worksheet-state.ts";
+import {
   chartValues,
   datasetName,
   identifier,
@@ -71,3 +80,69 @@ assert.deepEqual(chartValues(data, "k", "n"), [
   { label: "A", value: -4 },
   { label: "B", value: 0 },
 ]);
+
+const definition = {
+  worksheet: { id: "ws", name: "Orders", head: 1, canEdit: true },
+  document: scratch("clean.orders", "v1"),
+  draft: null,
+};
+const original = fromWorksheet(definition);
+const typed = {
+  ...original,
+  draft: { ...original.draft, sql: "SELECT region FROM clean.orders" },
+};
+const auto = { key: "autosave", kind: "draft", document: typed.draft };
+const request = startTask(typed, auto);
+const late = {
+  ...request,
+  draft: { ...typed.draft, sql: "SELECT region, amount FROM clean.orders" },
+};
+assert.equal(changed(original), false);
+assert.equal(changed(typed), true);
+assert.equal(startTask(late, auto), late);
+assert.equal(
+  matches(
+    { ...typed.draft, versions: { "foo.bar": "v1", "clean.orders": "v2" } },
+    { ...typed.draft, versions: { "clean.orders": "v2", "foo.bar": "v1" } },
+  ),
+  true,
+);
+const receipt = { worksheetId: "ws", draftRevision: "d1", version: 1 };
+assert.equal(acceptReceipt(late, { ...auto, key: "previous" }, receipt), late);
+assert.equal(
+  acceptReceipt(late, auto, { ...receipt, worksheetId: "different" }),
+  late,
+);
+const accepted = acceptReceipt(late, auto, receipt);
+assert.equal(accepted.file.synced, typed.draft);
+assert.equal(accepted.file.revision, "d1");
+assert.equal(accepted.draft, late.draft);
+assert.equal(changed(accepted), true);
+const manual = { key: "manual", kind: "save", document: late.draft };
+const waiting = startTask(late, manual);
+const queued = acceptReceipt(waiting, auto, receipt);
+assert.equal(queued.file.busy.key, manual.key);
+assert.equal(queued.file.busy.document, late.draft);
+const finalReceipt = { worksheetId: "ws", draftRevision: null, version: 2 };
+const saved = acceptReceipt(queued, manual, finalReceipt);
+assert.equal(saved.file.info.head, 2);
+assert.equal(saved.file.saved, late.draft);
+assert.equal(changed(saved), false);
+const stale = fromWorksheet({
+  ...definition,
+  worksheet: { ...definition.worksheet, head: 2 },
+  draft: { baseVersion: 1, revision: "stale", document: typed.draft },
+});
+assert.equal(isStale(stale.file), true);
+assert.equal(isLocked(stale.file), true);
+assert.equal(startTask(stale, manual), stale);
+const discard = { kind: "discard", key: "discard", document: stale.file.saved };
+const cleared = acceptReceipt(startTask(stale, discard), discard, finalReceipt);
+assert.equal(isStale(cleared.file), false);
+assert.equal(cleared.draft.sql, original.draft.sql);
+const viewer = fromWorksheet({
+  ...definition,
+  worksheet: { ...definition.worksheet, canEdit: false },
+});
+assert.equal(isLocked(viewer.file), true);
+assert.equal(startTask(viewer, manual), viewer);

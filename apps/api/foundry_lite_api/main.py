@@ -60,6 +60,7 @@ from foundry_lite_api.routers import (
     release_mcp,
     resources,
     sources,
+    sql_worksheets,
     transforms,
     virtual_tables,
 )
@@ -434,6 +435,7 @@ for resource_router in (
     sources.router,
     virtual_tables.router,
     connectors.router,
+    sql_worksheets.router,
     transforms.router,
     actions.router,
     functions.router,

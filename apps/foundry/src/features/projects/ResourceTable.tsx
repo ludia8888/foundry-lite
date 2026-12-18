@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Star,
   Table2,
+  FileCode2,
   Waypoints,
 } from "lucide-react";
 import { useState } from "react";
@@ -34,6 +35,7 @@ import {
 } from "./use-resource-browser";
 
 const KIND_ICONS: Record<ResourceKind, typeof Table2> = {
+  sql_worksheet: FileCode2,
   data_lineage: Waypoints,
   dataset: Table2,
   dataset_link: Table2,
@@ -50,6 +52,7 @@ const KIND_ICONS: Record<ResourceKind, typeof Table2> = {
 
 /** 리소스 종류별 아이콘 컬러 (Compass 리소스 아이콘 관례). */
 const KIND_ICON_COLOR: Record<ResourceKind, string> = {
+  sql_worksheet: "text-[#087f8c]",
   data_lineage: "text-[#7961db]",
   dataset: "text-[#2D72D2]",
   dataset_link: "text-[#2D72D2]",

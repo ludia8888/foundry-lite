@@ -131,6 +131,7 @@ from foundry_lite.application.ports.source_database_adapter import SourceDatabas
 from foundry_lite.application.ports.source_management_repository import SourceManagementRepository
 from foundry_lite.application.ports.source_registry_repository import SourceRegistryRepository
 from foundry_lite.application.ports.source_stream_adapter import SourceStreamAdapter
+from foundry_lite.application.ports.sql_worksheet_repository import SqlWorksheetRepository
 from foundry_lite.application.ports.stream_adapter import StreamAdapter
 from foundry_lite.application.ports.virtual_table import VirtualTableReader, VirtualTableRepository
 from foundry_lite.application.ports.workflow_adapter import WorkflowAdapter
@@ -166,6 +167,7 @@ class CoreDependencies(ActionDependencyAccessors, DataDependencyAccessors, Gover
     pipeline_execution_repository: PipelineExecutionRepository
     transform_repository: TransformRepository
     code_repository: CodeRepository
+    sql_worksheet_repository: SqlWorksheetRepository
     resource_catalog_repository: ResourceCatalogRepository
     materialization_repository: MaterializationRepository
     dataset_quality_repository: DatasetQualityRepository

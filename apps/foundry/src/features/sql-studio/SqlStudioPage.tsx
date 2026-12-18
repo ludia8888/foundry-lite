@@ -1,26 +1,92 @@
-import { FileCode2, PanelLeft, Plus, SquarePen, X } from "lucide-react";
+import { FileCode2, PanelLeft, Plus, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
+import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
 import { cn } from "@/lib/utils";
+import { useScreenQuery } from "@/lib/use-screen-query";
 import { useDrafts, type Tab } from "./Drafts";
 import { scratch } from "./sql-model";
-import { SqlWorkspace } from "./SqlWorkspace";
+import { WorksheetWorkspace } from "./WorksheetWorkspace";
+import { WorksheetLibrary } from "./WorksheetLibrary";
+import { changed, fromWorksheet } from "./worksheet-state";
 
 export default function SqlStudioPage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const memory = useDrafts();
-  const [hidden, setHidden] = useState(() => window.innerWidth < 740);
+  const client = useFoundryLiteClient();
+  const [hidden, setHidden] = useState(() => window.innerWidth < 768);
+  useEffect(() => {
+    const small = window.matchMedia("(max-width: 767px)");
+    function resize() {
+      setHidden(small.matches);
+    }
+    small.addEventListener("change", resize);
+    return () => small.removeEventListener("change", resize);
+  }, []);
+  function hideNarrow() {
+    if (window.innerWidth < 768) setHidden(true);
+  }
   const entered = useRef("");
   const current = memory.tabs.find((t) => t.id === memory.active);
   const bar = useRef<HTMLDivElement>(null);
+  const requested = params.get("worksheetId") ?? "";
+  const replace = useRef<{ id: string; previous: Tab } | null>(null);
+  const library = useScreenQuery(
+    [
+      "worksheet-library",
+      memory.tabs.filter((t) => t.file).map((t) => [t.id, t.file?.info.head]),
+    ],
+    () => client.worksheets.list(),
+  );
+  const sheet = useScreenQuery(
+    ["worksheet", requested, location.key],
+    async () => {
+      const inFlight = memory.tabs.find((t) => t.id === requested);
+      return { inFlight, data: await client.worksheets.get(requested) };
+    },
+    {
+      enabled: !!requested,
+      onSuccess: ({ data, inFlight }) => {
+        if (data.worksheet.id !== requested) return;
+        const fresh = fromWorksheet(data);
+        const previous =
+          replace.current?.id === requested ? replace.current.previous : null;
+        replace.current = null;
+        memory.setTabs((tabs) => {
+          const withoutScratch = tabs.filter(
+            (tab) => tab !== previous || !!tab.file,
+          );
+          const known = withoutScratch.find((tab) => tab.id === requested);
+          if (!known) return [...withoutScratch, fresh];
+          if (
+            known.file?.busy ||
+            (data.worksheet.canEdit &&
+              known !== previous &&
+              (changed(known) ||
+                known.file?.failed ||
+                known.file?.revision !== inFlight?.file?.revision ||
+                (known.file && known.file.info.head > data.worksheet.head)))
+          )
+            return withoutScratch;
+          return withoutScratch.map((tab) =>
+            tab.id === requested ? fresh : tab,
+          );
+        });
+        memory.setActive(requested);
+      },
+    },
+  );
   useEffect(() => {
     if (entered.current === location.key) return;
     entered.current = location.key;
+    if (requested) return;
     const ref = params.get("ref") ?? "";
     const version = params.get("version") ?? "";
     if (ref || !current) memory.open(scratch(ref, version), ref);
-  }, [location.key, current, memory, params]);
+    else if (current.file)
+      setParams({ worksheetId: current.id }, { replace: true });
+  }, [location.key, current, memory, params, requested, setParams]);
   useEffect(() => {
     bar.current
       ?.querySelector('[aria-selected="true"]')
@@ -30,60 +96,62 @@ export default function SqlStudioPage() {
     if (params.size) setParams({}, { replace: true });
   }
   function create(ref = "") {
+    hideNarrow();
     memory.open(scratch(ref), ref);
     plainUrl();
   }
+  function openFile(id: string) {
+    hideNarrow();
+    setParams({ worksheetId: id });
+  }
   function choose(tab: Tab) {
-    memory.setActive(tab.id);
-    plainUrl();
+    hideNarrow();
+    if (tab.file) openFile(tab.id);
+    else {
+      memory.setActive(tab.id);
+      plainUrl();
+    }
+  }
+  function refresh(tab: Tab) {
+    if (
+      tab.file?.busy ||
+      (changed(tab) &&
+        !window.confirm(
+          "이 탭에서 아직 저장하지 않은 편집 내용을 버리고 서버 내용을 다시 열까요?",
+        ))
+    )
+      return;
+    replace.current = { id: tab.id, previous: tab };
+    openFile(tab.id);
+    void library.reload();
   }
   function close(tab: Tab) {
+    if (tab.file?.busy) return;
     if (
-      tab.draft.sql.trim() &&
-      !window.confirm(
-        "이 탭의 임시 쿼리를 닫을까요? 저장하지 않은 내용은 사라집니다.",
-      )
+      (tab.file ? changed(tab) : tab.draft.sql.trim()) &&
+      !window.confirm("이 탭을 닫을까요? 저장하지 않은 내용은 사라집니다.")
     )
       return;
     const next = memory.tabs.filter((t) => t.id !== tab.id);
-    memory.setTabs(next);
-    if (current?.id === tab.id) {
+    memory.setTabs((tabs) => tabs.filter((t) => t.id !== tab.id));
+    if (current?.id === tab.id || requested === tab.id) {
       const last = next.at(-1);
       if (last) choose(last);
       else create();
     }
   }
-  const drafts = (
-    <section className="flex max-h-[29%] shrink-0 flex-col border-t bg-muted/15 pb-1.5">
-      <div className="flex h-8 shrink-0 items-center gap-1 px-2 font-semibold">
-        임시 쿼리{" "}
-        <button
-          className="ide-icon ml-auto"
-          title="임시 쿼리 추가"
-          onClick={() => create()}
-        >
-          <Plus size={14} />
-        </button>
-      </div>
-      <div className="min-h-0 overflow-auto px-1">
-        {memory.tabs.map((t) => (
-          <button
-            key={t.id}
-            className={cn(
-              "flex h-7 w-full items-center gap-1.5 rounded-sm px-2 text-left hover:bg-muted",
-              t.id === current?.id && "bg-primary/10 text-primary",
-            )}
-            onClick={() => choose(t)}
-          >
-            <SquarePen size={13} />
-            <span className="truncate">{t.label}</span>
-          </button>
-        ))}
-      </div>
-      <p className="px-3 pt-1 text-[10px] text-muted-foreground">
-        새로고침하거나 로그아웃하면 지워집니다.
-      </p>
-    </section>
+  const drawers = (
+    <div className="h-[38%] min-h-24 shrink-0 border-t bg-muted/10">
+      <WorksheetLibrary
+        items={library.data?.items ?? []}
+        hasMore={!!library.data?.hasMore}
+        loading={library.isLoading || library.isRefreshing}
+        error={!!library.error}
+        reload={() => void library.reload()}
+        active={current?.id}
+        onOpen={openFile}
+      />
+    </div>
   );
   return (
     <div className="code-workspace flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-card">
@@ -120,9 +188,16 @@ export default function SqlStudioPage() {
               >
                 <FileCode2 size={13} className="text-primary" />
                 <span className="max-w-52 truncate">{t.label}</span>
+                {(changed(t) || t.file?.busy) && (
+                  <span
+                    aria-label="저장 중"
+                    className="size-1.5 rounded-full bg-primary"
+                  />
+                )}
               </button>
               <button
                 className="ide-icon"
+                disabled={!!t.file?.busy}
                 title={t.label + " 닫기"}
                 onClick={() => close(t)}
               >
@@ -140,16 +215,51 @@ export default function SqlStudioPage() {
         </button>
       </div>
       <div className="min-h-0 flex-1">
-        {current && (
-          <SqlWorkspace
-            key={current.id}
-            draft={current.draft}
-            source={current.source}
-            hideBrowser={hidden}
-            sidebar={drafts}
-            open={create}
-            change={(update) => memory.change(current.id, update)}
-          />
+        {requested &&
+        (sheet.error || !sheet.data || current?.id !== requested) ? (
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
+            {sheet.error ? (
+              <>
+                <p role="alert">
+                  워크시트를 열 수 없습니다. 프로젝트 권한과 파일 위치를
+                  확인하세요.
+                </p>
+                <button
+                  className="ide-action text-primary"
+                  onClick={() => void sheet.reload()}
+                >
+                  <RefreshCw size={14} />
+                  다시 시도
+                </button>
+                <button className="ide-action" onClick={() => create()}>
+                  새 스크래치패드 열기
+                </button>
+              </>
+            ) : (
+              "워크시트를 여는 중…"
+            )}
+          </div>
+        ) : (
+          current && (
+            <WorksheetWorkspace
+              key={current.id}
+              tab={current}
+              hideNarrow={hideNarrow}
+              hidden={hidden}
+              sidebar={drawers}
+              canCreate={!!library.data?.canCreate}
+              create={create}
+              refresh={() => refresh(current)}
+              created={(id) => {
+                if (!current.file) replace.current = { id, previous: current };
+                openFile(id);
+              }}
+              copy={() => {
+                memory.open(current.draft, current.source);
+                plainUrl();
+              }}
+            />
+          )
         )}
       </div>
     </div>

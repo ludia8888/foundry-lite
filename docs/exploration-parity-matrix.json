@@ -218,6 +218,11 @@
       "id": "sqlPermissions",
       "url": "https://www.palantir.com/docs/foundry/sql-warehousing/sql-permissions",
       "contract": "Preview, query, download and worksheet operations are distinct and never grant underlying dataset access."
+    },
+    {
+      "id": "sqlWorksheets",
+      "url": "https://www.palantir.com/docs/foundry/sql-warehousing/worksheets",
+      "contract": "Save personal or project SQL worksheets from a scratchpad or an embedded console. Reopen from SQL Studio or Compass, recover unsaved personal edits and inspect or restore saved versions."
     }
   ],
   "capabilities": [
@@ -1043,6 +1048,49 @@
         "Local SQL uses DuckDB with namespace.dataset identifiers, only one SELECT or UNION per request and up to 12 named tables. No Spark path or RID dialect, Furnace, writes, Ontology SQL, export or AI assistant is claimed.",
         "The local query runs on projected, masked samples of at most 1,000 rows per input, in contrast with an output-only preview limit. Larger aggregates are explicitly marked as partial. The preview returns at most 1,000 rows and the chart shows up to 100 numeric points.",
         "Scratchpads exist only for the current browser session. A batch of up to eight reads is a local convenience without shared snapshot guarantees. Visual checks compare visible workflows and layout with the official SQL Studio results and Dataset Preview console screenshots, without asserting pixel or private implementation identity."
+      ]
+    },
+    {
+      "id": "sql-studio-saved-worksheets",
+      "status": "partial",
+      "publicBehavior": "Save a private worksheet or project file, reopen it via Compass, inspect an earlier version and restore it as a new version. Manual saves are versioned. Intermediate edits survive reload as personal drafts. Worksheet permissions are checked alongside current project access and never confer data access.",
+      "sourceIds": [
+        "sqlWorksheets",
+        "sqlStudio",
+        "sqlConsole",
+        "sqlPermissions"
+      ],
+      "implementationEvidence": [
+        "apps/foundry/src/features/sql-studio/SqlStudioPage.tsx",
+        "apps/foundry/src/features/sql-studio/SqlConsole.tsx",
+        "apps/foundry/src/features/sql-studio/Drafts.tsx",
+        "apps/foundry/src/features/sql-studio/WorksheetHistory.tsx",
+        "apps/foundry/src/features/sql-studio/WorksheetLibrary.tsx",
+        "apps/foundry/src/features/sql-studio/WorksheetSaveDialog.tsx",
+        "apps/foundry/src/features/sql-studio/WorksheetWorkspace.tsx",
+        "apps/foundry/src/features/sql-studio/WorksheetWriter.tsx",
+        "apps/foundry/src/features/sql-studio/worksheet-state.ts",
+        "apps/foundry/src/features/projects/use-resource-browser.ts",
+        "apps/api/foundry_lite_api/routers/sql_worksheets.py",
+        "libs/foundry_lite/application/services/sql_worksheet_service.py",
+        "libs/foundry_lite/application/services/sql_worksheet_documents.py",
+        "libs/foundry_lite/infrastructure/repositories/sql_worksheet_repository.py",
+        "libs/foundry_lite/security/policy.py",
+        "migrations/versions/b8d632ea045c_sql_worksheets.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/integration/test_sql_worksheets.py",
+        "tests/contracts/test_sql_worksheet_repository_contract.py",
+        "tests/sdk/sql_studio_model.mjs",
+        "tests/e2e-foundry/sql-worksheets-flow.spec.ts",
+        "tests/sdk/request_contract.mjs",
+        "tests/contracts/test_migration_runner_postgres_contract.py"
+      ],
+      "gaps": [
+        "The private-to-project action makes a separate copy without the private history. SQL Studio lists up to 200 recent accessible worksheets. Older versions are paged in groups of 50. Scratchpads are transient. An in-flight personal draft needs server acknowledgement before a new session can see it.",
+        "The local document contains SQL, version pins and row limits. Results, chart configuration and real-time collaborative cursors are not saved. Marketplace packaging and publishing an Ontology SQL function are not covered.",
+        "Compared the worksheet browser, active tab, version indicator, save action and result panel with the official SQL Studio image. The history dialog and recovery prompts implement the described behavior without an official screenshot for every state."
       ]
     }
   ]

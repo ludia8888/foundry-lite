@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useState,
   type Dispatch,
   type ReactNode,
@@ -9,12 +10,10 @@ import {
 import { useBrowserSession } from "@/features/auth/BrowserAuthGate";
 import type { SqlDraft } from "./sql-model";
 
-export type Tab = {
-  id: string;
-  label: string;
-  source: string;
-  draft: SqlDraft;
-};
+import { WorksheetWriter } from "./WorksheetWriter";
+import { changed, isLocked, type Tab } from "./worksheet-state";
+
+export type { Tab } from "./worksheet-state";
 
 type Drafts = {
   tabs: Tab[];
@@ -28,8 +27,24 @@ const Memory = createContext<Drafts | null>(null);
 function SessionDrafts({ children }: { children: ReactNode }) {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [active, setActive] = useState("");
+  const unsafe = tabs.some((tab) => changed(tab) || tab.file?.busy);
+  useEffect(() => {
+    if (!unsafe) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsafe]);
   return (
     <Memory.Provider value={{ tabs, setTabs, active, setActive }}>
+      {tabs.map(
+        (tab) =>
+          tab.file && (
+            <WorksheetWriter key={tab.id} tab={tab} setTabs={setTabs} />
+          ),
+      )}
       {children}
     </Memory.Provider>
   );
@@ -75,7 +90,17 @@ export function useDrafts() {
   function change(id: string, update: Partial<SqlDraft>) {
     setTabs((tabs) =>
       tabs.map((tab) =>
-        tab.id === id ? { ...tab, draft: { ...tab.draft, ...update } } : tab,
+        tab.id === id && !isLocked(tab.file)
+          ? {
+              ...tab,
+              draft: { ...tab.draft, ...update },
+              file:
+                tab.file?.failed?.status === 422 ||
+                tab.file?.failed?.status === 400
+                  ? { ...tab.file, failed: undefined, nextSave: undefined }
+                  : tab.file,
+            }
+          : tab,
       ),
     );
   }

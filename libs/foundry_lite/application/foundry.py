@@ -36,6 +36,7 @@ from foundry_lite.application.facades import (
     VirtualTableGateway,
     build_governed_release_workspace,
 )
+from foundry_lite.application.facades.sql_worksheets import SqlWorksheets
 from foundry_lite.application.foundry_lifecycle import FoundryRuntimeLifecycle
 from foundry_lite.application.model_catalog_bootstrap import ensure_model_catalog
 from foundry_lite.application.osdk import (
@@ -205,6 +206,7 @@ class FoundryLite:
             services.transform.code.reader, services.transform.code.command, services.transform.code.build
         )
         self.transforms = TransformPipeline(services.transform.entrypoint, services.transform.workspace)
+        self.worksheets = SqlWorksheets(services.sql_worksheets)
         self.pipelines = PipelineWorkspace(services.pipelines.entrypoint)
         self.resources = ResourceWorkspace(services.resources, services.quicksearch)
         self.ontology = _ontology_registry(services)

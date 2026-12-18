@@ -201,6 +201,7 @@ from foundry_lite.infrastructure.repositories import (
     SqlAlchemySemanticRowCacheRepository,
     SqlAlchemySourceManagementRepository,
     SqlAlchemySourceRegistryRepository,
+    SqlAlchemySqlWorksheetRepository,
     SqlAlchemyTransformRepository,
     SqlAlchemyVirtualTableRepository,
 )
@@ -762,6 +763,7 @@ def _data_dependencies(composition: _RuntimeComposition) -> DataDependencies:
         resource_catalog_repository=SqlAlchemyResourceCatalogRepository(engine),
         transform_repository=SqlAlchemyTransformRepository(engine),
         code_repository=SqlAlchemyCodeRepository(engine),
+        sql_worksheet_repository=SqlAlchemySqlWorksheetRepository(engine),
         materialization_repository=SqlAlchemyMaterializationRepository(engine),
         dataset_quality_repository=SqlAlchemyDatasetQualityRepository(engine),
         compute_adapter=composition.execution.compute,

@@ -23,8 +23,10 @@ type Props = {
   change: (update: Partial<SqlDraft>) => void;
   open?: (ref: string) => void;
   embedded?: boolean;
+  readOnly?: boolean;
   sidebar?: ReactNode;
   hideBrowser?: boolean;
+  onInsert?: () => void;
 };
 
 const narrow = window.matchMedia("(max-width: 820px)");
@@ -39,8 +41,10 @@ export function SqlWorkspace({
   change,
   open,
   embedded = false,
+  readOnly = false,
   sidebar,
   hideBrowser,
+  onInsert,
 }: Props) {
   const client = useFoundryLiteClient();
   const compact = useSyncExternalStore(onResize, () => narrow.matches);
@@ -79,7 +83,7 @@ export function SqlWorkspace({
   const columns = parseSchemaColumns(data?.schema ?? null);
   function insert(text: string, start?: number) {
     const input = editor.current;
-    if (!input) return;
+    if (!input || readOnly) return;
     input.setRangeText(
       text,
       start ?? input.selectionStart,
@@ -87,6 +91,7 @@ export function SqlWorkspace({
       "end",
     );
     change({ sql: input.value });
+    onInsert?.();
     input.focus();
   }
   function pin(id: string) {
@@ -108,40 +113,54 @@ export function SqlWorkspace({
           datasets={datasets}
           columns={columns}
           insert={insert}
+          readOnly={readOnly}
           embedded={embedded}
         />
       </ResizablePanel>
       <ResizableHandle withHandle />
       <ResizablePanel minSize="24%">
-        <SqlResults run={run} draft={draft} change={change} />
+        <SqlResults
+          readOnly={readOnly}
+          run={run}
+          draft={draft}
+          change={change}
+        />
       </ResizablePanel>
     </ResizablePanelGroup>
   );
   return (
-    <div className="code-workspace flex h-full min-h-0 min-w-0 overflow-hidden bg-card">
+    <div className="code-workspace relative flex h-full min-h-0 min-w-0 overflow-hidden bg-card">
       {!embedded && open && !hideBrowser && (
-        <aside className="flex h-full w-[clamp(218px,20vw,320px)] shrink-0 flex-col border-r max-md:w-[168px]">
-          <div className="min-h-0 flex-1">
-            <DatasetBrowser
-              datasets={datasets}
-              selected={selected}
-              select={select}
-              open={open}
-              insert={insert}
-              data={data}
-              error={catalog.error ?? (dataset ? details.error : null)}
-              loading={catalog.isLoading || (!!dataset && details.isLoading)}
-              reload={() => {
-                void catalog.reload();
-                if (dataset) void details.reload();
-              }}
-              pinned={!!version}
-              pin={pin}
-              atLimit={Object.keys(draft.versions).length >= 12}
-            />
-          </div>
-          {sidebar}
-        </aside>
+        <>
+          <button
+            className="absolute inset-0 z-10 bg-black/20 md:hidden"
+            aria-label="탐색기 닫기"
+            onClick={onInsert}
+          />
+          <aside className="flex h-full w-[clamp(218px,20vw,320px)] shrink-0 flex-col border-r bg-card max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:w-[min(90%,288px)] max-md:shadow-lg">
+            <div className="min-h-0 flex-1">
+              <DatasetBrowser
+                datasets={datasets}
+                selected={selected}
+                select={select}
+                open={open}
+                insert={insert}
+                data={data}
+                error={catalog.error ?? (dataset ? details.error : null)}
+                loading={catalog.isLoading || (!!dataset && details.isLoading)}
+                reload={() => {
+                  void catalog.reload();
+                  if (dataset) void details.reload();
+                }}
+                pinned={!!version}
+                pin={pin}
+                readOnly={readOnly}
+                atLimit={Object.keys(draft.versions).length >= 12}
+              />
+            </div>
+            {sidebar}
+          </aside>
+        </>
       )}
       <div className="min-w-0 flex-1">{work}</div>
     </div>

@@ -191,6 +191,11 @@ from foundry_lite.infrastructure.schema.sources import (
     source_syncs,
     virtual_tables,
 )
+from foundry_lite.infrastructure.schema.sql_worksheets import (
+    sql_worksheet_drafts,
+    sql_worksheet_versions,
+    sql_worksheets,
+)
 from foundry_lite.infrastructure.schema.transforms import (
     materialization_runs,
     materializations,
@@ -225,6 +230,9 @@ __all__ = [
     "code_review_events",
     "code_branch_checks",
     "code_tags",
+    "sql_worksheets",
+    "sql_worksheet_drafts",
+    "sql_worksheet_versions",
     "transform_runs",
     "transforms",
     "dead_letter_events",

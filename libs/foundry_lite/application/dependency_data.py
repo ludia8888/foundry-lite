@@ -28,6 +28,7 @@ from foundry_lite.application.ports.code_repository import CodeRepository
 from foundry_lite.application.ports.ontology_branch_repository import OntologyBranchRepository
 from foundry_lite.application.ports.ontology_definition_reader import OntologyDefinitionReader
 from foundry_lite.application.ports.pipeline_execution_repository import PipelineExecutionRepository
+from foundry_lite.application.ports.sql_worksheet_repository import SqlWorksheetRepository
 from foundry_lite.application.ports.transform_source_store import TransformSourceStore
 
 
@@ -40,6 +41,7 @@ class DataDependencies:
     resource_catalog_repository: ResourceCatalogRepository
     transform_repository: TransformRepository
     code_repository: CodeRepository
+    sql_worksheet_repository: SqlWorksheetRepository
     materialization_repository: MaterializationRepository
     dataset_quality_repository: DatasetQualityRepository
     compute_adapter: ComputeAdapter
@@ -79,6 +81,10 @@ class DataDependencyAccessors:
     @property
     def code_repository(self) -> CodeRepository:
         return self.data.code_repository
+
+    @property
+    def sql_worksheet_repository(self) -> SqlWorksheetRepository:
+        return self.data.sql_worksheet_repository
 
     @property
     def transform_repository(self) -> TransformRepository:

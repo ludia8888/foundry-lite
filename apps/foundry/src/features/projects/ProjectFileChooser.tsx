@@ -13,6 +13,7 @@ import {
   Folder,
   FolderPlus,
   Search,
+  FileCode2,
   Waypoints,
   X,
 } from "lucide-react";
@@ -135,6 +136,7 @@ export function ProjectFileChooser({
   feedback,
   reload,
 }: Props) {
+  const FileIcon = resourceType === "sql_worksheet" ? FileCode2 : Waypoints;
   const saving = option.kind === "save";
   const [name, rename] = useState(saving ? option.initialName : "");
   const [search, find] = useState("");
@@ -375,7 +377,7 @@ export function ProjectFileChooser({
                 selected === f.rid && "bg-blue-50 text-blue-700",
               )}
             >
-              <Waypoints className="size-4 shrink-0" />
+              <FileIcon className="size-4 shrink-0" />
               <span className="truncate">{f.displayName}</span>
               <span className="ml-auto max-w-56 truncate text-[11px] text-slate-500">
                 {broad

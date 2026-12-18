@@ -139,6 +139,8 @@ def resource_request(
         or "lineageDocument" in metadata
     ):
         raise ValidationFailed("use the lineage files endpoint")
+    if source_surface.strip() == "sql_worksheet" or resource_type.strip() == "sql_worksheet":
+        raise ValidationFailed("use the SQL worksheets endpoint")
     if "referenceTarget" in metadata:
         raise ValidationFailed("reference targets are managed by the project")
     return {
