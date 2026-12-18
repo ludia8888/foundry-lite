@@ -1,3 +1,4 @@
+import { PipelineReview } from "./PipelineReview";
 import { useState } from "react";
 import {
   Hammer,
@@ -138,6 +139,7 @@ export function ImpactWorkspace({ repo }: RepoProps) {
             <button
               title="빌드 새로고침"
               onClick={() => {
+                void repo.reload();
                 void impact.reload();
                 if (buildId) void result.reload();
               }}
@@ -197,95 +199,92 @@ export function ImpactWorkspace({ repo }: RepoProps) {
               시점입니다.
             </p>
           )}
-          {pipeline && (
-            <div className="flex flex-wrap gap-2 border-b bg-muted/50 p-4">
-              {rows.map((r) => (
-                <button
-                  className="cr-btn"
-                  key={r.node.apiName}
-                  onClick={() => setFocus(r.node.apiName)}
-                >
-                  {r.node.inputs.join(", ")} → {r.node.datasetRef}
-                </button>
-              ))}
+          {pipeline && rows.length > 0 && (
+            <PipelineReview
+              repo={repo}
+              rows={rows}
+              selected={selected}
+              select={setFocus}
+            />
+          )}
+          {!pipeline && (
+            <div className="overflow-x-auto">
+              <table className="cr-impact-table min-w-[700px]">
+                <thead>
+                  <tr>
+                    <th>데이터셋</th>
+                    <th>{branch.name}</th>
+                    <th>main · 분기 시점</th>
+                    <th>열 변경</th>
+                    <th>품질 검사</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => {
+                    const n = row.node;
+                    const open = selected === n.apiName;
+                    return (
+                      <tr key={n.apiName} className={open ? "bg-muted/60" : ""}>
+                        <td>
+                          <button
+                            className="cr-link flex items-center gap-2 text-left"
+                            aria-expanded={open}
+                            onClick={() => setFocus(open ? "" : n.apiName)}
+                          >
+                            {open ? (
+                              <ChevronDown size={13} />
+                            ) : (
+                              <ChevronRight size={13} />
+                            )}
+                            <Table2 size={14} />
+                            <span>
+                              {n.datasetRef}
+                              <span className="block text-[11px] text-muted-foreground">
+                                {n.apiName}.sql
+                              </span>
+                            </span>
+                          </button>
+                        </td>
+                        <td>
+                          <SideStatus row={row} side="head" />
+                          {row.pair.head &&
+                            " · " +
+                              row.pair.head.rowCount.toLocaleString() +
+                              "행"}
+                        </td>
+                        <td>
+                          <SideStatus row={row} side="base" />
+                          {row.pair.base &&
+                            " · " +
+                              row.pair.base.rowCount.toLocaleString() +
+                              "행"}
+                        </td>
+                        <td>
+                          <DeltaLabel row={row} />
+                        </td>
+                        <td>
+                          {row.pair.head
+                            ? row.pair.head.checks.filter(
+                                (c) => c.status === "PASS",
+                              ).length +
+                              " / " +
+                              n.checks.length +
+                              " 통과"
+                            : n.checks.length + "개 규칙"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
-          <div className="overflow-x-auto">
-            <table className="cr-impact-table min-w-[700px]">
-              <thead>
-                <tr>
-                  <th>데이터셋</th>
-                  <th>{branch.name}</th>
-                  <th>main · 분기 시점</th>
-                  <th>열 변경</th>
-                  <th>품질 검사</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => {
-                  const n = row.node;
-                  const open = selected === n.apiName;
-                  return (
-                    <tr key={n.apiName} className={open ? "bg-muted/60" : ""}>
-                      <td>
-                        <button
-                          className="cr-link flex items-center gap-2 text-left"
-                          aria-expanded={open}
-                          onClick={() => setFocus(open ? "" : n.apiName)}
-                        >
-                          {open ? (
-                            <ChevronDown size={13} />
-                          ) : (
-                            <ChevronRight size={13} />
-                          )}
-                          <Table2 size={14} />
-                          <span>
-                            {n.datasetRef}
-                            <span className="block text-[11px] text-muted-foreground">
-                              {n.apiName}.sql
-                            </span>
-                          </span>
-                        </button>
-                      </td>
-                      <td>
-                        <SideStatus row={row} side="head" />
-                        {row.pair.head &&
-                          " · " +
-                            row.pair.head.rowCount.toLocaleString() +
-                            "행"}
-                      </td>
-                      <td>
-                        <SideStatus row={row} side="base" />
-                        {row.pair.base &&
-                          " · " +
-                            row.pair.base.rowCount.toLocaleString() +
-                            "행"}
-                      </td>
-                      <td>
-                        <DeltaLabel row={row} />
-                      </td>
-                      <td>
-                        {row.pair.head
-                          ? row.pair.head.checks.filter(
-                              (c) => c.status === "PASS",
-                            ).length +
-                            " / " +
-                            n.checks.length +
-                            " 통과"
-                          : n.checks.length + "개 규칙"}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
           {!rows.length && <p className="p-4">커밋한 변경 사항이 없습니다.</p>}
           {rows
             .filter((r) => r.node.apiName === selected)
             .map((row) => (
               <ResultDetails
-                key={row.node.apiName + buildId + pipeline}
+                key={JSON.stringify([row.node.apiName, build?.id, pipeline])}
                 row={row}
                 repo={repo}
                 build={build}

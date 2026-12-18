@@ -652,8 +652,44 @@
       ],
       "gaps": [
         "Checks use up to 100 input rows from authorized serving versions and store no sample values. Only the checking actor in the same data scope can reopen detailed sample metrics.",
-        "A successful merge registers the approved definitions atomically. Publishing data still requires a build. Full branch builds, inherited permissions, external checks and individual file approvals are incomplete.",
+        "A successful merge registers the approved definitions atomically. Publishing data still requires a build. File decisions track personal progress and cannot authorize publication by themselves.",
         "Checks summarize changed SQL only. They do not certify downstream data, production expectations or Git synchronization."
+      ]
+    },
+    {
+      "id": "code-branch-impact",
+      "publicBehavior": "Review directly affected outputs and select downstream datasets with intermediates. Compare both sides of an isolated build, follow directed connections, inspect code, columns, checks and pinned inputs, and track each reviewer's file decisions.",
+      "sourceIds": [
+        "codeRepositoryImpact",
+        "branching",
+        "dataset-preview"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/api/foundry_lite_api/routers/code_repositories.py",
+        "libs/foundry_lite/application/services/code_build_service.py",
+        "libs/foundry_lite/application/services/code_build_plans.py",
+        "libs/foundry_lite/application/services/code_build_artifacts.py",
+        "libs/foundry_lite/application/services/code_build_views.py",
+        "libs/foundry_lite/application/services/code_review_service.py",
+        "packages/sdk-ts/src/generated.ts",
+        "apps/foundry/src/features/code/impact-model.ts",
+        "apps/foundry/src/features/code/pipeline-graph.ts",
+        "apps/foundry/src/features/code/components/ImpactWorkspace.tsx",
+        "apps/foundry/src/features/code/components/PipelineReview.tsx",
+        "apps/foundry/src/features/code/components/ResultDetails.tsx",
+        "apps/foundry/src/features/code/components/BuildPreview.tsx"
+      ],
+      "proofTests": [
+        "tests/integration/test_code_branch_builds.py",
+        "tests/contracts/test_code_repository_contract.py",
+        "tests/e2e-foundry/code-build-flow.spec.ts",
+        "tests/e2e-foundry/code-review-flow.spec.ts"
+      ],
+      "gaps": [
+        "The base is the branch point, not a moving target. SQL snapshot builds support up to 30 files with one fallback to pinned main inputs. Artifacts remain private to the build instead of creating public dataset branches.",
+        "A removed graph node represents a replaced output reference. File deletion, trash, markings diffs, external repositories and inaccessible placeholders are incomplete.",
+        "The graph compares declared inputs and outputs. It does not infer column lineage or verify production equivalence."
       ]
     }
   ]
