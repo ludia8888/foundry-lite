@@ -25,6 +25,7 @@ from foundry_lite.application.services.code_commands import (
     result,
 )
 from foundry_lite.application.services.code_source_service import CodeSourceService
+from foundry_lite.application.services.code_sync import reconcile, sync_plan
 from foundry_lite.domain.errors import ConflictDetected, PermissionDenied, ValidationFailed
 
 
@@ -40,22 +41,12 @@ class CodeBranchService(CoreService):
         if s.repo.branch_by_name(transaction=s.conn, tenant_id=s.ctx.tenant_id, name=name):
             raise ConflictDetected("a branch already has that name")
         branch_id = _new_id("branch")
-        if start.from_branch_id:
-            source = s.branch(start.from_branch_id)
-            if source["head_commit_id"] != start.from_commit_id:
-                raise ConflictDetected("the source branch moved before it could be copied")
-            parent = s.read_commit(source["id"], source["head_commit_id"])
-            ancestor = s.read_commit(source["id"], source["base_commit_id"])
-            for tree in (parent["files"], ancestor["files"]):
-                for file in tree.values():
-                    self.code_source_service._accessible_source(s.ctx, file, tree)
-            base = _save_commit(s, branch_id, None, ancestor["files"], "main", now)
-            head = _save_commit(s, branch_id, base["id"], parent["files"], "Fork " + source["name"], now)
-        elif start.from_commit_id:
-            raise ValidationFailed("a source branch must be specified")
-        else:
-            base = _save_commit(s, branch_id, None, self.code_source_service._copy_main(s), "main", now)
-            head = base
+        base_files, edits = self._initial_files(s, start)
+        base = _save_commit(s, branch_id, None, base_files, "main", now)
+        head = base
+        if edits is not None:
+            title = ("Sync " if start.sync else "Fork ") + s.branch(str(start.from_branch_id))["name"]
+            head = _save_commit(s, branch_id, base["id"], edits, title, now)
         row = CodeBranchRow(
             id=branch_id,
             tenant_id=s.ctx.tenant_id,
@@ -68,7 +59,32 @@ class CodeBranchService(CoreService):
             updated_at=now,
         )
         s.repo.insert_branch(transaction=s.conn, record=row)
-        return result(row, "created", branch_id, row["status"], now)
+        return result(row, "synchronized" if start.sync else "created", branch_id, row["status"], now)
+
+    def _initial_files(
+        self, s: CodeSession, start: BranchStart
+    ) -> tuple[dict[str, CodeFileSnapshot], dict[str, CodeFileSnapshot] | None]:
+        if not start.from_branch_id:
+            if start.from_commit_id or start.sync:
+                raise ValidationFailed("a source branch must be specified")
+            return self.code_source_service._copy_main(s), None
+        source = s.branch(start.from_branch_id)
+        if source["head_commit_id"] != start.from_commit_id:
+            raise ConflictDetected("the source branch moved before it could be copied")
+        parent = s.read_commit(source["id"], source["head_commit_id"])
+        ancestor = s.read_commit(source["id"], source["base_commit_id"])
+        for tree in (parent["files"], ancestor["files"]):
+            for file in tree.values():
+                self.code_source_service._accessible_source(s.ctx, file, tree)
+        if not start.sync:
+            return ancestor["files"], parent["files"]
+        s.require_head(Head(source["id"], parent["id"]))
+        main = self.code_source_service._copy_main(s)
+        plan = sync_plan(ancestor, parent, main)
+        files = reconcile(plan, parent, main, start.sync)
+        for file in files.values():
+            self.code_source_service._accessible_source(s.ctx, file, files)
+        return main, files
 
     def _commit(self, s: CodeSession, head: Head, change: FileChange, now: str) -> CommandReceipt:
         before = s.require_head(head)

@@ -3,6 +3,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { BranchSync } from "./BranchSync";
 import { useState } from "react";
 import {
   Archive,
@@ -298,6 +299,7 @@ export function BranchActions({
       )}
       {mine && (
         <div className="ml-auto flex gap-1">
+          {b.status === "open" && <BranchSync repo={repo} branch={b} />}
           <button
             title={b.name + " 태그 만들기"}
             className="ide-icon"

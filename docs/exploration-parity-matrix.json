@@ -599,7 +599,7 @@
     },
     {
       "id": "code-branch-commit-tag",
-      "publicBehavior": "Start from main or copy an existing branch. Navigate checked-in SQL, inspect prior commits and pin significant revisions as immutable tags.",
+      "publicBehavior": "Start from main or copy an existing branch. Navigate checked-in SQL, inspect prior commits and pin significant revisions as immutable tags. Inspect branch checks and pull requests and create a separate branch from an existing one.",
       "sourceIds": [
         "codeRepositoryNavigation",
         "codeRepositoryBranches"
@@ -613,17 +613,22 @@
         "libs/foundry_lite/application/services/code_reader.py",
         "apps/foundry/src/features/code/use-code-tabs.ts",
         "apps/foundry/src/features/code/components/RepositoryLists.tsx",
-        "apps/foundry/src/features/code/components/RepositoryNavigation.tsx"
+        "apps/foundry/src/features/code/components/RepositoryNavigation.tsx",
+        "libs/foundry_lite/application/services/code_sync.py",
+        "apps/foundry/src/features/code/components/BranchSync.tsx"
       ],
       "proofTests": [
         "tests/contracts/test_code_repository_contract.py",
         "tests/integration/test_code_repositories.py",
-        "tests/e2e-foundry/code-review-flow.spec.ts"
+        "tests/e2e-foundry/code-review-flow.spec.ts",
+        "tests/e2e-foundry/code-build-flow.spec.ts",
+        "tests/sdk/request_contract.mjs"
       ],
       "gaps": [
         "The implementation stores SQL trees, tags and pull requests inside Foundry-lite. It is not a Git remote or a general-purpose code host.",
         "The workspace is tenant-wide, limited to 500 SQL files per branch, 20 changed files and 200 recent branches, requests or tags in the browser. Only owners edit open branches. Archiving is permanent and retains the history.",
-        "The default branch keeps direct SQL saves for backwards compatibility. Branch protection settings and enforced naming conventions are incomplete."
+        "The default branch keeps direct SQL saves for backwards compatibility. Branch protection settings and enforced naming conventions are incomplete.",
+        "Foundry-lite synchronization creates a separate branch on the latest visible main tree. It checks the original head and main fingerprint and requires file-level choices. It does not rewrite history, perform line-level Git rebases or transfer prior approvals."
       ]
     },
     {

@@ -54,9 +54,9 @@ class CodeCommandService(CoreService):
     def create_code_branch(self, start: BranchStart, *, ctx: RequestContext, idempotency_key: str) -> CommandReceipt:
         return self._write(
             ctx,
-            "create",
+            "sync" if start.sync else "create",
             idempotency_key,
-            asdict(start),
+            {k: v for k, v in asdict(start).items() if k != "sync" or v is not None},
             lambda s, now: self.code_branch_service._create(s, start, now),
         )
 

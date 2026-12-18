@@ -2472,6 +2472,10 @@ await expectSdkCall("code.getBranch", () =>
   client.code.getBranch("branchId 1", "commit/1"), {
   path: "/api/code/branches/branchId%201?commitId=commit%2F1",
 });
+await expectSdkCall("code.getBranch", () =>
+  client.code.getBranch("branchId 1", "commit/1", true), {
+  path: "/api/code/branches/branchId%201?commitId=commit%2F1&includeSync=true",
+});
 await expectSdkCall("code.getFile", () =>
   client.code.getFile("branchId 1", "apiName 1", "commit/1"), {
   path: "/api/code/branches/branchId%201/files/apiName%201?commitId=commit%2F1",

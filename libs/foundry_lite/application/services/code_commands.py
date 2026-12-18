@@ -15,12 +15,21 @@ OPEN_PULL_STATES = frozenset({"open", "changes_requested", "approved"})
 
 
 @dataclass(frozen=True)
+class SyncChoice:
+    """Bind file resolutions to one observed main tree."""
+
+    expected_main: str
+    resolutions: dict[str, str]
+
+
+@dataclass(frozen=True)
 class BranchStart:
     """Start on main, or copy the head and the original merge base of a named branch."""
 
     name: str
     from_branch_id: str | None = None
     from_commit_id: str | None = None
+    sync: SyncChoice | None = None
 
 
 @dataclass(frozen=True)

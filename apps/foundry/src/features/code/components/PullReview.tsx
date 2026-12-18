@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ErrorState } from "@/components/shared/ErrorState";
+import { BranchSync } from "./BranchSync";
 import { FileReview } from "./FileReview";
 import { ImpactWorkspace } from "./ImpactWorkspace";
 import { isOpen, shortId, timeLabel } from "../use-review-workspace";
@@ -66,6 +67,9 @@ export function PullReview({ repo }: RepoProps) {
           <span className="ml-auto text-muted-foreground">
             {p.author} · {timeLabel(p.createdAt)}
           </span>
+          {open && mine && hasConflict && data?.canEdit && (
+            <BranchSync repo={repo} branch={branch} />
+          )}
           {open && mine && (
             <button
               className="cr-btn"

@@ -10,8 +10,9 @@ from foundry_lite.application.ports.code_repository import (
     CodePullRow,
 )
 from foundry_lite.application.services.base import CoreService
-from foundry_lite.application.services.code_commands import OPEN_PULL_STATES, CodeSession, changed_names
+from foundry_lite.application.services.code_commands import OPEN_PULL_STATES, CodeSession, Head, changed_names
 from foundry_lite.application.services.code_source_service import CodeSourceService
+from foundry_lite.application.services.code_sync import sync_plan
 from foundry_lite.application.services.transform_workspace_service import SqlFile, TransformWorkspaceService
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import NotFound, PermissionDenied
@@ -128,7 +129,9 @@ class CodeReader(CoreService):
         latest = checks[0] if checks and checks[0]["commit_id"] == branch["head_commit_id"] else None
         return {**branch_payload(branch), "check": check_payload(latest) if latest else None}
 
-    def get_code_branch(self, branch_id: str, *, ctx: RequestContext, commit_id: str | None = None) -> Payload:
+    def get_code_branch(
+        self, branch_id: str, *, ctx: RequestContext, commit_id: str | None = None, include_sync: bool = False
+    ) -> Payload:
         """Read the chosen tree with its bounded commit history and authorized checks."""
         self.transform_workspace_service._access(ctx)
         with self.engine.begin() as conn:
@@ -145,17 +148,47 @@ class CodeReader(CoreService):
             files = self._files(ctx, selected)
             visible = {str(f["apiName"]) for f in files}
             return {
+                "sync": self._sync_preview(session, base, selected) if include_sync else None,
                 "branch": branch_payload(branch),
                 "commit": commit_payload(selected),
                 "files": files,
                 "changed": [n for n in changed_names(base, selected) if n in visible],
                 "checks": [self._check(session, c) for c in checks],
                 "commits": [commit_payload(c) for c in history],
-                "canEdit": not commit_id
-                and branch["owner_user_id"] == ctx.actor_user_id
-                and branch["status"] == "open"
-                and self.policy.decide(ctx, "pipeline:write").allowed,
+                "canEdit": not commit_id and self._can_edit_branch(ctx, branch),
             }
+
+    def _can_edit_branch(self, ctx: RequestContext, branch: CodeBranchRow) -> bool:
+        return (
+            branch["owner_user_id"] == ctx.actor_user_id
+            and branch["status"] == "open"
+            and self.policy.decide(ctx, "pipeline:write").allowed
+        )
+
+    def _sync_preview(self, session: CodeSession, base: CodeCommitRow, head: CodeCommitRow) -> Payload:
+        """Compare a visible head to main without freezing sources or changing a branch."""
+        self.policy.require(session.ctx, "pipeline:write")
+        session.require_head(Head(head["branch_id"], head["id"]))
+        sources = self.code_source_service
+        sources._validated_changes(session, base, head, allow_empty=True)
+        main = sources._main_tree(session)
+        plan = sync_plan(base, head, main)
+        return {
+            "expectedMain": plan.revision,
+            "incoming": plan.incoming,
+            "local": plan.local,
+            "conflicts": [
+                {
+                    "apiName": name,
+                    "main": sources._file(session.ctx, main[name], main),
+                    "branch": sources._file(session.ctx, head["files"][name], head["files"]),
+                    "base": sources._file(session.ctx, base["files"][name], base["files"])
+                    if name in base["files"]
+                    else None,
+                }
+                for name in plan.conflicts
+            ],
+        }
 
     def _files(self, ctx: RequestContext, commit: CodeCommitRow) -> list[Payload]:
         """Hide inaccessible SQL files without exposing their names or counts."""

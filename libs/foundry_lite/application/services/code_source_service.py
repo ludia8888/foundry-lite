@@ -59,6 +59,9 @@ class CodeSourceService(CoreService):
         return CodeFileSnapshot(row={**row, "entrypoint": artifact.entrypoint}, revision=sql_revision(row, sql))
 
     def _copy_main(self, session: CodeSession) -> dict[str, CodeFileSnapshot]:
+        return self._main_tree(session, should_freeze=True)
+
+    def _main_tree(self, session: CodeSession, *, should_freeze: bool = False) -> dict[str, CodeFileSnapshot]:
         rows = self.transform_repository.list_transforms(transaction=session.conn, tenant_id=session.ctx.tenant_id)
         files: dict[str, CodeFileSnapshot] = {}
         for row in rows:
@@ -72,7 +75,9 @@ class CodeSourceService(CoreService):
                 continue
             if len(files) >= 500:
                 raise ValidationFailed("repository exceeds 500 visible SQL files")
-            files[row["api_name"]] = self._freeze(row, sql)
+            files[row["api_name"]] = (
+                self._freeze(row, sql) if should_freeze else CodeFileSnapshot(row=row, revision=sql_revision(row, sql))
+            )
         return files
 
     def _accessible_source(

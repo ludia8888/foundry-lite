@@ -2122,7 +2122,14 @@ export type CodeBuild = CodeBuildSummary & {
   inputs:Record<string,{versionId:string;columns:string[];rowCount:number}>;
 };
 export type CodeHead = { expectedCommit: string };
-export type CodeBranchCreate = { name: string; fromBranchId?: string; fromCommitId?: string };
+export type CodeSyncChoice = {expectedMain:string;resolutions:Record<string,"main"|"branch">};
+export type CodeSyncPreview = {
+  expectedMain:string;incoming:string[];local:string[];
+  conflicts:{apiName:string;base:TransformSqlFile|null;main:TransformSqlFile;branch:TransformSqlFile}[];
+};
+export type CodeBranchCreate = {
+  name: string; fromBranchId?: string; fromCommitId?: string; sync?:CodeSyncChoice;
+};
 export type CodeFileCommit = CodeHead & Omit<TransformSqlRegisterRequest, "expectedRevision"> & {
   message: string;
 };
@@ -2170,6 +2177,7 @@ export type CodeCommit = {
   id: string; message: string; author: string; createdAt: string; parentId: string | null;
 };
 export type CodeBranchDetails = {
+  sync?: CodeSyncPreview|null;
   branch: CodeBranch; commit: CodeCommit; canEdit: boolean; commits: CodeCommit[];
   files: { apiName: string; revision: string; outputDatasetRef: string }[]; changed: string[];
   checks: (CodeCheck & {evidence: CodeCheckEvidence[]})[];
@@ -5140,7 +5148,7 @@ export type FoundryLiteGeneratedClient = {
     exploreOutput(branchId:string,buildId:string,
       payload:DatasetExplorationQuery & {version:string}):Promise<DatasetExplorationResult>;
     workspace(): Promise<CodeWorkspace>;
-    getBranch(branchId: string, commitId?: string): Promise<CodeBranchDetails>;
+    getBranch(branchId: string, commitId?: string, includeSync?: boolean): Promise<CodeBranchDetails>;
     getFile(branchId: string, apiName: string, commitId?: string): Promise<TransformSqlFile>;
     getPullRequest(pullId: string): Promise<CodePullDetails>;
     createBranch(
@@ -9068,10 +9076,11 @@ export function createFoundryLiteClient(clientOptions: FoundryLiteClientOptions)
           method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),
         });
       },
-      getBranch: (branchId, commitId) => {
+      getBranch: (branchId, commitId, includeSync) => {
         const url = `/api/code/branches/${encodeURIComponent(branchId)}`;
         const suffix = commitId ? '?commitId=' + encodeURIComponent(commitId) : '';
-        return request<CodeBranchDetails>(url + suffix);
+        const sync = includeSync ? (suffix ? '&' : '?') + 'includeSync=true' : '';
+        return request<CodeBranchDetails>(url + suffix + sync);
       },
       getFile: (branchId, apiName, commitId) => {
         const url = `/api/code/branches/${encodeURIComponent(branchId)}/files/` +

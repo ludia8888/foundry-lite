@@ -51,8 +51,10 @@ class CodeRepositories:
     def list_repository(self, *, ctx: RequestContext) -> Payload:
         return self._reader.list_code_repository(ctx=ctx)
 
-    def get_branch(self, branch_id: str, *, ctx: RequestContext, commit_id: str | None = None) -> Payload:
-        return self._reader.get_code_branch(branch_id, ctx=ctx, commit_id=commit_id)
+    def get_branch(
+        self, branch_id: str, *, ctx: RequestContext, commit_id: str | None = None, include_sync: bool = False
+    ) -> Payload:
+        return self._reader.get_code_branch(branch_id, ctx=ctx, commit_id=commit_id, include_sync=include_sync)
 
     def get_file(self, branch_id: str, api_name: str, *, ctx: RequestContext, commit_id: str | None = None) -> SqlFile:
         return self._reader.get_code_file(branch_id, api_name, ctx=ctx, commit_id=commit_id)

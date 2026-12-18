@@ -13,7 +13,7 @@ from foundry_lite.domain.context import demo_admin_context
 from foundry_lite.infrastructure import schema as db
 from foundry_lite_api import runtime
 from foundry_lite_api.main import app
-from sqlalchemy import select
+from sqlalchemy import Connection, select
 
 from tests.conftest import prepare_indexed_demo
 
@@ -274,3 +274,82 @@ def test_concurrent_commits_and_retried_review_serialize_the_active_tree(api: Te
         left, right = pool.map(repeat, [1, 2])
     assert left == right
     assert len(api.get(pull).json()["events"]) == 1
+
+
+def test_sync_reconciles_on_a_new_branch_with_fresh_review_and_exactly_once_receipt(
+    api: TestClient, foundry: FoundryLite
+) -> None:
+    url, base = branch(api)
+    original = api.get(MAIN).json()
+    props = {k: original[k] for k in ("apiName", "inputs", "outputDatasetRef", "mode", "checks")}
+    local = original["sql"] + "\n-- branch version"
+    head = commit(api, url, base, {**props, "sql": local, "message": "Local edit"})
+    head = commit(api, url, head, FILE)
+    pull = propose(api, url, head)
+    post(api, url + "/checks", head)
+    post(api, pull + "/reviews", {**head, "kind": "approve"}, headers=REVIEWER)
+    request = {"name": "sync-orders", "fromBranchId": url.split("/")[-1], "fromCommitId": head["expectedCommit"]}
+    preview = url + "?includeSync=true"
+    before = api.get(preview).json()["sync"]
+    assert before["local"] == ["clean_orders", "sales_review"] and before["conflicts"] == []
+    assert api.get(preview, headers=REVIEWER).status_code == 403
+    assert api.get(preview, headers={"X-User-ID": "other-author"}).status_code == 403
+    assert api.get(preview, headers={"X-Tenant-ID": "other-tenant"}).status_code == 404
+    remote = original["sql"] + "\n-- incoming version"
+    post(api, "/api/transforms/sql", {**props, "sql": remote, "expectedRevision": original["revision"]})
+    post(api, BASE, {**request, "sync": {"expectedMain": before["expectedMain"], "resolutions": {}}}, status=409)
+    incoming = api.get(preview).json()["sync"]
+    assert incoming["conflicts"][0]["main"]["sql"] == remote
+    assert incoming["conflicts"][0]["base"]["sql"] == original["sql"]
+    assert incoming["conflicts"][0]["branch"]["sql"] == local
+    assert "entrypoint" not in str(incoming)
+    sync = {"expectedMain": incoming["expectedMain"], "resolutions": {"clean_orders": "branch"}}
+    post(api, BASE, {**request, "sync": {**sync, "resolutions": {}}}, status=400)
+    post(api, BASE, {**request, "sync": sync}, headers={"X-User-ID": "other-author"}, status=403)
+    payload = {**request, "sync": sync}
+    receipt = post(api, BASE, payload, key="sync-once")
+    assert post(api, BASE, payload, key="sync-once") == receipt
+    post(api, BASE, {**payload, "name": "another"}, key="sync-once", status=409)
+    copied = BASE + "/" + receipt["branchId"]
+    assert api.get(copied).json()["checks"] == []
+    assert api.get(copied + "/files/clean_orders").json()["sql"] == local
+    assert api.get(copied + "/files/sales_review").json()["sql"] == NEW_SQL
+    assert api.get(copied + "/impact").json()["nodes"][0]["isStale"] is False
+    assert api.get(pull).json()["pullRequest"]["status"] == "approved"
+    assert api.get(url).json()["branch"]["commitId"] == head["expectedCommit"]
+    assert api.get(MAIN).json()["sql"] == remote
+    alternate = {**sync, "resolutions": {"clean_orders": "main"}}
+    other = post(api, BASE, {**request, "name": "choose-main", "sync": alternate})
+    assert api.get(BASE + "/" + other["branchId"]).json()["changed"] == ["sales_review"]
+    with foundry.engine.begin() as conn:
+        assert isinstance(conn, Connection)
+        for table in (db.audit_events, db.outbox_events):
+            events = conn.execute(select(table).where(table.c.event_type == "code.synchronized")).mappings().all()
+            assert len(events) == 2
+            assert "branch version" not in str(events)
+
+
+def test_sync_preserves_disjoint_edits_and_rejects_moved_head(api: TestClient) -> None:
+    url, base = branch(api)
+    original = api.get(MAIN).json()
+    props = {k: original[k] for k in ("apiName", "inputs", "outputDatasetRef", "mode", "checks")}
+    post(
+        api,
+        "/api/transforms/sql",
+        {**props, "sql": original["sql"] + "\n-- incoming", "expectedRevision": original["revision"]},
+    )
+    preview = api.get(url + "?includeSync=true").json()["sync"]
+    assert preview["incoming"] == ["clean_orders"] and preview["local"] == []
+    request = {
+        "name": "sync-disjoint",
+        "fromBranchId": url.split("/")[-1],
+        "fromCommitId": base["expectedCommit"],
+        "sync": {"expectedMain": preview["expectedMain"], "resolutions": {}},
+    }
+    head = commit(api, url, base, FILE)
+    post(api, BASE, request, status=409)
+    result = post(api, BASE, {**request, "fromCommitId": head["expectedCommit"]})
+    copied = BASE + "/" + result["branchId"]
+    assert api.get(copied).json()["changed"] == ["sales_review"]
+    assert api.get(copied + "/files/clean_orders").json()["sql"].endswith("-- incoming")
+    assert api.get(url + "/files/clean_orders").json()["sql"] == original["sql"]

@@ -178,3 +178,71 @@ test("failed full builds retain evidence without serving partial results and can
   await expect(page.getByRole("button", { name: /· 실패 / })).toHaveCount(2);
   expect(await source()).toEqual(original);
 });
+test("file conflicts need explicit choices and sync preserves the original review", async ({
+  page,
+}) => {
+  const post = async (path: string, data: object) => {
+    const response = await page.request.post(api + path, {
+      headers: { ...headers, "Idempotency-Key": randomUUID() },
+      data,
+    });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return response.json();
+  };
+  const name = "sync_" + randomUUID().replaceAll("-", "");
+  const source = {
+    apiName: name,
+    inputs: { orders: "clean.orders" },
+    outputDatasetRef: "reports." + name,
+    sql: "select order_id from {{ input('clean.orders') }}",
+  };
+  await post("transforms/sql", source);
+  const start = await post("code/branches", { name });
+  const branch = "code/branches/" + start.branchId;
+  const local = source.sql + " limit 2";
+  const remote = source.sql + " limit 1";
+  const edit = await post(branch + "/commits", {
+    ...source,
+    sql: local,
+    message: "Local limit",
+    expectedCommit: start.commitId,
+  });
+  const pull = await post(branch + "/pull-requests", {
+    title: name,
+    expectedCommit: edit.commitId,
+  });
+  await post("transforms/sql", { ...source, sql: remote });
+  await page.goto(
+    "/code?view=review&branchId=" +
+      start.branchId +
+      "&pullId=" +
+      pull.resourceId,
+  );
+  await expect(page.getByText("main 충돌", { exact: true })).toBeVisible();
+  await button(page, name + " 동기화").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("충돌 1건")).toBeVisible();
+  await expect(dialog).toContainText(local);
+  await expect(dialog).toContainText(remote);
+  await dialog.getByLabel("새 브랜치 이름").fill(name + "_updated");
+  const submit = button(page, "동기화한 브랜치 만들기");
+  await expect(submit).toBeDisabled();
+  await dialog.getByLabel(/내 변경 사용/).check();
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "SQL 편집기" })).toHaveValue(
+    local,
+  );
+  const newId = new URL(page.url()).searchParams.get("branchId");
+  expect(newId).toBeTruthy();
+  expect(newId).not.toBe(start.branchId);
+  const previous = await page.request.get(
+    api + "code/pull-requests/" + pull.resourceId,
+    { headers },
+  );
+  expect((await previous.json()).pullRequest.commitId).toBe(edit.commitId);
+  const file = await page.request.get(api + "transforms/" + name + "/source", {
+    headers,
+  });
+  expect((await file.json()).sql).toBe(remote);
+});

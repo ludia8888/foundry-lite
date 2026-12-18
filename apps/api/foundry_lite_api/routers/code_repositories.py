@@ -15,6 +15,7 @@ from foundry_lite.application.services.code_commands import (
     FileChange,
     Head,
     Proposal,
+    SyncChoice,
     Tag,
 )
 from foundry_lite.application.services.code_reader import Payload
@@ -30,9 +31,19 @@ from foundry_lite_api.schemas_dataset_preview import ExploreDatasetRequest
 router = APIRouter()
 
 
+class SyncRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_main: str = Field(alias="expectedMain", min_length=1, max_length=128)
+    resolutions: dict[str, Literal["main", "branch"]] = Field(max_length=20)
+
+    def choice(self) -> SyncChoice:
+        return SyncChoice(self.expected_main, dict(self.resolutions))
+
+
 class BranchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     name: str = Field(min_length=1, max_length=96)
+    sync: SyncRequest | None = None
     from_branch_id: str | None = Field(default=None, alias="fromBranchId", min_length=1, max_length=120)
     from_commit_id: str | None = Field(default=None, alias="fromCommitId", min_length=1, max_length=120)
 
@@ -157,10 +168,13 @@ def workspace_code(request: Request) -> Payload:
 def get_branch_code(
     request: Request,
     branch_id: str,
+    include_sync: bool = Query(default=False, alias="includeSync"),
     commit_id: str | None = Query(default=None, alias="commitId", min_length=1, max_length=120),
 ) -> Payload:
     try:
-        return runtime.foundry.code.get_branch(branch_id, commit_id=commit_id, ctx=_ctx(request))
+        return runtime.foundry.code.get_branch(
+            branch_id, commit_id=commit_id, ctx=_ctx(request), include_sync=include_sync
+        )
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
 
@@ -194,7 +208,12 @@ def create_branch_code(
 ) -> CommandReceipt:
     try:
         return runtime.foundry.code.create_branch(
-            BranchStart(payload.name, payload.from_branch_id, payload.from_commit_id),
+            BranchStart(
+                payload.name,
+                payload.from_branch_id,
+                payload.from_commit_id,
+                payload.sync.choice() if payload.sync else None,
+            ),
             ctx=_ctx(request),
             idempotency_key=idempotency_key,
         )
