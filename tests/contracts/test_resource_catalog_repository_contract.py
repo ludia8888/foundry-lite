@@ -221,6 +221,19 @@ def _check_project_operations(repo: SqlAlchemyResourceCatalogRepository, tx: Any
     assert not repo.list_project_grants(**opts, project_id=project_id)
 
 
+def _check_command_cas(repo: SqlAlchemyResourceCatalogRepository, tx: Any) -> None:
+    key = {"tenant_id": "second-tenant", "scope": "resources.register", "idempotency_key": "resource-key"}
+    record = repo.idempotency_record(transaction=tx, **key)
+    assert record is not None
+    opts = {"transaction": tx, "response_payload": {"status": "done"}, "now": "2026-07-05T00:00:01Z"}
+    assert not repo.update_idempotency_response(record={**record, "tenant_id": _TENANT}, **opts)
+    assert not repo.update_idempotency_response(record={**record, "request_hash": "changed"}, **opts)
+    assert repo.update_idempotency_response(record=record, **opts)
+    assert not repo.update_idempotency_response(record=record, **opts)
+    current = repo.idempotency_record(transaction=tx, **key)
+    assert current is not None and current["response_payload"] == {"status": "done"}
+
+
 def _assert_resource_catalog_round_trip(engine: Engine) -> None:
     repo = SqlAlchemyResourceCatalogRepository(engine)
     ctx = RequestContext(tenant_id=_TENANT, actor_user_id="owner-a", roles=("admin",))
@@ -242,6 +255,7 @@ def _assert_resource_catalog_round_trip(engine: Engine) -> None:
     _assert_catalog(seed, read)
     with _txn(engine) as tx:
         _check_project_operations(repo, tx, seed)
+        _check_command_cas(repo, tx)
 
 
 def test_resource_catalog_repository_round_trip_sqlite() -> None:

@@ -382,6 +382,29 @@ class SqlAlchemyResourceCatalogRepository:
             )
         )
 
+    def update_idempotency_response(
+        self,
+        *,
+        transaction: Any,
+        record: ResourceIdempotencyRow,
+        response_payload: Mapping[str, object],
+        now: str,
+    ) -> bool:
+        table = db.resource_idempotency_records
+        result = transaction.execute(
+            update(table)
+            .where(
+                table.c.tenant_id == record["tenant_id"],
+                table.c.id == record["id"],
+                table.c.scope == record["scope"],
+                table.c.idempotency_key == record["idempotency_key"],
+                table.c.request_hash == record["request_hash"],
+                table.c.updated_at == record["updated_at"],
+            )
+            .values(response_payload=dict(response_payload), updated_at=now)
+        )
+        return bool(result.rowcount == 1)
+
     def existing_resource_candidates(self, *, transaction: Any, tenant_id: str) -> list[ResourceCandidate]:
         return existing_candidates(transaction, tenant_id)
 

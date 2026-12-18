@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
+from foundry_lite.application.services.aip.fde_pilot_generation import Generation, current_component, generation
 from foundry_lite.application.services.aip.fde_pilot_operating import (
     OntologyReleaseReader,
     active_application_coordinates,
@@ -21,6 +22,7 @@ from foundry_lite.application.services.aip.fde_pilot_osdk_bundle import (
 )
 from foundry_lite.application.services.aip.fde_pilot_plan import (
     build_preview_pilot_plan,
+    compile_pilot_branch,
     normalized_pilot_plan,
     pilot_identifier,
 )
@@ -32,7 +34,6 @@ from foundry_lite.application.services.aip.fde_tool_result import (
 from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.dataset.ingest import DatasetIngestService
 from foundry_lite.application.services.dataset.registry import DatasetRegistryService
-from foundry_lite.application.services.ontology_branch_diff import parse_resource_map, serialize_resource_map
 from foundry_lite.application.services.ontology_branch_service import OntologyBranchService
 from foundry_lite.application.services.osdk_application_service import OsdkApplicationService
 from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
@@ -73,17 +74,31 @@ class FdePilotService(CoreService):
         project_id: str | None = None,
     ) -> dict[str, object]:
         selected_project = self._project(ctx, plan, idempotency_key, project_id) if project_id is not None else None
-        existing = self._existing_bundle(ctx, idempotency_key)
-        if existing is not None:
-            if project_id is not None and _mapping(existing.get("project"), "project").get("id") != project_id:
-                raise ConflictDetected("pilot generation key belongs to another project")
-            return self._replayed_application(ctx, existing, idempotency_key)
         normalized = normalized_pilot_plan(plan)
-        project = selected_project or self._project(ctx, normalized, idempotency_key, None)
-        seed = self._seed(ctx, normalized, idempotency_key)
-        branch = self._ontology_branch(ctx, normalized, idempotency_key)
+        with generation(self.resource_catalog_service, ctx, normalized, idempotency_key, project_id) as (
+            attempt,
+            existing,
+        ):
+            if existing is not None:
+                return self._replayed_application(ctx, existing, idempotency_key)
+            project = selected_project or self._project(ctx, normalized, idempotency_key, None)
+            return self._build(ctx, normalized, project, idempotency_key, attempt)
+
+    def _build(
+        self,
+        ctx: RequestContext,
+        normalized: JsonObject,
+        project: JsonObject,
+        idempotency_key: str,
+        attempt: Generation,
+    ) -> dict[str, object]:
+        seed = self._seed(ctx, normalized, idempotency_key, attempt)
+        saved = attempt.checkpoint().get("branch")
+        branch = self._ontology_branch(ctx, normalized, idempotency_key, saved)
+        attempt.checkpoint(branch=branch)
         application = self._application(ctx, normalized, idempotency_key)
         bundle = _bundle(normalized, project, seed, branch, application, idempotency_key)
+        attempt.checkpoint()
         resource = self._register_pilot_resource(ctx, normalized, project, application, bundle, idempotency_key)
         role_mapping = self._ensure_creator_role_mapping(ctx, bundle, idempotency_key)
         workshop_resource = self._ensure_workshop_resource(ctx, bundle, idempotency_key)
@@ -123,8 +138,8 @@ class FdePilotService(CoreService):
         workshop_resource = self._ensure_workshop_resource(ctx, bundle, idempotency_key)
         return {
             **bundle,
-            "roleMapping": role_mapping,
-            "workshopResource": workshop_resource,
+            "roleMapping": current_component(self.resource_catalog_service, ctx, role_mapping),
+            "workshopResource": current_component(self.resource_catalog_service, ctx, workshop_resource),
             "isReplayed": True,
         }
 
@@ -254,16 +269,6 @@ class FdePilotService(CoreService):
         )
         return _mapping(result.get("resource"), "workshop.resource")
 
-    def _existing_bundle(self, ctx: RequestContext, key: str) -> dict[str, object] | None:
-        resources = self.resource_catalog_service.list_resources(
-            project_id=None, folder_id=None, include_trashed=False, ctx=ctx
-        )
-        for item in _mapping_items(resources.get("items")):
-            metadata = item.get("metadata")
-            if isinstance(metadata, Mapping) and metadata.get("pilotIdempotencyKey") == key:
-                return {str(name): value for name, value in metadata.items()}
-        return None
-
     def _project(self, ctx: RequestContext, plan: JsonObject, key: str, project_id: str | None) -> dict[str, object]:
         if project_id is not None:
             result = self.resource_catalog_service.get_project(project_id, minimum_role="editor", ctx=ctx)
@@ -280,20 +285,28 @@ class FdePilotService(CoreService):
         )
         return _mapping(result.get("project"), "project")
 
-    def _seed(self, ctx: RequestContext, plan: JsonObject, key: str) -> dict[str, object]:
+    def _seed(self, ctx: RequestContext, plan: JsonObject, key: str, attempt: Generation) -> dict[str, object]:
         seed = _mapping(plan.get("seed"), "seed")
         datasets = _mapping_items(seed.get("datasets"))
-        results = [self._seed_dataset(ctx, item, key) for item in datasets]
+        results = []
+        for item in datasets:
+            versions = _mapping(attempt.checkpoint().get("seeds", {}), "seeds")
+            pinned = versions.get(required_text(item, "datasetRef"))
+            result = self._seed_dataset(ctx, item, key, pinned)
+            attempt.checkpoint(seed=result)
+            results.append(result)
         primary = results[0]
         row_count = sum(required_integer(item.get("rowCount"), "seed.rowCount") for item in results)
         return {**primary, "datasets": results, "rowCount": row_count}
 
-    def _seed_dataset(self, ctx: RequestContext, seed: JsonObject, key: str) -> dict[str, object]:
+    def _seed_dataset(self, ctx: RequestContext, seed: JsonObject, key: str, pinned: object) -> dict[str, object]:
         dataset_ref = required_text(seed, "datasetRef")
         primary_key = _text_list(seed.get("primaryKey"), "seed.primaryKey")
         rows = _mapping_items(seed.get("rows"))
         self.dataset_registry_service.ensure_dataset(dataset_ref, primary_key=primary_key, ctx=ctx)
         replay = self._seed_replay(ctx, dataset_ref, key, len(rows))
+        if pinned is not None and (not replay or replay.get("versionId") != pinned):
+            raise ConflictDetected("the Pilot dataset changed during recovery")
         if replay is not None:
             return {**replay, "recordApiName": seed.get("recordApiName")}
         commit = self.dataset_ingest_service.sync_rows_batch(
@@ -330,20 +343,21 @@ class FdePilotService(CoreService):
             "versionId": transaction.get("committed_version_id"),
         }
 
-    def _ontology_branch(self, ctx: RequestContext, plan: JsonObject, key: str) -> dict[str, object]:
+    def _ontology_branch(self, ctx: RequestContext, plan: JsonObject, key: str, saved: object) -> dict[str, object]:
+        if isinstance(saved, Mapping):
+            branch_id = str(saved["id"])
+            detail = self.ontology_branch_service.get_branch(branch_id, ctx=ctx)
+            if detail["status"] != "open" or detail["contentFingerprint"] != saved["contentFingerprint"]:
+                raise ConflictDetected("the Pilot branch changed during recovery")
+            return {**dict(saved), "diff": self.ontology_branch_service.branch_diff(branch_id, ctx=ctx)}
         branch = self.ontology_branch_service.create_branch(
             name=f"pilot-{plan['slug']}", idempotency_key=f"{key}:ontology-branch", ctx=ctx
         )
         branch_id = str(branch["id"])
         detail = self.ontology_branch_service.get_branch(branch_id, ctx=ctx)
-        resources = parse_resource_map(required_text(detail, "yamlText"))
-        for entry in _mapping_items(plan.get("ontologyResources")):
-            kind = required_text(entry, "kind")
-            definition = _mapping(entry.get("definition"), "ontology resource definition")
-            resources[(kind, required_text(definition, "apiName"))] = definition
         updated = self.ontology_branch_service.update_branch_content(
             branch_id,
-            yaml_text=serialize_resource_map(resources),
+            yaml_text=compile_pilot_branch(detail, plan),
             expected_fingerprint=required_text(detail, "contentFingerprint"),
             ctx=ctx,
         )

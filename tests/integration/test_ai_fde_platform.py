@@ -25,7 +25,7 @@ from foundry_lite.domain.errors import ValidationFailed
 from foundry_lite.infrastructure import schema as db
 from foundry_lite.infrastructure.auth import HeaderTrustAuthProvider, JwtOidcAuthConfig, JwtOidcAuthProvider
 from foundry_lite_api import runtime as api_runtime
-from foundry_lite_api.builder_mcp_ui import DOMAIN_OS_RESOURCE_URI
+from foundry_lite_api.builder_mcp_ui import BUILDER_CONFIRMATION_RESOURCE_URI, DOMAIN_OS_RESOURCE_URI
 from foundry_lite_api.main import app
 from foundry_lite_api.routers import builder_mcp as builder_mcp_router
 from sqlalchemy import func, select, update
@@ -847,9 +847,7 @@ def test_builder_mcp_enforces_initialize_and_json_rpc_wire_lifecycle(foundry: An
     assert "Mcp-Session-Id" not in reinitialized.headers
     assert initialized.status_code == 202 and initialized.content == b""
     assert initialized_with_null_id.json()["error"]["code"] == -32600
-    assert resource_list.json()["result"]["resources"][0]["uri"] == (
-        "ui://foundry-lite/builder-confirmation-v2-670562894313.html"
-    )
+    assert resource_list.json()["result"]["resources"][0]["uri"] == BUILDER_CONFIRMATION_RESOURCE_URI
     assert unknown_notification.status_code == 400 and unknown_notification.content == b""
     assert invalid_cursor.json()["error"]["code"] == -32602
     assert "nextCursor" not in complete_list.json()["result"]

@@ -252,6 +252,15 @@ class ResourceCatalogRepository(Protocol):
         now: str,
     ) -> None: ...
 
+    def update_idempotency_response(
+        self,
+        *,
+        transaction: TransactionContext,
+        record: ResourceIdempotencyRow,
+        response_payload: ResourceJson,
+        now: str,
+    ) -> bool: ...
+
     def existing_resource_candidates(
         self, *, transaction: TransactionContext, tenant_id: str
     ) -> list[ResourceCandidate]: ...

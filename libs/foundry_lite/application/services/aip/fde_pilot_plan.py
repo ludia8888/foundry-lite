@@ -16,7 +16,8 @@ from foundry_lite.application.services.aip.fde_domain_os_blueprint import (
 )
 from foundry_lite.application.services.aip.fde_pilot_osdk_bundle import consumer_osdk_plan
 from foundry_lite.application.services.aip.fde_tool_result import FdePlatformToolError, required_text
-from foundry_lite.domain.errors import ValidationFailed
+from foundry_lite.application.services.ontology_branch_diff import parse_resource_map, serialize_resource_map
+from foundry_lite.domain.errors import ConflictDetected, ValidationFailed
 
 JsonObject = Mapping[str, object]
 
@@ -88,6 +89,22 @@ def compilable_pilot_plan(app_name: str, slug: str, identifier: str, blueprint: 
         "ci": {"commands": ["pnpm consumer-osdk:check", "pnpm typecheck", "pnpm test", "pnpm build"]},
         "requiredApprovals": ["pilot.application.generate"],
     }
+
+
+def compile_pilot_branch(detail: JsonObject, plan: JsonObject) -> str:
+    """Compose the proposed overlay without replacing an independent edit to the same resource."""
+    base = parse_resource_map(required_text(detail, "baseYamlText"))
+    resources = parse_resource_map(required_text(detail, "yamlText"))
+    for entry in _items(plan.get("ontologyResources")):
+        definition = entry.get("definition")
+        if not isinstance(definition, Mapping):
+            raise ValidationFailed("invalid Pilot ontology resource")
+        key = (required_text(entry, "kind"), required_text(definition, "apiName"))
+        current = resources.get(key)
+        if current != base.get(key) and current != definition:
+            raise ConflictDetected("the Pilot branch has an independent edit", details={"apiName": key[1]})
+        resources[key] = dict(definition)
+    return serialize_resource_map(resources)
 
 
 def _items(value: object) -> list[JsonObject]:

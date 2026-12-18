@@ -83,19 +83,10 @@ export function useAipWorkspace() {
   );
   const generatePilot = useFoundryLiteMutation<
     AipPilotApplicationBundle,
-    AipPilotPlan
+    { plan: AipPilotPlan; key: string }
   >(
-    (plan) =>
-      client.aip.pilot.generate(
-        { plan },
-        {
-          idempotencyKey: idempotencyKey(
-            "aip-pilot-generate",
-            plan.slug,
-          ),
-        },
-      ),
-    { lockKey: (plan) => `aip:pilot:generate:${plan.slug}` },
+    ({ plan, key }) => client.aip.pilot.generate({ plan }, { idempotencyKey: key }),
+    { lockKey: ({ plan }) => `aip:pilot:generate:${plan.slug}` },
   );
 
   // 에이전트 실행 + 연결된 operations run detail (근거 evidence 동시 로드).
