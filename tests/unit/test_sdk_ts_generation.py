@@ -210,7 +210,11 @@ def test_sdk_generator_emits_typed_order_and_action_contract() -> None:
     assert "sourceLocator?: Record<string, unknown> | null;" in generated
     assert "pipelines: {" in generated
     assert "nodeTypes(): Promise<{ schemaVersion: 2; items: PipelineNodeDescriptorPayload[] }>;" in generated
-    assert "updateGraph(branchId: string, payload: PipelineGraphUpdateRequest): Promise<PipelineBranch>;" in generated
+    assert (
+        "updateGraph(branchId: string, payload: PipelineGraphUpdateRequest, "
+        "options: { idempotencyKey: string }): Promise<PipelineBranch>;"
+    ) in generated
+    assert 'requireIdempotencyKey(options?.idempotencyKey, "pipelines.branches.updateGraph")' in generated
     assert "suggestCasts(branchId: string, nodeId: string): Promise<Record<string, unknown>>;" in generated
     assert "create(branchId: string, payload: PipelinePreviewRunCreateRequest" in generated
     assert "options: { idempotencyKey: string }): Promise<PipelinePreviewRun>;" in generated
