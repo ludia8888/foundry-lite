@@ -4,14 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from foundry_lite.application import core_discovery_services as discovery
 from foundry_lite.application.core_discovery_services import (
     DatasetLineageService,
-    LineageFileService,
     OntologySearchService,
     QuicksearchService,
-    SqlObjectService,
-    SqlWorksheetService,
-    create_discovery_services,
 )
 from foundry_lite.application.core_service_dependencies import pipeline_dependencies as _pipeline_dependencies
 from foundry_lite.application.core_service_groups import (
@@ -202,9 +199,10 @@ class CoreServices:
     record_dlq: RecordDlqService
     quicksearch: QuicksearchService
     dataset_lineage: DatasetLineageService
-    lineage_files: LineageFileService
-    sql_objects: SqlObjectService
-    sql_worksheets: SqlWorksheetService
+    ontology_discovery: discovery.OntologyDiscoveryService
+    lineage_files: discovery.LineageFileService
+    sql_objects: discovery.SqlObjectService
+    sql_worksheets: discovery.SqlWorksheetService
     resources: ResourceCatalogService
     runtime_evidence: RuntimeEvidenceService
     runtime: RuntimeService
@@ -223,7 +221,7 @@ def _new_core_services(dependencies: CoreDependencies) -> CoreServices:
     model_gateway = build_service(ModelGatewayService, dependencies)
     return CoreServices(
         **_shared_core_services(dependencies),
-        **create_discovery_services(dependencies),
+        **discovery.create_discovery_services(dependencies),
         runtime_evidence=build_service(RuntimeEvidenceService, dependencies),
         action=ActionServices.create(dependencies),
         action_effects=build_service(ActionEffectDeliveryService, dependencies),
@@ -315,6 +313,7 @@ def _core_service_items(services: CoreServices) -> list[CoreService]:
         *services.object_store.items(),
         *services.ontology.items(),
         services.ontology_search,
+        services.ontology_discovery,
         *services.osdk_applications.items(),
         services.osdk_oauth_client_credentials,
         services.osdk_oauth_sessions,

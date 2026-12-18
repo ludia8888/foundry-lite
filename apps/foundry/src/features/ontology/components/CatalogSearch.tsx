@@ -3,6 +3,7 @@ import {
   X,
   ArrowRight,
   ListFilter,
+  Grid2X2,
   TextCursorInput,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -215,7 +216,11 @@ export function CatalogSearch({ entries, filter, onFilter, openEntry }: Props) {
             >
               {entry && (
                 <>
-                  <ResourceKindIcon kind={entry.kind} className="size-9" />
+                  {entry.kind === "group" ? (
+                    <Grid2X2 className="size-9 text-teal-600" />
+                  ) : (
+                    <ResourceKindIcon kind={entry.kind} className="size-9" />
+                  )}
                   <h3 className="text-base font-semibold break-words">
                     {entry.name}
                   </h3>
@@ -282,6 +287,8 @@ function ResultLabel({
       {" "}
       {item.property ? (
         <TextCursorInput className="size-6 shrink-0 rounded bg-sky-100 p-1 text-sky-800" />
+      ) : item.kind === "group" ? (
+        <Grid2X2 className="size-4 text-teal-600" />
       ) : (
         <ResourceKindIcon kind={item.kind} />
       )}
@@ -292,10 +299,16 @@ function ResultLabel({
         <p className="truncate text-[11px] text-muted-foreground">
           {item.property
             ? item.apiName + " 속성"
-            : RESOURCE_KIND_LABELS[item.kind]}{" "}
+            : item.kind === "group"
+              ? "그룹"
+              : RESOURCE_KIND_LABELS[item.kind]}{" "}
           · {info ? info[0] + " " : ""}
           <Highlight
-            value={info?.[1] ?? item.property ?? item.apiName}
+            value={
+              info?.[1] ??
+              item.property ??
+              (item.kind === "group" ? item.summary : item.apiName)
+            }
             text={text}
           />
         </p>

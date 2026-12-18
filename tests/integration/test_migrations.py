@@ -180,3 +180,41 @@ def test_create_all_bootstrap_stamps_head_and_stays_migration_compatible(tmp_pat
 
     # Must not raise "table already exists"; the DB is already at head.
     _upgrade_fresh_db(database_url)
+
+
+def test_dev_startup_does_not_preempt_pending_migrations(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'pending.db'}"
+    config = _migration_config(url)
+    command.upgrade(config, "b8d632ea045c")
+    engine = create_engine(url)
+    with pytest.raises(RuntimeError, match="Run Alembic migrations"):
+        db.create_database(engine)
+    assert not inspect(engine).has_table("ontology_type_groups")
+    command.upgrade(config, "head")
+    db.create_database(engine)
+    assert inspect(engine).has_table("ontology_type_groups")
+
+
+def test_discovery_upgrade_recognizes_matching_dev_bootstrap(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'local-discovery.db'}"
+    config = _migration_config(url)
+    command.upgrade(config, "b8d632ea045c")
+    engine = create_engine(url)
+    db.metadata.create_all(engine)  # Reproduce a development reload before the upgrade.
+    command.upgrade(config, "c9e743fb156d")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "c9e743fb156d"
+
+
+def test_discovery_upgrade_refuses_to_adopt_incompatible_local_table(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'local-drift.db'}"
+    config = _migration_config(url)
+    command.upgrade(config, "b8d632ea045c")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE ontology_type_groups (id VARCHAR PRIMARY KEY)"))
+    with pytest.raises(RuntimeError, match="Unexpected existing SQLite schema for ontology_type_groups"):
+        command.upgrade(config, "c9e743fb156d")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "b8d632ea045c"
+        assert [col["name"] for col in inspect(conn).get_columns("ontology_type_groups")] == ["id"]

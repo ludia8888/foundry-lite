@@ -228,6 +228,57 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "ontology.discover",
+      "route": "GET /api/ontology/discover",
+      "productArea": "ontology",
+      "sdkSurface": "ontology.discover",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Only the current user's preferences and groups from active projects with a live viewer grant are returned.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "ontology.saveDiscovery",
+      "route": "PUT /api/ontology/discover",
+      "productArea": "ontology",
+      "sdkSurface": "ontology.saveDiscovery",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Apply a personal favorite, visit or layout change. Check the active object types or group grants on every request, including retries. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "ontology.createTypeGroup",
+      "route": "POST /api/ontology/type-groups",
+      "productArea": "ontology",
+      "sdkSurface": "ontology.createTypeGroup",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Create a group only with ontology editing rights and a live editor grant on the requested project. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "ontology.updateTypeGroup",
+      "route": "PUT /api/ontology/type-groups/{group_id}",
+      "productArea": "ontology",
+      "sdkSurface": "ontology.updateTypeGroup",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Update group name, description and members with optimistic version checks and current permissions. A group cannot change projects. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "ontology.validate",
       "route": "POST /api/ontology/validate",
       "productArea": "ontology",

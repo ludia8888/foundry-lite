@@ -176,7 +176,16 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
                 ),
             ),
         ),
-        ontology=("catalog", "validate", "apply", "rollback"),
+        ontology=(
+            "catalog",
+            "validate",
+            "apply",
+            "rollback",
+            "discover",
+            "saveDiscovery",
+            "createTypeGroup",
+            "updateTypeGroup",
+        ),
         insights=(
             OperationClientSurface(
                 "reviews",

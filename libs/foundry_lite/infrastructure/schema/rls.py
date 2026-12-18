@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Table, text
+from sqlalchemy import Table, inspect, text
 from sqlalchemy.engine import Connection, Engine
 
 from foundry_lite.infrastructure.schema.base import POSTGRES_TENANT_SETTING, metadata
@@ -14,7 +14,12 @@ def tenant_rls_tables() -> tuple[Table, ...]:
 
 
 def create_database(engine: Engine) -> None:
-    metadata.create_all(engine)
+    tables = set(inspect(engine).get_table_names())
+    if "alembic_version" in tables and tables.intersection(metadata.tables):
+        if not tables.issuperset(metadata.tables):
+            raise RuntimeError("Database schema is incomplete. Run Alembic migrations before starting the application.")
+    else:
+        metadata.create_all(engine)
     apply_postgres_rls(engine)
     _stamp_migration_head_if_unversioned(engine)
 
@@ -31,10 +36,8 @@ def _stamp_migration_head_if_unversioned(engine: Engine) -> None:
     """
     from pathlib import Path
 
-    from sqlalchemy import inspect as sqlalchemy_inspect
-
     with engine.connect() as connection:
-        if sqlalchemy_inspect(connection).has_table("alembic_version"):
+        if inspect(connection).has_table("alembic_version"):
             return
         from alembic import command
         from alembic.config import Config

@@ -54,6 +54,7 @@ from foundry_lite_api.routers import (
     object_sets,
     objects,
     ontology,
+    ontology_discovery,
     ontology_mcp,
     operations,
     pipelines,
@@ -420,6 +421,7 @@ def metrics() -> Response:
 for resource_router in (
     datasets.router,
     ontology.router,
+    ontology_discovery.router,
     aip.router,
     media.router,
     objects.router,

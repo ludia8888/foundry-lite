@@ -4,7 +4,7 @@ import type {
   OntologyDraftProperty,
 } from "@foundry-lite/sdk/ontology-draft";
 import type { FoundryLiteOntologyObjectView } from "@foundry-lite/sdk/react";
-import { Eye, KeyRound, Pencil, PlusCircle } from "lucide-react";
+import { KeyRound, Pencil, PlusCircle } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { ontologyUrl } from "../lib/catalog-search";
@@ -41,7 +41,7 @@ function MetaRow({
   );
 }
 
-/** 우측 좁은 카드의 라벨↔값 행 (Status/Visibility/Index status/Edits). */
+/** 활성 카탈로그와 편집 가능 상태를 표시한다. */
 function StatusRow({
   label,
   children,
@@ -65,8 +65,6 @@ interface ObjectTypeOverviewFormProps {
   versionLabel: string | null;
   /** 브랜치가 열려 있으면 인라인 편집을 허용한다. */
   isEditable: boolean;
-  /** 선택된 브랜치가 없으면 인덱스가 아직 안 됨(경고 배지). */
-  isIndexedOnBranch: boolean;
   onUpdateObjectType: (
     patch: Partial<Omit<OntologyDraftObjectType, "apiName">>,
   ) => void;
@@ -85,7 +83,6 @@ export function ObjectTypeOverviewForm({
   catalog,
   versionLabel,
   isEditable,
-  isIndexedOnBranch,
   onUpdateObjectType,
   onSelectProperty,
   onRequestNewProperty,
@@ -154,32 +151,24 @@ export function ObjectTypeOverviewForm({
 
         <div className="space-y-3">
           <div className="rounded border bg-card p-4">
-            <StatusRow label="Status">
-              <span className="inline-flex items-center rounded bg-[#eff0f2] px-2 py-0.5 text-xs text-[#404854]">
-                활성
+            <StatusRow label="카탈로그">
+              <span className="inline-flex items-center rounded-sm bg-blue-50 px-2 py-0.5 text-xs text-blue-800">
+                {catalog?.status === "active"
+                  ? "활성"
+                  : (catalog?.status ?? "—")}
               </span>
             </StatusRow>
-            <StatusRow label="Visibility">
-              <span className="inline-flex items-center gap-1 rounded bg-[#ecf0fa] px-2 py-0.5 text-xs text-[#325caa]">
-                <Eye className="size-3" />
-                보통
-              </span>
+            <StatusRow label="정의 편집">
+              {isEditable ? "브랜치에서 가능" : "읽기 전용"}
             </StatusRow>
-            <StatusRow label="Index status">
-              {isIndexedOnBranch ? (
-                <span className="inline-flex items-center rounded bg-[#eff0f2] px-2 py-0.5 text-xs text-[#404854]">
-                  색인됨
-                </span>
-              ) : (
-                <span className="inline-flex items-center rounded bg-[#f4e7d6] px-2 py-0.5 text-xs text-[#8b5923]">
-                  브랜치에 색인 안 됨
-                </span>
-              )}
+            <StatusRow label="검색 가능한 속성">
+              {objectView?.searchableProperties.length ?? "—"}
             </StatusRow>
-            <StatusRow label="Edits">
-              <span className="inline-flex items-center rounded bg-[#eff0f2] px-2 py-0.5 text-xs text-[#8a9099]">
-                비활성
-              </span>
+            <StatusRow label="편집 가능한 속성">
+              {objectView?.editableProperties.length ?? "—"}
+            </StatusRow>
+            <StatusRow label="보안 등급이 있는 속성">
+              {objectView?.classifiedProperties.length ?? "—"}
             </StatusRow>
           </div>
           <div className="rounded border bg-card p-4">

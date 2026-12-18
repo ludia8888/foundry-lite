@@ -110,6 +110,7 @@ from foundry_lite.infrastructure.schema.ontology import (
     ontology_versions,
     property_types,
 )
+from foundry_lite.infrastructure.schema.ontology_discovery import ontology_discovery_preferences, ontology_type_groups
 from foundry_lite.infrastructure.schema.osdk import (
     mcp_rate_limit_windows,
     osdk_application_clients,
@@ -230,6 +231,8 @@ __all__ = [
     "code_review_events",
     "code_branch_checks",
     "code_tags",
+    "ontology_discovery_preferences",
+    "ontology_type_groups",
     "sql_worksheets",
     "sql_worksheet_drafts",
     "sql_worksheet_versions",

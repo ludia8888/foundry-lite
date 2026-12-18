@@ -12,6 +12,13 @@ from foundry_lite.application.ports import (
     OntologyValidationResult,
 )
 from foundry_lite.application.services.ontology_branch_service import OntologyBranchService
+from foundry_lite.application.services.ontology_discovery import (
+    DiscoveryChange,
+    DiscoveryHome,
+    DiscoveryReceipt,
+    TypeGroupChange,
+)
+from foundry_lite.application.services.ontology_discovery_service import OntologyDiscoveryService
 from foundry_lite.application.services.ontology_insights import (
     DEFAULT_USAGE_WINDOW_DAYS,
     OntologyResourceDependentsResult,
@@ -34,11 +41,24 @@ class OntologyRegistry:
         insights: OntologyInsightsService,
         proposals: OntologyProposalService,
         branches: OntologyBranchService,
+        discovery: OntologyDiscoveryService,
     ) -> None:
         self._ontology = ontology
         self._insights = insights
         self._proposals = proposals
         self._branches = branches
+        self._discovery = discovery
+
+    def get_discovery(self, *, ctx: RequestContext) -> DiscoveryHome:
+        return self._discovery.get_discovery(ctx=ctx)
+
+    def save_discovery(self, change: DiscoveryChange, *, ctx: RequestContext, idempotency_key: str) -> DiscoveryReceipt:
+        return self._discovery.save_discovery(change, ctx=ctx, idempotency_key=idempotency_key)
+
+    def save_type_group(
+        self, group_id: str | None, change: TypeGroupChange, *, ctx: RequestContext, idempotency_key: str
+    ) -> DiscoveryReceipt:
+        return self._discovery.save_type_group(group_id, change, ctx=ctx, idempotency_key=idempotency_key)
 
     def apply(self, yaml_path: str | Path, *, ctx: RequestContext | None = None) -> OntologyApplyResult:
         return self._ontology.apply_ontology(yaml_path, ctx=ctx)

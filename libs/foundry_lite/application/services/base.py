@@ -39,15 +39,18 @@ from foundry_lite.application.ports import (
     ActionRepository,
     AiEvalRepository,
     AiRunRepository,
+    BackupArtifactStore,
     ComputeAdapter,
     ConnectorAdapter,
     ConnectorRegistryRepository,
+    ContextProvider,
     DatasetQualityRepository,
     DatasetRepository,
     DatasetStorageAdapter,
     DatasetTransactionRepository,
     DatasetVersionRepository,
     MaterializationRepository,
+    McpRateLimiter,
     MetadataRepository,
     ObjectIndexRepository,
     ObjectIndexRowHashRepository,
@@ -63,18 +66,15 @@ from foundry_lite.application.ports import (
     WorkflowAdapter,
 )
 from foundry_lite.application.ports.action_notification_policy_repository import ActionNotificationPolicyRepository
-from foundry_lite.application.ports.backup_artifact_store import BackupArtifactStore
 from foundry_lite.application.ports.citation_source import CitationSourceVerifier
 from foundry_lite.application.ports.code_repository import CodeRepository
 from foundry_lite.application.ports.completion_model import CompletionModelAdapter
 from foundry_lite.application.ports.content_index import ContentIndexAdapter
-from foundry_lite.application.ports.context_provider import ContextProvider
 from foundry_lite.application.ports.embedding_model import EmbeddingModelAdapter
 from foundry_lite.application.ports.erasure_repository import ErasureRepository
 from foundry_lite.application.ports.external_media_reader import ExternalMediaReader
 from foundry_lite.application.ports.insight_review_repository import InsightReviewRepository
 from foundry_lite.application.ports.language_model import LanguageModelAdapter
-from foundry_lite.application.ports.mcp_rate_limiter import McpRateLimiter
 from foundry_lite.application.ports.media_access_cache_repository import MediaAccessCacheRepository
 from foundry_lite.application.ports.media_derivative_repository import MediaDerivativeRepository
 from foundry_lite.application.ports.media_preview_renderer import MediaPreviewRendererAdapter
@@ -85,6 +85,7 @@ from foundry_lite.application.ports.media_storage import MediaStorageAdapter
 from foundry_lite.application.ports.model_registry_repository import ModelRegistryRepository
 from foundry_lite.application.ports.oauth_session_repository import OAuthSessionRepository, OAuthTokenIssuer
 from foundry_lite.application.ports.ontology_branch_repository import OntologyBranchRepository
+from foundry_lite.application.ports.ontology_discovery_repository import OntologyDiscoveryRepository
 from foundry_lite.application.ports.osdk_application_repository import OsdkApplicationRepository
 from foundry_lite.application.ports.pipeline_repository import PipelineRepository
 from foundry_lite.application.ports.search_adapter import SearchAdapter
@@ -327,6 +328,7 @@ class CoreService:
     resource_catalog_repository: ResourceCatalogRepository
     transform_repository: TransformRepository
     code_repository: CodeRepository
+    ontology_discovery_repository: OntologyDiscoveryRepository
     sql_worksheet_repository: SqlWorksheetRepository
     transform_source_store: TransformSourceStore
     osdk_release_artifact_store: OsdkReleaseArtifactStore

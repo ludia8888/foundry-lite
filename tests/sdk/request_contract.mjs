@@ -588,6 +588,33 @@ await expectSdkCall(
 await expectSdkCall("ontology.catalog", () => client.ontology.catalog(), {
   path: "/api/ontology/catalog",
 });
+await expectSdkCall("ontology.discover", () => client.ontology.discover(), {
+  path: "/api/ontology/discover",
+});
+const discoveryChoice = { operation: "favoriteObject", objectType: "Order", isFavorite: true };
+const groupCreate = { projectId: "project", displayName: "Orders", expectedVersion: 0, objectTypes: ["Order"] };
+const groupUpdate = { ...groupCreate, expectedVersion: 1, objectTypes: ["Order", "Customer"] };
+await expectSdkCall("ontology.saveDiscovery", () =>
+  client.ontology.saveDiscovery(discoveryChoice, { idempotencyKey: "discover-1" }), {
+    path: "/api/ontology/discover", method: "PUT", body: discoveryChoice,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "discover-1" },
+  });
+assertMissingIdempotencyFailFast("ontology.saveDiscovery", () =>
+  client.ontology.saveDiscovery(discoveryChoice), "ontology.saveDiscovery");
+await expectSdkCall("ontology.createTypeGroup", () =>
+  client.ontology.createTypeGroup(groupCreate, { idempotencyKey: "discover-2" }), {
+    path: "/api/ontology/type-groups", method: "POST", body: groupCreate,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "discover-2" },
+  });
+assertMissingIdempotencyFailFast("ontology.createTypeGroup", () =>
+  client.ontology.createTypeGroup(groupCreate), "ontology.createTypeGroup");
+await expectSdkCall("ontology.updateTypeGroup", () =>
+  client.ontology.updateTypeGroup("group/1", groupUpdate, { idempotencyKey: "discover-3" }), {
+    path: "/api/ontology/type-groups/group%2F1", method: "PUT", body: groupUpdate,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "discover-3" },
+  });
+assertMissingIdempotencyFailFast("ontology.updateTypeGroup", () =>
+  client.ontology.updateTypeGroup("group/1", groupUpdate), "ontology.updateTypeGroup");
 await expectSdkCall("ontology.validate", () => client.ontology.validate({ yaml: "objectTypes: []" }), {
   path: "/api/ontology/validate",
   method: "POST",

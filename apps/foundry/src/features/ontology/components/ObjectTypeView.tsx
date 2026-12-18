@@ -16,7 +16,9 @@ import type {
   FoundryLiteOntologyObjectView,
 } from "@foundry-lite/sdk/react";
 import { useFoundryLiteProvidedOntologyResourceInsights } from "@foundry-lite/sdk/react";
-import { AlertTriangle, Pencil, PlusCircle, Puzzle, Star } from "lucide-react";
+import { AlertTriangle, PlusCircle, Puzzle } from "lucide-react";
+import type { DiscoveryModel } from "../lib/use-discovery";
+import { FavoriteButton, ObjectGroups } from "./DiscoveryPins";
 import { useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -51,8 +53,8 @@ interface ObjectTypeViewProps {
   isEditable: boolean;
   /** 상위 draft override가 base와 다르면 dirty (Advanced JSON 편집기용). */
   isDraftDirty: boolean;
-  /** 선택된 브랜치가 있으면 색인 상태 배지가 색인됨으로 바뀐다. */
-  isIndexedOnBranch: boolean;
+  discovery: DiscoveryModel;
+  onGroup: (id: string) => void;
   branchDetail: FoundryLiteOntologyBranchState;
   updateMutation: FoundryLiteOntologyBranchMutationsState["update"];
   onDraftChange: (yamlText: string) => void;
@@ -76,7 +78,8 @@ export function ObjectTypeView({
   yamlText,
   isEditable,
   isDraftDirty,
-  isIndexedOnBranch,
+  discovery,
+  onGroup,
   branchDetail,
   updateMutation,
   onDraftChange,
@@ -196,7 +199,11 @@ export function ObjectTypeView({
                 <span className="truncate text-[22px] font-medium leading-tight">
                   {displayName}
                 </span>
-                <Star className="size-4 text-muted-foreground" />
+                <FavoriteButton
+                  model={discovery}
+                  object={apiName}
+                  label={displayName}
+                />
               </div>
               <div className="text-xs text-muted-foreground">
                 Object type · {objectView?.propertyCount ?? 0} properties
@@ -209,13 +216,11 @@ export function ObjectTypeView({
                     {catalog?.objectTypes.length ?? 0}
                   </span>
                 </span>
-                <button
-                  type="button"
-                  className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
-                >
-                  <Pencil className="size-3" />
-                  Edit groups
-                </button>
+                <ObjectGroups
+                  model={discovery}
+                  open={onGroup}
+                  object={apiName}
+                />
               </div>
             </div>
           </div>
@@ -229,7 +234,6 @@ export function ObjectTypeView({
             catalog={catalog}
             versionLabel={versionLabel}
             isEditable={isEditable}
-            isIndexedOnBranch={isIndexedOnBranch}
             onUpdateObjectType={handleUpdateObjectType}
             onSelectProperty={(propertyApiName) => {
               setSelectedProperty(propertyApiName);

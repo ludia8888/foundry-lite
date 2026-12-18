@@ -473,7 +473,16 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
         "admin": ["reconcile"],
     }
     assert ts_surface["ontology"] == {
-        "_self": ["catalog", "validate", "apply", "rollback"],
+        "_self": [
+            "catalog",
+            "validate",
+            "apply",
+            "rollback",
+            "discover",
+            "saveDiscovery",
+            "createTypeGroup",
+            "updateTypeGroup",
+        ],
         "branches": {
             "_self": ["create", "list", "get", "update", "diff", "rebase", "propose", "abandon"],
             "actionTypes": ["list", "get", "create", "update", "delete"],
@@ -668,7 +677,16 @@ def test_sdk_generator_emits_pending_route_client_methods() -> None:
     surface = json.loads(sdk.render_client_surface_json(sdk.client_surface(ontology)))
 
     # SDK_CLIENT_SURFACE registry carries every new method.
-    assert surface["ontology"]["_self"] == ["catalog", "validate", "apply", "rollback"]
+    assert surface["ontology"]["_self"] == [
+        "catalog",
+        "validate",
+        "apply",
+        "rollback",
+        "discover",
+        "saveDiscovery",
+        "createTypeGroup",
+        "updateTypeGroup",
+    ]
     assert surface["ontology"]["proposals"] == [
         "submit",
         "list",

@@ -449,6 +449,7 @@ def _ontology_registry(services: CoreServices) -> OntologyRegistry:
         services.ontology.insights,
         services.ontology.proposals,
         services.ontology.branches,
+        services.ontology_discovery,
     )
 
 

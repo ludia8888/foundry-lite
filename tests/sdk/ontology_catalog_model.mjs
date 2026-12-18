@@ -90,6 +90,28 @@ for (const t of list) {
   assert.ok(homeSection(t));
 }
 console.log("Catalog matching, deep links and highlights checked");
+const grouped = catalogEntries(demo, tables, {
+  projects: [{ projectId: "project", displayName: "라임" }],
+  groups: [
+    {
+      id: "group_1",
+      displayName: "바다",
+      description: "여름 주문",
+      projectId: "project",
+      objectTypes: ["Order"],
+    },
+  ],
+});
+const groupResults = searchCatalog(grouped, "바다 라임");
+assert.deepEqual(
+  groupResults.map((match) => match.entry.kind),
+  ["group"],
+);
+assert.equal(resultCounts(groupResults).groups, 1);
+assert.equal(scopedMatches(groupResults, "groups")[0].entry.apiName, "group_1");
+assert.equal(scopedMatches(groupResults, "objectTypes").length, 0);
+assert.equal(searchCatalog(list, "바다 라임").length, 0);
+
 const matching = searchCatalog(list, "order");
 assert.equal(resultCounts(matching).objectTypes, 2);
 assert.deepEqual(

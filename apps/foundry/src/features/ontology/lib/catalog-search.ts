@@ -1,4 +1,8 @@
-import type { OntologyCatalog, SqlObjectCatalog } from "@foundry-lite/sdk";
+import type {
+  OntologyCatalog,
+  OntologyDiscovery,
+  SqlObjectCatalog,
+} from "@foundry-lite/sdk";
 import type {
   OntologyResourceKind,
   OntologySection,
@@ -10,7 +14,10 @@ export type Target = {
   apiName: string;
   property?: string;
 };
-export type CatalogEntry = Target & {
+export type SearchTarget =
+  | Target
+  | { kind: "group"; apiName: string; property?: never };
+export type CatalogEntry = SearchTarget & {
   key: string;
   name: string;
   fields: Array<[string, string]>;
@@ -61,6 +68,7 @@ export function ontologyUrl(target: Target, tab?: string) {
 export function catalogEntries(
   catalog: OntologyCatalog,
   objects?: SqlObjectCatalog,
+  home?: OntologyDiscovery | null,
 ) {
   const list: CatalogEntry[] = [];
   const ids = new Map(
@@ -154,6 +162,25 @@ export function catalogEntries(
       [["런타임", f.runtime]],
     );
   }
+  for (const group of home?.groups ?? []) {
+    const project =
+      home?.projects.find((p) => p.projectId === group.projectId)
+        ?.displayName ?? "";
+    const fields: Array<[string, string]> = [
+      ["이름", group.displayName],
+      ["프로젝트", project],
+      ["그룹 ID", group.id],
+    ];
+    if (group.description) fields.push(["설명", group.description]);
+    list.push({
+      kind: "group",
+      apiName: group.id,
+      name: group.displayName,
+      key: "group:" + group.id,
+      fields,
+      summary: project + " · 객체 타입 " + group.objectTypes.length + "개",
+    });
+  }
   return list;
 }
 
@@ -224,23 +251,28 @@ export function sectionOf(params: URLSearchParams): OntologySection {
 }
 export function resultCounts(
   matches: MatchedEntry[],
-): OntologySearchMatchCounts {
+): OntologySearchMatchCounts & { groups: number } {
   const counts = {
     objectTypes: 0,
     linkTypes: 0,
     actionTypes: 0,
     interfaces: 0,
     functionTypes: 0,
+    groups: 0,
   };
-  for (const { entry } of matches) counts[kinds[entry.kind]]++;
+  for (const { entry } of matches)
+    counts[entry.kind === "group" ? "groups" : kinds[entry.kind]]++;
   return counts;
 }
 export function scopedMatches(
   matches: MatchedEntry[],
-  section?: OntologySection,
+  section?: OntologySection | "groups",
 ) {
   if (!section) return matches;
-  return matches.filter(({ entry }) => kinds[entry.kind] === section);
+  return matches.filter(
+    ({ entry }) =>
+      (entry.kind === "group" ? "groups" : kinds[entry.kind]) === section,
+  );
 }
 export function objectIdentity(
   objects: SqlObjectCatalog | null | undefined,

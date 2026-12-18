@@ -20,6 +20,9 @@ import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CatalogSearch, SearchResults } from "./components/CatalogSearch";
 import { useCatalogNavigation } from "./lib/use-catalog-navigation";
+import { DiscoveryHome, DiscoveryState } from "./components/DiscoveryHome";
+import { TypeGroups } from "./components/TypeGroups";
+import { DiscoveryDialog } from "./components/DiscoveryDialog";
 import { ObjectSqlDock } from "./components/ObjectSqlDock";
 
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -71,7 +74,15 @@ export default function OntologyPage() {
     showMenu(false);
     setCheckedKeys(new Set());
   });
-  const { section, selectedRowKey } = nav;
+  const { section, selectedRowKey, discovery } = nav;
+  const discoveryProps = explorer.catalog
+    ? {
+        model: discovery,
+        catalog: explorer.catalog,
+        openGroup: nav.showGroups,
+        openObject: nav.openObject,
+      }
+    : null;
   const branches = useFoundryLiteProvidedOntologyBranches({ pageSize: 50 });
   const branchDetail = useFoundryLiteProvidedOntologyBranch(selectedBranchId);
   const branchDiff = useFoundryLiteProvidedOntologyBranchDiff(selectedBranchId);
@@ -148,8 +159,10 @@ export default function OntologyPage() {
     () =>
       section === "overview"
         ? []
-        : buildResourceRows(section, explorer, changedKeys, ""),
-    [section, explorer, changedKeys],
+        : buildResourceRows(section, explorer, changedKeys, "").filter(
+            (row) => !nav.members || nav.members.includes(row.apiName),
+          ),
+    [section, explorer, changedKeys, nav.members],
   );
   const selectedRow = useMemo(
     () =>
@@ -311,7 +324,9 @@ export default function OntologyPage() {
                   {nav.allResults
                     ? "검색 결과"
                     : section === "overview"
-                      ? "개요"
+                      ? nav.groupMode
+                        ? "그룹"
+                        : "홈 · Discover"
                       : RESOURCE_KIND_LABELS[SECTION_TO_KIND[section]]}
                 </span>
               </button>
@@ -337,6 +352,9 @@ export default function OntologyPage() {
                   section={section}
                   counts={navCounts}
                   matchCounts={nav.counts}
+                  groupMode={nav.groupMode}
+                  groupCount={discovery.home?.groups.length ?? 0}
+                  onGroups={nav.scopeGroups}
                   showAll={nav.allResults}
                   onShowAll={() => nav.filter(nav.search)}
                   onSelectSection={nav.select}
@@ -357,7 +375,8 @@ export default function OntologyPage() {
               yamlText={yamlText}
               isEditable={isBranchEditable}
               isDraftDirty={isDraftDirty}
-              isIndexedOnBranch={selectedBranchId !== null}
+              discovery={discovery}
+              onGroup={nav.showGroups}
               branchDetail={branchDetail}
               updateMutation={branchMutations.update}
               onDraftChange={setDraftOverride}
@@ -398,10 +417,35 @@ export default function OntologyPage() {
                   </button>
                 </section>
               ) : section === "overview" ? (
-                <OverviewSection
-                  catalog={explorer.catalog}
-                  propertyCount={propertyCount}
-                />
+                <>
+                  <DiscoveryState model={discovery} reload={explorer.reload}>
+                    {discoveryProps &&
+                      (nav.groupMode ? (
+                        <TypeGroups
+                          {...discoveryProps}
+                          selected={nav.groupId}
+                        />
+                      ) : (
+                        <DiscoveryHome
+                          {...discoveryProps}
+                          openCatalog={() => nav.select("objectTypes")}
+                        />
+                      ))}
+                  </DiscoveryState>
+                  {!nav.groupMode && (
+                    <details className="rounded-sm border bg-card p-3 text-xs">
+                      <summary className="cursor-pointer font-medium">
+                        온톨로지 개요와 변경 절차
+                      </summary>
+                      <div className="mt-3">
+                        <OverviewSection
+                          catalog={explorer.catalog}
+                          propertyCount={propertyCount}
+                        />
+                      </div>
+                    </details>
+                  )}
+                </>
               ) : (
                 <div className="flex items-start gap-3 max-xl:flex-col-reverse max-xl:items-stretch">
                   <ResourceTable
@@ -414,6 +458,16 @@ export default function OntologyPage() {
                       RESOURCE_KIND_LABELS[SECTION_TO_KIND[section]]
                     }
                     rows={rows}
+                    grouping={
+                      section === "objectTypes"
+                        ? {
+                            model: discovery,
+                            filter: nav.groupFilter,
+                            onFilter: nav.filterByGroup,
+                            open: nav.showGroups,
+                          }
+                        : undefined
+                    }
                     search=""
                     isLoading={false}
                     error={null}
@@ -462,6 +516,14 @@ export default function OntologyPage() {
                 onOntologyChanged={handleOntologyChanged}
               />
             </main>
+          )}
+          {explorer.catalog && (
+            <DiscoveryDialog
+              key={explorer.catalog.ontologyVersionId}
+              model={discovery}
+              catalog={explorer.catalog}
+              onSaved={nav.showGroups}
+            />
           )}
           <NewObjectTypeDialog
             open={isNewObjectTypeOpen}
