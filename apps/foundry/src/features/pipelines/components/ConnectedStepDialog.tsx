@@ -24,10 +24,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  canonicalizeGraphForSave,
   nodeDatasetRef,
   nodeLabel,
-  withLayoutPositions,
   type PipelineCanvasGraph,
   type PipelineCanvasNode,
   type PositionsByNodeId,
@@ -43,8 +41,11 @@ import {
   type ConnectedEdit,
   type StepForm,
 } from "../connected-step";
-import { FieldMapping, PairInputs } from "./StepOptions";
-import { PreviewPanel } from "./PreviewPanel";
+import { FieldMapping } from "./StepOptions";
+import { PairInputs } from "./PairInputs";
+import { ConnectedPreview } from "./ConnectedPreview";
+import { stepInputs, restoreLink } from "../step-inputs";
+import { emptyLink } from "../join-columns";
 
 const icons = {
   select_cast: Columns3,
@@ -80,6 +81,23 @@ export function StepTrigger({
         sideOffset={5}
         onClick={(event) => event.stopPropagation()}
       >
+        {(node.type === "join" || node.type === "union") && (
+          <>
+            <DropdownMenuItem
+              className="text-xs"
+              onSelect={() =>
+                choose({
+                  kind: node.type === "join" ? "join" : "union",
+                  sourceId: node.id,
+                  editing: true,
+                })
+              }
+            >
+              {node.type === "join" ? "이 결합 편집" : "행 합치기 편집"}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         {(Object.keys(STEP_LABELS) as StepKind[]).map((kind) => {
           const Icon = icons[kind];
           return (
@@ -116,38 +134,34 @@ export function ConnectedStepDialog({
   request,
   branchId,
   pipelineId,
-  source,
+  source: selected,
   graph,
   positions,
   descriptors,
   apply,
   cancel,
 }: ConnectedStepDialogProps) {
-  const { kind } = request;
+  const { kind, editing } = request;
+  const [initialGraph] = useState(graph);
+  const prior = editing ? stepInputs(graph, selected.id) : [];
+  const source = prior[0] ?? selected;
   const template = useMemo(
-    () => stepTemplate(graph, descriptors, pipelineId, kind),
-    [graph, descriptors, pipelineId, kind],
+    () =>
+      editing ? selected : stepTemplate(graph, descriptors, pipelineId, kind),
+    [graph, descriptors, pipelineId, kind, editing, selected],
   );
   const [form, setForm] = useState<StepForm>(() => ({
-    label: STEP_LABELS[kind],
+    label: editing ? nodeLabel(selected) : STEP_LABELS[kind],
     output: template ? (nodeDatasetRef(template) ?? "") : "",
     columns: initialFields(source),
-    link: { secondId: "", leftKey: "", rightKey: "", joinType: "inner" },
+    link: editing ? restoreLink(selected, prior) : emptyLink(),
   }));
   const [preview, setPreview] = useState(false);
-  const [stale, setStale] = useState(false);
+  const [rejected, setStale] = useState(false);
+  const stale = rejected || graph !== initialGraph;
   const { edit, error } = useMemo(
     () => planConnectedStep(graph, positions, source, template, kind, form),
     [graph, positions, source, template, kind, form],
-  );
-  const previewGraph = useMemo(
-    () =>
-      edit && preview
-        ? canonicalizeGraphForSave(
-            withLayoutPositions(edit.next, edit.positions),
-          )
-        : null,
-    [edit, preview],
   );
   const control =
     "mt-1 h-8 w-full min-w-0 rounded-sm border bg-white px-2 text-xs";
@@ -175,18 +189,12 @@ export function ConnectedStepDialog({
           </DialogTitle>
         </div>
         <DialogDescription className="border-b px-4 py-2 text-xs">
-          미리보기로 결과를 확인할 수 있습니다. 적용하면 이 단계와 연결이 초안에
-          함께 추가됩니다.
+          {editing
+            ? "입력과 결과를 다시 확인한 뒤 적용하면 기존 단계와 연결을 함께 수정합니다."
+            : "미리보기로 결과를 확인할 수 있습니다. 적용하면 이 단계와 연결이 초안에 함께 추가됩니다."}
         </DialogDescription>
         {preview && edit ? (
-          <div className="h-[min(475px,56vh)] min-h-0 overflow-auto">
-            <PreviewPanel
-              branchId={branchId}
-              graph={previewGraph}
-              node={edit.added}
-              isGraphDirty
-            />
-          </div>
+          <ConnectedPreview edit={edit} branchId={branchId} />
         ) : (
           <div className="min-h-0 overflow-auto">
             <div className="grid gap-3 border-b p-4 sm:grid-cols-2">
@@ -219,7 +227,14 @@ export function ConnectedStepDialog({
             )}
             {(kind === "union" || kind === "join") && (
               <PairInputs
-                graph={graph}
+                graph={
+                  editing
+                    ? {
+                        ...graph,
+                        nodes: graph.nodes.filter((n) => n.id !== selected.id),
+                      }
+                    : graph
+                }
                 source={source}
                 join={kind === "join"}
                 link={form.link}

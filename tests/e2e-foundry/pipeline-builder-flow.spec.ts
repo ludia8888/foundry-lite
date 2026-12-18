@@ -1285,6 +1285,9 @@ test("Trained Model reusable imports remain isolated by Pipeline graph", async (
 
   await page.getByLabel("파이프라인 브랜치").click();
   await page.getByRole("option", { name: secondBranchName }).click();
+  await expect(catalog.getByLabel("파이프라인 노드 검색")).toHaveValue(
+    "transform.trained_model",
+  );
   await expect(
     catalog.getByRole("button", { name: "Import to pipeline" }),
   ).toBeVisible();

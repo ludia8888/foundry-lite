@@ -1,8 +1,10 @@
+import { inputPosition } from "./pipeline-layout";
 import type {
   PipelineBranch,
   PipelineGraphV2,
   PipelineNodeDescriptorPayload,
   PipelineNodeType,
+  TrainedModelDescriptor,
 } from "@foundry-lite/sdk";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +18,7 @@ import {
   createGraphEdge,
   deriveNodeSchemas,
   graphPositions,
+  importedTrainedModelRefs,
   isReadOnlyPipelineNode,
   issuesByNodeId,
   nextNodeId,
@@ -317,7 +320,7 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
       const added = inputs.map(({dataset,fields}) => {
         const id = nextNodeId("dataset",ids);
         ids.push(id);
-        placements[id] = nextFreePosition(placements);
+        placements[id] = inputPosition(placements);
         return createDatasetNode(id,datasetRef(dataset),fields,descriptorById.get("source.dataset"));
       });
       const next = {...current,nodes:[...current.nodes,...added]};
@@ -366,6 +369,33 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
       if (node) appendNode(node);
     },
     [appendNode, branch?.pipelineId, doc],
+  );
+
+  const addImportedModel = useCallback(
+    (model: TrainedModelDescriptor) => {
+      const current = docRef.current;
+      const descriptor = descriptorById.get("transform.trained_model");
+      if (!current || !descriptor || descriptor.availability !== "graph_v2_executable") return false;
+      if (!importedTrainedModelRefs(current).includes(model.modelRef)) return false;
+      const id = nextNodeId(descriptor.descriptorId, current.nodes.map((node) => node.id));
+      const node = createDescriptorNode(id, descriptor, branch?.pipelineId ?? "pipeline");
+      if (!node || isReadOnlyPipelineNode(node)) return false;
+      const defaults = node.config?.modelRef === model.modelRef;
+      const fields = (schema: TrainedModelDescriptor["inputSchema"], prefix: string) =>
+        Object.fromEntries(schema.filter((field) => field.required).map((field) => [field.name, prefix + field.name]));
+      appendNode(withNodeConfigurationPatch(node, {
+        label: model.displayName,
+        modelRef: model.modelRef,
+        modelBranch: model.branch,
+        fallbackBranches: [model.branch],
+        ...(defaults ? {} : {
+          inputMappings: fields(model.inputSchema, "$"),
+          outputMappings: fields(model.outputSchema, ""),
+        }),
+      }));
+      return true;
+    },
+    [appendNode, branch?.pipelineId, descriptorById],
   );
 
   const handleImportTrainedModel = useCallback(
@@ -727,6 +757,7 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
     handleAddDatasetNodes,
     handleAddTransformNode,
     handleAddDescriptorNode,
+    addImportedModel,
     handleImportTrainedModel,
     handleRemoveTrainedModel,
     applyConnectedStep,

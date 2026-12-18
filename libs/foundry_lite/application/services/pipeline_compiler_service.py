@@ -20,6 +20,7 @@ from foundry_lite.application.services.pipeline_graph_normalizer import (
     normalize_pipeline_graph,
     pipeline_graph_schema_version,
 )
+from foundry_lite.application.services.pipeline_join_options import join_options
 from foundry_lite.application.services.pipeline_output_candidate_contracts import (
     candidate_policy_for_node_type,
 )
@@ -343,16 +344,15 @@ def _generated_sql(node_type: str, data: Mapping[str, object], inputs: Mapping[s
 def _join_sql(data: Mapping[str, object], refs: list[str]) -> str:
     if len(refs) != 2:
         raise ValidationFailed("join node requires exactly two inputs", details={"input_count": len(refs)})
-    left_key = _safe_column(str(data.get("leftKey") or data.get("key") or ""))
-    right_key = _safe_column(str(data.get("rightKey") or data.get("key") or ""))
+    options = join_options(data)
     join_type = _join_type(str(data.get("joinType") or "inner"))
     left_input = _input_macro(refs[0])
     right_input = _input_macro(refs[1])
     return (
         # A subquery makes DuckDB assign unique names before Arrow/Parquet serialization.
-        f"SELECT * FROM (SELECT * FROM {left_input} AS left_input "  # nosec B608
+        f"SELECT * FROM (SELECT {options.projection_sql()} FROM {left_input} AS left_input "  # nosec B608
         f"{join_type} JOIN {right_input} AS right_input "
-        f"ON left_input.{left_key} = right_input.{right_key}) AS joined"
+        f"ON {options.predicate_sql()}) AS joined"
     )
 
 

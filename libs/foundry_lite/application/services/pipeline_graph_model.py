@@ -28,6 +28,7 @@ from foundry_lite.application.services.pipeline_graph_normalizer import (
     pipeline_graph_schema_version,
 )
 from foundry_lite.application.services.pipeline_graph_v2_validation import validate_pipeline_graph_v2
+from foundry_lite.application.services.pipeline_join_options import checked_join_options
 from foundry_lite.domain.errors import ValidationFailed
 
 JsonObject = dict[str, object]
@@ -312,8 +313,11 @@ def _join_node_errors(
     if left_key is None or right_key is None:
         return [{"code": "join_key_required", "nodeId": node_id}]
     errors.extend(_join_type_errors(node_id, data))
-    errors.extend(_join_key_errors(node_id, "left", left_key, data, incoming_edges, nodes))
-    errors.extend(_join_key_errors(node_id, "right", right_key, data, incoming_edges, nodes))
+    options = checked_join_options({**data, "leftKey": left_key, "rightKey": right_key}, node_id, errors)
+    if options is not None:
+        for side in ("left", "right"):
+            for key in options.source_names(side):
+                errors.extend(_join_key_errors(node_id, side, key, data, incoming_edges, nodes))
     return errors
 
 

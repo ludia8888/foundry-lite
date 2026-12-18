@@ -10,6 +10,7 @@ from foundry_lite.application.services.pipeline_graph_contracts import (
     MAX_PIPELINE_LLM_PREVIEW_ROWS,
     PipelineV2Node,
 )
+from foundry_lite.application.services.pipeline_join_options import join_options
 from foundry_lite.application.services.pipeline_media_reference import (
     required_source_media_reference,
 )
@@ -92,10 +93,9 @@ def join(
     del runtime
     left = list(inputs.get("left", ()))
     right = list(inputs.get("right", ()))
-    left_key = required_text(node["config"], "leftKey", node)
-    right_key = required_text(node["config"], "rightKey", node)
+    options = join_options(node["config"])
     join_type = str(node["config"].get("joinType") or "inner")
-    return _join_rows(left, right, left_key, right_key, join_type, limit=limit_value(limits, "tableRows"))
+    return _join_rows(left, right, options, join_type, limit=limit_value(limits, "tableRows"))
 
 
 def process_media(

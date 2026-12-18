@@ -34,7 +34,18 @@ import {
 import { useSafeQuery } from "../use-safe-query";
 import { PipelineCapabilityDetails } from "./PipelineCapabilityDetails";
 
+// Keep navigation while switching branches. Imports and permissions still come
+// from the currently loaded branch and are never stored here.
+export function useCatalogNavigation() {
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<CatalogCategory>("all");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  return { query, setQuery, category, setCategory, selectedId, setSelectedId };
+}
+
 interface PipelineCapabilityCatalogProps {
+  view: ReturnType<typeof useCatalogNavigation>;
   hasOutputNode: boolean;
   contextLabel: string;
   importedTrainedModelRefs: readonly string[];
@@ -60,6 +71,7 @@ const CATEGORY_META: Record<
 
 /** 서버 descriptor/processor 계약을 직접 읽는 3열 capability catalog. */
 export function PipelineCapabilityCatalog({
+  view,
   hasOutputNode,
   contextLabel,
   importedTrainedModelRefs,
@@ -70,9 +82,7 @@ export function PipelineCapabilityCatalog({
   onClose,
 }: PipelineCapabilityCatalogProps) {
   const client = useFoundryLiteClient();
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<CatalogCategory>("all");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { query, setQuery, category, setCategory, selectedId, setSelectedId } = view;
 
   const loadNodeTypes = useCallback(
     () => client.pipelines.nodeTypes(),

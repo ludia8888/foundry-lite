@@ -19,6 +19,7 @@ from foundry_lite.application.services.pipeline_graph_contracts import (
 )
 from foundry_lite.application.services.pipeline_graph_normalizer import normalize_pipeline_graph
 from foundry_lite.application.services.pipeline_graph_v2_topology import pipeline_topology_errors
+from foundry_lite.application.services.pipeline_join_options import checked_join_options
 from foundry_lite.application.services.pipeline_trained_model_contracts import imported_trained_model_refs
 from foundry_lite.domain.errors import ValidationFailed
 
@@ -245,14 +246,19 @@ def _join_schema_errors(
     edges: Sequence[PipelineV2Edge],
 ) -> list[JsonObject]:
     errors: list[JsonObject] = []
-    for port, key_name in (("left", "leftKey"), ("right", "rightKey")):
+    options = checked_join_options(node["config"], node["id"], errors)
+    if options is None:
+        return errors
+    for port in ("left", "right"):
         source = _source_node_for_port(node["id"], port, nodes, edges)
-        key = node["config"].get(key_name)
-        if source is None or not isinstance(key, str):
+        if source is None:
             continue
         columns = _schema_column_names(source)
-        if columns is not None and key not in columns:
-            errors.append(_join_key_missing(node["id"], port, source["id"], key))
+        if columns is None:
+            continue
+        for key in options.source_names(port):
+            if key not in columns:
+                errors.append(_join_key_missing(node["id"], port, source["id"], key))
     return errors
 
 

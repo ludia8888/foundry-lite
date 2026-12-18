@@ -1,3 +1,5 @@
+import { arrangeColumns } from "./pipeline-layout.ts";
+import { joinedColumns } from "./join-columns.ts";
 import type {
   PipelineEdge,
   PipelineGraph,
@@ -676,25 +678,10 @@ export function withLayoutPositions(
   };
 }
 
-const COLUMN_GAP = 280;
-const ROW_GAP = 130;
-
 export function autoLayoutPositions(
   graph: PipelineCanvasGraph,
 ): PositionsByNodeId {
-  const depthByNodeId = nodeDepths(graph);
-  const rowsUsedByDepth: Record<number, number> = {};
-  const positions: PositionsByNodeId = {};
-  for (const node of graph.nodes) {
-    const depth = depthByNodeId[node.id] ?? 0;
-    const row = rowsUsedByDepth[depth] ?? 0;
-    rowsUsedByDepth[depth] = row + 1;
-    positions[node.id] = {
-      x: 40 + depth * COLUMN_GAP,
-      y: 40 + row * ROW_GAP + (depth % 2) * 32,
-    };
-  }
-  return positions;
+  return arrangeColumns(graph, nodeDepths(graph));
 }
 
 export function topologicalNodeIds(graph: PipelineCanvasGraph): string[] {
@@ -1446,7 +1433,7 @@ function derivedSchemaFor(
   const configured = configuredSchema(nodeDataOf(node).schema);
   if (node.type === "dataset") return configured;
   if (node.type === "join")
-    return joinedColumns(inputSchemas, nodeDataOf(node).joinType);
+    return joinedColumns(inputSchemas, nodeDataOf(node));
   if (node.type === "select_cast") {
     const columns = selectCastColumnsOf(node);
     return columns.length > 0
@@ -1481,26 +1468,6 @@ function sourceColumnNullable(
   source: string,
 ): boolean | undefined {
   return schema.find((column) => column.name === source)?.nullable;
-}
-
-function joinedColumns(
-  schemas: readonly PipelineSchemaColumn[][],
-  joinType: unknown,
-): PipelineSchemaColumn[] {
-  const used = new Set<string>();
-  return schemas.flatMap((columns, side) => {
-    const unmatched = joinType === "full outer" || joinType === (side === 0 ? "right" : "left");
-    return columns.map((column) => {
-      let name = column.name;
-      let duplicate = 0;
-      while (used.has(name.toLowerCase())) {
-        duplicate += 1;
-        name = column.name + "_" + duplicate;
-      }
-      used.add(name.toLowerCase());
-      return { ...column, name, nullable: unmatched ? true : column.nullable };
-    });
-  });
 }
 
 function mergeColumns(

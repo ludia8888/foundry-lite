@@ -1,3 +1,4 @@
+import { TrainedModelLibrary } from "./components/TrainedModelLibrary";
 import type { PipelineRun } from "@foundry-lite/sdk";
 import { GitBranch } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -15,7 +16,7 @@ import type { StepRequest } from "./connected-step";
 import { ConnectedStepDialog } from "./components/ConnectedStepDialog";
 import { CanvasToolbar } from "./components/CanvasToolbar";
 import { NodeInspector } from "./components/NodeInspector";
-import { PipelineCapabilityCatalog } from "./components/PipelineCapabilityCatalog";
+import { PipelineCapabilityCatalog, useCatalogNavigation } from "./components/PipelineCapabilityCatalog";
 import { PipelineNodeConfigurationBoard } from "./components/PipelineNodeConfigurationBoard";
 import {
   PipelineFlowCanvas,
@@ -51,6 +52,8 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
   const [activeView, setActiveView] = useState<BuilderView>("edit");
   const [interactionMode, setInteractionMode] =
     useState<CanvasInteractionMode>("pan");
+  const catalogNavigation = useCatalogNavigation();
+  const [modelLibraryOpen, setModelLibraryOpen] = useState(false);
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const [step, setStep] = useState<StepRequest | null>(null);
   const stepSource = workbench.doc?.nodes.find((node) => node.id === step?.sourceId);
@@ -203,6 +206,18 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
 
   return (
     <div className="pipeline-builder-workspace flex h-full flex-col overflow-hidden">
+      {modelLibraryOpen && workbench.branch && workbench.doc ? (
+        <TrainedModelLibrary
+          key={workbench.branch.id}
+          branchName={workbench.branch.name}
+          imported={importedTrainedModelRefs(workbench.doc)}
+          usage={trainedModelUsageByRef}
+          onImport={workbench.handleImportTrainedModel}
+          onRemove={workbench.handleRemoveTrainedModel}
+          add={workbench.addImportedModel}
+          close={() => setModelLibraryOpen(false)}
+        />
+      ) : null}
       {step && stepSource && workbench.doc && workbench.branch ? (
         <ConnectedStepDialog
           key={workbench.branch.id + ":" + step.sourceId + ":" + step.kind}
@@ -333,6 +348,7 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
                 <LoadingState rowCount={5} className="p-4" />
               ) : isCatalogOpen ? (
                 <PipelineCapabilityCatalog
+                  view={catalogNavigation}
                   hasOutputNode={workbench.doc.nodes.some(
                     (node) => isOutputNode(node),
                   )}
@@ -395,6 +411,7 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
                     onAddTransform={workbench.handleAddTransformNode}
                     onAutoLayout={workbench.handleAutoLayout}
                     onOpenCatalog={() => setIsCatalogOpen(true)}
+                    onOpenModels={() => setModelLibraryOpen(true)}
                   />
                   <div className="flex min-h-0 flex-1">
                     <div className="relative min-w-0 flex-1">

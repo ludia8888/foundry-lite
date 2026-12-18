@@ -28,6 +28,7 @@ import { StepTrigger } from "./ConnectedStepDialog";
 
 import {
   NODE_TYPE_META,
+  nodeDataOf,
   nodeInputPorts,
   nodeLabel,
   nodeOutputPorts,
@@ -229,17 +230,7 @@ export function PipelineNodeCard({
               read-only · 저장 시 원본 계약 보존
             </div>
           ) : null}
-          {isJoin ? (
-            <>
-              <div className="flex h-[22px] items-center justify-between px-2 leading-none text-muted-foreground">
-                <span>좌측 데이터셋</span>
-                <span>데이터셋</span>
-              </div>
-              <div className="flex h-[22px] items-center px-2 leading-none text-muted-foreground">
-                우측 데이터셋
-              </div>
-            </>
-          ) : null}
+          {isJoin ? <JoinSummary node={node} /> : null}
           {hasError ? (
             <div className="px-2 pb-1.5 text-[10px] font-medium text-destructive">
               검증 오류 {errorCount}건
@@ -261,4 +252,17 @@ export function PipelineNodeCard({
 function handleTop(index: number, count: number): string {
   if (count <= 1) return "50%";
   return `${((index + 1) / (count + 1)) * 100}%`;
+}
+
+function JoinSummary({ node }: { node: PipelineCanvasNode }) {
+  const config = nodeDataOf(node);
+  const keys = [config, ...(Array.isArray(config.additionalKeys) ? config.additionalKeys : [])];
+  const summary = keys.map((pair) => String(pair?.leftKey || "…") + " = " + String(pair?.rightKey || "…")).join(" · ");
+  const label = ({ left: "왼쪽 모두", right: "오른쪽 모두", inner: "일치하는 행", "full outer": "양쪽 모두" } as Record<string, string>)[String(config.joinType ?? "inner")];
+  return (
+    <div className="border-t border-slate-200 px-2 py-1 text-[10px] leading-[18px] text-slate-600">
+      <div className="flex justify-between gap-1"><strong>{label}</strong><span>조건 {keys.length}개</span></div>
+      <div className="truncate font-mono" title={summary}>{summary}</div>
+    </div>
+  );
 }

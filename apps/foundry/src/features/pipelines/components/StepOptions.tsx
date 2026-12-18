@@ -1,10 +1,5 @@
 import { useState } from "react";
-import {
-  nodeLabel,
-  type PipelineCanvasGraph,
-  type PipelineCanvasNode,
-} from "../pipeline-model";
-import { datasetPort, type StepField, type StepLink } from "../connected-step";
+import type { StepField } from "../connected-step";
 const commonTypes = [
   "VARCHAR",
   "DOUBLE",
@@ -124,95 +119,5 @@ export function FieldMapping({
         </div>
       )}
     </>
-  );
-}
-
-export function PairInputs({
-  graph,
-  source,
-  join,
-  link,
-  change,
-}: {
-  graph: PipelineCanvasGraph;
-  source: PipelineCanvasNode;
-  join: boolean;
-  link: StepLink;
-  change: (value: StepLink) => void;
-}) {
-  const others = graph.nodes.filter(
-    (node) => node.id !== source.id && datasetPort(node),
-  );
-  const second = others.find((node) => node.id === link.secondId);
-  return (
-    <div className="space-y-4 p-4">
-      <label className="block space-y-1">
-        <span>두 번째 입력</span>
-        <select
-          value={link.secondId}
-          className={control}
-          onChange={(event) =>
-            change({ ...link, secondId: event.target.value, rightKey: "" })
-          }
-        >
-          <option value="">데이터 선택</option>
-          {others.map((node) => (
-            <option key={node.id} value={node.id}>
-              {nodeLabel(node)} · {node.id}
-            </option>
-          ))}
-        </select>
-      </label>
-      {!others.length && <p>먼저 다른 데이터셋을 그래프에 추가하세요.</p>}
-      {join ? (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            {(["leftKey", "rightKey"] as const).map((key, index) => {
-              const node = index === 0 ? source : second;
-              return (
-                <label key={key} className="block space-y-1">
-                  <span>{index === 0 ? "왼쪽 기준 열" : "오른쪽 기준 열"}</span>
-                  <select
-                    className={control}
-                    disabled={!node}
-                    value={link[key]}
-                    onChange={(event) =>
-                      change({ ...link, [key]: event.target.value })
-                    }
-                  >
-                    <option value="">열 선택</option>
-                    {node?.schema?.map((column) => (
-                      <option key={column.name} value={column.name}>
-                        {column.name} · {column.type}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              );
-            })}
-          </div>
-          <label className="block space-y-1">
-            <span>결합 방식</span>
-            <select
-              className={control}
-              value={link.joinType}
-              onChange={(event) =>
-                change({ ...link, joinType: event.target.value })
-              }
-            >
-              <option value="inner">일치하는 행만 (Inner)</option>
-              <option value="left">왼쪽 모두 (Left)</option>
-              <option value="right">오른쪽 모두 (Right)</option>
-              <option value="full outer">양쪽 모두 (Full outer)</option>
-            </select>
-          </label>
-        </>
-      ) : (
-        <p>
-          이름과 순서, 유형이 일치하는 두 입력의 행을 함께 모읍니다. 중복 행도
-          유지됩니다.
-        </p>
-      )}
-    </div>
   );
 }

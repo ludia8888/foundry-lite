@@ -676,7 +676,7 @@ function TrainedModelBoard({
       </div>
       <div className="flex h-12 shrink-0 items-center border-t border-[#C5CBD3] bg-white px-3">
         <p className="text-[9px] text-muted-foreground">
-          build 시 branch 최신 버전을 해석하고 execution plan과 artifact manifest에 고정합니다.
+          빌드할 때 브랜치의 최신 버전을 선택해 실행 계획과 결과 기록에 남깁니다.
         </p>
         <Button className="ml-auto h-7 rounded-[2px] text-[10px]" onClick={apply}>
           Apply mapping
@@ -748,7 +748,7 @@ function TrainedModelPassport({ model }: { model: TrainedModelDescriptor }) {
         <PassportCell label="GPU" value={model.resourceProfile.gpuType} />
       </div>
       <p className="mt-3 border-l-2 border-[#D9822B] bg-[#FFF4E8] px-2 py-1.5 text-[10px] leading-4 text-[#7A4314]">
-        공개 계약상 preview와 streaming은 지원하지 않습니다. single tabular input과 single tabular output만 허용합니다.
+        현재 이 앱에서는 한 개의 입력 표와 한 개의 결과 표를 쓰는 배치 실행을 지원합니다. 모델 미리보기와 실시간 처리는 지원하지 않습니다.
       </p>
     </section>
   );

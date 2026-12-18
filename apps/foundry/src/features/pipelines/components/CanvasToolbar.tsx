@@ -1,3 +1,4 @@
+import { ReusablesMenu } from "./TrainedModelLibrary";
 import type { Dataset, PipelineNodeType } from "@foundry-lite/sdk";
 import {
   Blend,
@@ -40,6 +41,7 @@ interface CanvasToolbarProps {
   onAddTransform: (type: PipelineNodeType) => void;
   onAutoLayout: () => void;
   onOpenCatalog: () => void;
+  onOpenModels: () => void;
 }
 
 /** 변환 클러스터: 공식 툴바처럼 고유색 아이콘 버튼이 나란히 놓인다. */
@@ -72,6 +74,7 @@ export function CanvasToolbar({
   onAddTransform,
   onAutoLayout,
   onOpenCatalog,
+  onOpenModels,
 }: CanvasToolbarProps) {
   return (
     <div className="flex shrink-0 items-start gap-2.5 bg-[#EEF1F4] px-3 pt-1.5 pb-1">
@@ -143,6 +146,7 @@ export function CanvasToolbar({
           reload={reloadDatasets}
           add={onAddDatasets}
         />
+        <ReusablesMenu openModels={onOpenModels} />
 
         <Button
           type="button"

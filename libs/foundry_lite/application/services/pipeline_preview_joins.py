@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from itertools import islice
 
+from foundry_lite.application.services.pipeline_join_options import JoinOptions
 from foundry_lite.domain.classification import classification_rank
 
 JsonObject = dict[str, object]
@@ -20,16 +21,15 @@ JsonObject = dict[str, object]
 def join_rows(
     left: Sequence[JsonObject],
     right: Sequence[JsonObject],
-    left_key: str,
-    right_key: str,
+    options: JoinOptions,
     join_type: str,
     *,
     limit: int | None = None,
 ) -> list[JsonObject]:
-    """Follow SQL equality and stop at the preview boundary even for many-to-many joins."""
-    names = _right_column_names(left, right)
-    rows = _joined_rows(left, right, left_key, right_key, join_type, names)
-    return list(islice(rows, limit))
+    """Stop at the preview boundary even for many-to-many joins."""
+    names = {} if options.columns else _right_column_names(left, right)
+    matches = _pairs(left, right, options, join_type)
+    return [_output_row(lhs, rhs, options, names) for lhs, rhs in islice(matches, limit)]
 
 
 def _right_column_names(left: Sequence[JsonObject], right: Sequence[JsonObject]) -> dict[str, str]:
@@ -50,43 +50,45 @@ def _right_column_names(left: Sequence[JsonObject], right: Sequence[JsonObject])
     return result
 
 
-def _joined_rows(
+def _pairs(
     left: Sequence[JsonObject],
     right: Sequence[JsonObject],
-    left_key: str,
-    right_key: str,
+    options: JoinOptions,
     join_type: str,
-    names: Mapping[str, str],
-) -> Iterator[JsonObject]:
+) -> Iterator[tuple[JsonObject, JsonObject]]:
     matched_right: set[int] = set()
     for left_row in left:
-        value = left_row.get(left_key)
         matched = False
         for index, row in enumerate(right):
-            if value is None or value != row.get(right_key):
+            if not _matches(left_row, row, options):
                 continue
             matched = True
             matched_right.add(index)
-            yield _merged_join_row(left_row, _named_right_row(row, names))
+            yield left_row, row
         if not matched and join_type in {"left", "full outer"}:
-            yield dict(left_row)
+            yield left_row, {}
     if join_type in {"right", "full outer"}:
         for index, row in enumerate(right):
             if index not in matched_right:
-                yield _named_right_row(row, names)
+                yield {}, row
 
 
-def _named_right_row(row: JsonObject, names: Mapping[str, str]) -> JsonObject:
-    return {names.get(name, name): value for name, value in row.items()}
+def _matches(left: JsonObject, right: JsonObject, options: JoinOptions) -> bool:
+    # The optional null-safe comparison is SQL IS NOT DISTINCT FROM.
+    return all(
+        (null_safe or left.get(lhs) is not None) and left.get(lhs) == right.get(rhs)
+        for lhs, rhs, null_safe in options.keys
+    )
 
 
-def _merged_join_row(left_row: JsonObject, right_row: JsonObject) -> JsonObject:
-    merged = {**left_row, **right_row}
-    # The dict-merge lets the right input's securityEnvelope overwrite the left's,
-    # dropping the left classification from the joined row and understating the
-    # preview's governance passport. The merged row must carry the strongest
-    # classification of its inputs.
-    envelope = _stronger_security_envelope(left_row.get("securityEnvelope"), right_row.get("securityEnvelope"))
+def _output_row(left: JsonObject, right: JsonObject, options: JoinOptions, names: Mapping[str, str]) -> JsonObject:
+    if options.columns:
+        sides = {"left": left, "right": right}
+        merged = {field.name: sides[field.side].get(field.source) for field in options.columns}
+    else:
+        merged = {**left, **{names.get(key, key): value for key, value in right.items()}}
+    # Selecting a subset of fields never discards either row's security envelope.
+    envelope = _stronger_security_envelope(left.get("securityEnvelope"), right.get("securityEnvelope"))
     if envelope is not None:
         merged["securityEnvelope"] = envelope
     else:

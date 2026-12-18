@@ -1,3 +1,5 @@
+import { stepPosition } from "./pipeline-layout";
+import { joinConfig, joinIssue, type StepLink } from "./join-columns";
 import type {
   PipelineNodeDescriptorPayload,
   PipelineSchemaColumn,
@@ -27,12 +29,10 @@ export const STEP_LABELS = {
   output_dataset: "새 출력 데이터셋",
 } as const;
 export type StepKind = keyof typeof STEP_LABELS;
-export type StepRequest = { sourceId: string; kind: StepKind };
-export type StepLink = {
-  secondId: string;
-  leftKey: string;
-  rightKey: string;
-  joinType: string;
+export type StepRequest = {
+  sourceId: string;
+  kind: StepKind;
+  editing?: boolean;
 };
 export type StepField = SelectCastColumn & { enabled: boolean };
 export type ConnectedEdit = {
@@ -102,7 +102,7 @@ function fieldError(columns: readonly SelectCastColumn[]) {
 }
 function schemaSignature(schema: readonly PipelineSchemaColumn[] = []) {
   return JSON.stringify(
-    schema.map(({ name, type }) => [name, safeCastTypeFor(type)]),
+    schema.map(({ name, type }) => [name, type.toLowerCase()]),
   );
 }
 function linkError(
@@ -119,31 +119,9 @@ function linkError(
       schemaSignature(source.schema) === schemaSignature(second.schema)
       ? null
       : "열의 이름, 순서와 유형이 일치해야 합니다. 열 선택 단계에서 먼저 맞춰 주세요.";
-  if (
-    !source.schema?.some((c) => c.name === link.leftKey) ||
-    !second.schema?.some((c) => c.name === link.rightKey)
-  )
-    return "양쪽 입력에서 기준 열을 하나씩 선택하세요.";
-  if (!identifier.test(link.leftKey) || !identifier.test(link.rightKey))
-    return "기준 열 이름을 확인하세요.";
-  return null;
-}
-
-function stepPosition(
-  positions: PositionsByNodeId,
-  inputs: PipelineCanvasNode[],
-) {
-  const anchors = inputs.map((n) => positions[n.id] ?? { x: 60, y: 60 });
-  const x = Math.max(...anchors.map((point) => point.x)) + 280;
-  let y = anchors.reduce((sum, point) => sum + point.y, 0) / anchors.length;
-  const occupied = Object.values(positions);
-  while (
-    occupied.some(
-      (point) => Math.abs(point.x - x) < 230 && Math.abs(point.y - y) < 112,
-    )
-  )
-    y += 140;
-  return { x, y };
+  return link.swapped
+    ? joinIssue(link, second, source)
+    : joinIssue(link, source, second);
 }
 
 export function planConnectedStep(
@@ -167,7 +145,11 @@ export function planConnectedStep(
     !ref.split(".").every((part) => identifier.test(part))
   )
     return { edit: null, error: "출력은 namespace.name 형식으로 입력하세요." };
-  if (graph.nodes.some((node) => nodeDatasetRef(node) === ref))
+  if (
+    graph.nodes.some(
+      (node) => node.id !== template.id && nodeDatasetRef(node) === ref,
+    )
+  )
     return {
       edit: null,
       error: "그래프에서 이미 사용하는 입력 또는 출력 이름입니다.",
@@ -191,15 +173,26 @@ export function planConnectedStep(
       return { edit: null, error: issue ?? "입력이 없습니다." };
     inputs.push(second);
     if (kind === "join") {
-      const { leftKey, rightKey, joinType } = form.link;
-      Object.assign(patch, { leftKey, rightKey, joinType });
+      if (form.link.swapped) inputs.reverse();
+      Object.assign(patch, joinConfig(form.link, inputs[0], inputs[1]));
+    } else {
+      for (const id of form.link.unionOthers) {
+        const extra = graph.nodes.find((n) => n.id === id);
+        const issue = linkError(source, extra, kind, form.link);
+        if (!extra || issue || inputs.includes(extra))
+          return { edit: null, error: issue ?? "입력 목록을 확인하세요." };
+        inputs.push(extra);
+      }
     }
   }
   const node = withNodeConfigurationPatch(template, patch);
+  const editing = graph.nodes.some((n) => n.id === node.id);
   const candidate = {
     ...graph,
-    nodes: [...graph.nodes, node],
-    edges: [...graph.edges],
+    nodes: editing
+      ? graph.nodes.map((item) => (item.id === node.id ? node : item))
+      : [...graph.nodes, node],
+    edges: graph.edges.filter((edge) => edge.target !== node.id),
   };
   for (const [index, input] of inputs.entries()) {
     const targetHandle =
@@ -218,13 +211,21 @@ export function planConnectedStep(
     });
     if (!validated.isValid)
       return { edit: null, error: validated.reason ?? "연결을 확인하세요." };
+    const existing = graph.edges.find(
+      (edge) =>
+        edge.target === node.id &&
+        edge.source === input.id &&
+        edge.targetHandle === targetHandle,
+    );
     candidate.edges.push(
-      createGraphEdge(validated.connection, candidate.edges),
+      existing ?? createGraphEdge(validated.connection, candidate.edges),
     );
   }
   const next = deriveNodeSchemas(candidate);
   const added = next.nodes.find((item) => item.id === node.id)!;
-  const layout = { ...positions, [added.id]: stepPosition(positions, inputs) };
+  const layout = editing
+    ? positions
+    : { ...positions, [added.id]: stepPosition(positions, inputs, added) };
   return {
     edit: { before: graph, next, positions: layout, added },
     error: null,

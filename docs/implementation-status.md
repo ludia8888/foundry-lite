@@ -37,7 +37,11 @@ ChatGPT Pilot 생성의 현재 경계: `project:<id>`를 선택한 Builder MCP �
 
 [열 변환](https://www.palantir.com/docs/foundry/pipeline-builder/transforms-transform-data), [두 표 결합](https://www.palantir.com/docs/foundry/pipeline-builder/transforms-join-data), [행 합치기](https://www.palantir.com/docs/foundry/pipeline-builder/transforms-union-data)의 일부를 지원한다. 입력 옆의 추가 메뉴에서 설정한 단계와 연결은 한 번에 적용하고 되돌릴 수 있다. 최종 출력이 없는 초안에서도 명시적으로 선택한 v2 단계까지 미리 본다. 연결, 실행 권한과 표본 한도 검사는 유지하며 전체 실행에는 출력을 요구한다. 표본은 결과 버전으로 저장되지 않는다.
 
-결합 기준이 비어 있는 두 행은 서로 매칭되지 않는다. 같은 이름의 두 열은 오른쪽에 번호를 붙여 구분한다. 로컬 계산기는 저장 폴더의 `branch`와 `version`을 데이터 열로 읽지 않으며 파일 자체에 있는 같은 이름의 열은 보존한다. `test_pipeline_connected_steps.py`는 임시 주문과 고객 자료로 미리보기와 검토 후 실행한 결과를 대조한다. `pipeline-connected-flow.spec.ts`는 초안 변경 전 표본, 취소, 한 번에 되돌리기, 이름이 있는 입력 연결과 저장 후 복구를 검증한다. 현재 편집기는 한 쌍의 기준 열과 같은 형식의 두 표 합치기를 지원한다. 대규모 데이터의 모든 행과 형 변환까지 표본이 보장하지는 않는다.
+[빈 값 비교](https://www.palantir.com/docs/foundry/pipeline-builder/null-handling)는 조건별로 설정한다. 기존 초안과 새 조건의 기본값은 일반 SQL 비교다. ‘빈 값도 같음’을 고르면 양쪽 기준값이 모두 비어 있을 때도 연결한다. 같은 이름의 두 열은 오른쪽에 번호를 붙여 구분한다. 로컬 계산기는 저장 폴더의 `branch`와 `version`을 데이터 열로 읽지 않으며 파일 자체에 있는 같은 이름의 열은 보존한다. `test_pipeline_connected_steps.py`는 임시 주문과 고객 자료로 미리보기와 검토 후 실행한 결과를 대조한다. `pipeline-connected-flow.spec.ts`는 초안 변경 전 표본, 취소, 한 번에 되돌리기, 이름이 있는 입력 연결과 저장 후 복구를 검증한다. 입력을 교환하고 최대 16쌍의 열이 모두 일치하는지 비교하며 오른쪽 열의 접두사와 남길 열을 설정할 수 있다. 같은 열 순서와 형식의 여러 입력은 중복 행을 유지해 합친다. 저장된 결합과 합치기는 다시 편집해도 다음 단계와 연결된다. 입력과 결과 표본은 각각 실행할 수 있다. 범위 기반 결합과 다른 구조의 표를 자동으로 맞추는 기능은 남아 있다. 대규모 데이터의 모든 행과 형 변환까지 표본이 보장하지는 않는다.
+
+### Pipeline Builder 재사용 모델
+
+[공식 모델 가져오기](https://www.palantir.com/docs/foundry/pipeline-builder/transforms-trained-model)를 참고해 상단 재사용 메뉴에 모델 목록을 연결했다. 등록된 모델은 이름, 브랜치, 버전으로 검색하고 입력과 출력, 할당 자원을 확인한 뒤 현재 초안에 가져온다. 사용 중인 모델은 제거할 수 없다. 브랜치를 바꾸면 검색 상태만 유지하고 가져온 모델은 새 그래프에서 읽는다. `pipeline-library-flow.spec.ts`, `pipeline-builder-flow.spec.ts`와 `trained_model_sidecar_container_live.py`로 저장과 재편집, 격리 실행을 검증한다. 현재 지원 범위는 등록된 모델의 배치 실행과 자원 조회다. 실시간 모델 처리, 실행 자원 변경과 모델 등록은 지원하지 않는다.
 
 ## MVP Core Boundary
 

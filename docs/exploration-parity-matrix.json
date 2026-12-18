@@ -178,6 +178,16 @@
       "id": "pipelineUnion",
       "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-union-data",
       "contract": "Combine the rows of compatible inputs, including duplicates, and preview the output before applying."
+    },
+    {
+      "id": "pipelineNullHandling",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/null-handling",
+      "contract": "Comparisons may use null-safe equality or ordinary SQL equality. A join condition must be true to match two rows."
+    },
+    {
+      "id": "pipelineTrainedModel",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-trained-model",
+      "contract": "Use Reusables to find and import a trained model to the current pipeline. Select a model and inspect the inputs, outputs, version and resource requirements."
     }
   ],
   "capabilities": [
@@ -830,12 +840,13 @@
     },
     {
       "id": "pipeline-connected-steps",
-      "publicBehavior": "Select a table on the graph, transform columns, join, union, preview the result and apply the connected step. Inspect intermediate data before configuring a final output.",
+      "publicBehavior": "Select tables, swap join sides, combine equality conditions, choose columns and a prefix for the right input. Preview each input and the result. Keep union duplicates across multiple tables. Reopen and edit the connected step without losing outgoing edges. Select whether null values may match for each condition.",
       "sourceIds": [
         "pipelineTransform",
         "pipelineJoin",
         "pipelineUnion",
-        "pipelineDataPreview"
+        "pipelineDataPreview",
+        "pipelineNullHandling"
       ],
       "status": "partial",
       "implementationEvidence": [
@@ -850,7 +861,18 @@
         "libs/foundry_lite/application/services/pipeline_preview_joins.py",
         "libs/foundry_lite/application/services/pipeline_preview_transforms.py",
         "libs/foundry_lite/application/services/pipeline_compiler_service.py",
-        "libs/foundry_lite/infrastructure/adapters/compute.py"
+        "libs/foundry_lite/infrastructure/adapters/compute.py",
+        "apps/foundry/src/features/pipelines/join-columns.ts",
+        "apps/foundry/src/features/pipelines/pipeline-layout.ts",
+        "apps/foundry/src/features/pipelines/step-inputs.ts",
+        "apps/foundry/src/features/pipelines/components/PairInputs.tsx",
+        "apps/foundry/src/features/pipelines/components/ConnectedPreview.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineFlowCanvas.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineNodeCard.tsx",
+        "apps/foundry/src/features/pipelines/components/InsertTransformEdge.tsx",
+        "libs/foundry_lite/application/services/pipeline_join_options.py",
+        "libs/foundry_lite/application/services/pipeline_graph_model.py",
+        "libs/foundry_lite/application/services/pipeline_graph_contracts.py"
       ],
       "proofTests": [
         "tests/e2e-foundry/pipeline-connected-flow.spec.ts",
@@ -859,12 +881,47 @@
         "tests/unit/test_pipeline_preview_join_properties.py",
         "tests/unit/test_pipeline_preview_transforms.py",
         "tests/unit/test_pipeline_graph_model.py",
-        "tests/contracts/test_compute_adapter_contract.py"
+        "tests/contracts/test_compute_adapter_contract.py",
+        "tests/unit/test_pipeline_join_options.py",
+        "tests/e2e-foundry/pipeline-builder-flow.spec.ts",
+        "tests/e2e-foundry/pipeline-library-flow.spec.ts"
       ],
       "gaps": [
-        "The connected-step editor supports selection, renaming, casts, single-key equality joins and two-input strict unions. It does not yet implement the full transformation library, multiple join conditions, custom right-side prefixes or union alignment by column name.",
+        "The editor supports up to 16 ANDed equality conditions, inner/left/right/full outer joins and strict unions within the graph size limit. It does not support range joins, automatic name-based alignment of mismatched union schemas, drag-and-drop union boards, or the full transformation library.",
         "Targeted v2 preview is bounded to sampled data. It does not guarantee full-data statistics, conflict-free publication, or identical runtime type coercions. Output-less drafts cannot be deployed.",
         "Duplicate column suffixes follow local DuckDB rules. The editor is an independent layout. The evidence does not establish private implementation, brand or pixel parity."
+      ]
+    },
+    {
+      "id": "pipeline-model-library",
+      "publicBehavior": "Search models in Reusables, import and remove a model for one pipeline, open the configuration board and preserve per-branch imports through save and reload.",
+      "sourceIds": [
+        "pipelineTrainedModel",
+        "pipelineBranching"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/pipelines/components/TrainedModelLibrary.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineCapabilityCatalog.tsx",
+        "apps/foundry/src/features/pipelines/components/CanvasToolbar.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineNodeConfigurationBoard.tsx",
+        "apps/foundry/src/features/pipelines/PipelinesPage.tsx",
+        "apps/foundry/src/features/pipelines/pipeline-model.ts",
+        "apps/foundry/src/features/pipelines/use-pipeline-workbench.ts",
+        "libs/foundry_lite/application/services/pipeline_graph_v2_validation.py",
+        "libs/foundry_lite/infrastructure/adapters/container_trained_model_inference.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/pipeline-builder-flow.spec.ts",
+        "tests/e2e-foundry/pipeline-library-flow.spec.ts",
+        "tests/integration/trained_model_sidecar_container_live.py",
+        "tests/unit/test_pipeline_trained_model_runtime.py",
+        "tests/unit/test_sdk_ts_generation.py"
+      ],
+      "gaps": [
+        "Only the registered batch model path with the warm pool off has been exercised. Streaming model execution, editable resource allocation, model registration and the full set of reusable function types remain outside this editor.",
+        "Tests use synthetic data with the isolated container profile. The owner preview is a local demonstration and makes no production or private implementation claim."
       ]
     }
   ]

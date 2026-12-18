@@ -2421,6 +2421,8 @@ def render_typescript(ontology: OntologyDef) -> str:
         "export type PipelineBranch = Record<string, unknown> & {",
         "  id: string;",
         "  pipelineId: string;",
+        "  name: string;",
+        "  status: string;",
         "  graph: PipelineGraph | PipelineGraphV2;",
         "  graphFingerprint: string;",
         "  baseVersionId: string | null;",

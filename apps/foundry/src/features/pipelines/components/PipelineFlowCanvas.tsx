@@ -222,6 +222,9 @@ export function PipelineFlowCanvas({
       onNodesChange={handleNodesChange}
       onEdgesChange={handleEdgesChange}
       onConnect={handleConnect}
+      // Open the inspector on click. Reflow during pointerdown can move the
+      // card before pointerup and cause the pane to receive the release.
+      selectNodesOnDrag={false}
       onPaneClick={() => onChangeSelection([])}
       fitView
       fitViewOptions={{ padding: 0.25, maxZoom: 1 }}

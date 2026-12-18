@@ -208,6 +208,11 @@ def test_sdk_generator_emits_typed_order_and_action_contract() -> None:
     assert "media_derivative_id?: string | null;" in generated
     assert "mediaDerivativeId?: string | null;" in generated
     assert "sourceLocator?: Record<string, unknown> | null;" in generated
+    branch_contract = generated.split("export type PipelineBranch =", 1)[1].split("export type PipelineProposal =", 1)[
+        0
+    ]
+    assert "  name: string;" in branch_contract
+    assert "  status: string;" in branch_contract
     assert "pipelines: {" in generated
     assert "nodeTypes(): Promise<{ schemaVersion: 2; items: PipelineNodeDescriptorPayload[] }>;" in generated
     assert (

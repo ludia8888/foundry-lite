@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from foundry_lite.application.foundry import FoundryLite
 from foundry_lite.domain.context import RequestContext, demo_admin_context
 
@@ -28,7 +29,17 @@ def _edge(source: str, target: str, port: str = "input") -> dict[str, str]:
     }
 
 
-def _join_graph() -> dict[str, object]:
+def _join_graph(*, advanced: bool, null_safe: bool) -> dict[str, object]:
+    options: dict[str, object] = {}
+    if advanced:
+        options = {
+            "additionalKeys": [{"leftKey": "region", "rightKey": "region"}],
+            "joinColumns": [
+                {"side": "left", "source": "order_id", "name": "order_id"},
+                {"side": "left", "source": "region", "name": "region"},
+                {"side": "right", "source": "region", "name": "client_region"},
+            ],
+        }
     return {
         "schemaVersion": 2,
         "nodes": [
@@ -40,7 +51,9 @@ def _join_graph() -> dict[str, object]:
                 leftKey="customer_id",
                 rightKey="customer_id",
                 joinType="left",
+                nullSafe=null_safe,
                 outputDatasetRef="work.joined",
+                **options,
             ),
             _node(
                 "project",
@@ -49,7 +62,11 @@ def _join_graph() -> dict[str, object]:
                 columns=[
                     {"source": "order_id", "name": "order_id", "type": "VARCHAR"},
                     {"source": "region", "name": "order_region", "type": "VARCHAR"},
-                    {"source": "region_1", "name": "customer_region", "type": "VARCHAR"},
+                    {
+                        "source": "client_region" if advanced else "region_1",
+                        "name": "customer_region",
+                        "type": "VARCHAR",
+                    },
                 ],
             ),
             _node("out", "output.dataset", outputDatasetRef="clean.match"),
@@ -83,7 +100,7 @@ def _review_and_run(foundry: FoundryLite, ctx: RequestContext, branch_id: str, p
 
 def _load_sources(foundry: FoundryLite, ctx: RequestContext, tmp_path: Path) -> None:
     for name, content in {
-        "orders": "order_id,customer_id,region\nO-1,C-1,EU\nO-2,,NA\nO-3,C-3,AU\n",
+        "orders": "order_id,customer_id,region\nO-1,C-1,EU\nO-2,,NA\nO-3,C-3,AU\nO-4,C-2,MENA\n",
         "customers": "customer_id,region\nC-1,APAC\n,EMPTY\nC-2,MENA\n",
     }.items():
         path = tmp_path / (name + ".csv")
@@ -92,12 +109,13 @@ def _load_sources(foundry: FoundryLite, ctx: RequestContext, tmp_path: Path) -> 
         foundry.datasets.upload_csv("raw." + name, path, ctx=ctx)
 
 
+@pytest.mark.parametrize(("advanced", "null_safe"), [(True, False), (False, False), (False, True)])
 def test_two_sources_join_then_project_matches_preview_and_preserves_nulls(
-    foundry: FoundryLite, tmp_path: Path
+    foundry: FoundryLite, tmp_path: Path, advanced: bool, null_safe: bool
 ) -> None:
     ctx = demo_admin_context()
     _load_sources(foundry, ctx, tmp_path)
-    graph = _join_graph()
+    graph = _join_graph(advanced=advanced, null_safe=null_safe)
     branch = foundry.pipelines.create_branch(
         pipeline_id="match_test", name="edits", idempotency_key="test-branch", ctx=ctx
     )
@@ -115,9 +133,10 @@ def test_two_sources_join_then_project_matches_preview_and_preserves_nulls(
     assert preview["servingVersionCreated"] is False
     assert preview["status"] == "SUCCEEDED", preview.get("error")
     expected = [
-        {"order_id": "O-1", "order_region": "EU", "customer_region": "APAC"},
-        {"order_id": "O-2", "order_region": "NA", "customer_region": None},
+        {"order_id": "O-1", "order_region": "EU", "customer_region": None if advanced else "APAC"},
+        {"order_id": "O-2", "order_region": "NA", "customer_region": "EMPTY" if null_safe else None},
         {"order_id": "O-3", "order_region": "AU", "customer_region": None},
+        {"order_id": "O-4", "order_region": "MENA", "customer_region": "MENA"},
     ]
     assert sorted(preview["outputs"][0]["items"], key=lambda row: row["order_id"]) == expected
     foundry.pipelines.update_graph(

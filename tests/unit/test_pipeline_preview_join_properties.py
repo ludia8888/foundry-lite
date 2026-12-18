@@ -6,6 +6,7 @@ import sqlite3
 from collections import Counter
 from contextlib import closing
 
+from foundry_lite.application.services.pipeline_join_options import join_options
 from foundry_lite.application.services.pipeline_preview_joins import join_rows
 from hypothesis import given
 from hypothesis import strategies as st
@@ -31,15 +32,15 @@ def test_bounded_preview_matches_sql_nulls_duplicates_and_unmatched_rows(
         conn.executemany("INSERT INTO r VALUES (?,?)", enumerate(rhs))
         for kind, sql in _QUERIES.items():
             expected = Counter(conn.execute(sql).fetchall())
-            result = join_rows(left, right, "key", "key", kind)
+            result = join_rows(left, right, join_options({"key": "key"}), kind)
             assert Counter((row.get("a"), row.get("b")) for row in result) == expected
-            assert join_rows(left, right, "key", "key", kind, limit=limit) == result[:limit]
+            assert join_rows(left, right, join_options({"key": "key"}), kind, limit=limit) == result[:limit]
 
 
 def test_missing_join_key_is_not_a_match_and_duplicate_names_preserve_both_sides() -> None:
     left = [{"id": 1, "region": "EU", "region_1": "APAC"}, {"empty": True}]
     right = [{"id": 1, "REGION": "NA"}, {"id": None, "REGION": "LATAM"}, {"missing": True}]
-    assert join_rows(left, right, "id", "id", "full outer") == [
+    assert join_rows(left, right, join_options({"key": "id"}), "full outer") == [
         {"id": 1, "region": "EU", "region_1": "APAC", "id_1": 1, "REGION_2": "NA"},
         {"empty": True},
         {"id_1": None, "REGION_2": "LATAM"},
@@ -53,4 +54,4 @@ def test_high_fanout_stops_when_the_requested_preview_is_full() -> None:
             raise AssertionError("the preview read beyond the requested match limit")
 
     right = [{"key": 0}, Sentinel(key=0)]
-    assert join_rows([{"key": 0}], right, "key", "key", "inner", limit=1) == [{"key": 0, "key_1": 0}]
+    assert join_rows([{"key": 0}], right, join_options({"key": "key"}), "inner", limit=1) == [{"key": 0, "key_1": 0}]
