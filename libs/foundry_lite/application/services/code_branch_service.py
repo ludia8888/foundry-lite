@@ -46,8 +46,9 @@ class CodeBranchService(CoreService):
                 raise ConflictDetected("the source branch moved before it could be copied")
             parent = s.read_commit(source["id"], source["head_commit_id"])
             ancestor = s.read_commit(source["id"], source["base_commit_id"])
-            for file in (*parent["files"].values(), *ancestor["files"].values()):
-                self.code_source_service._accessible_source(s.ctx, file)
+            for tree in (parent["files"], ancestor["files"]):
+                for file in tree.values():
+                    self.code_source_service._accessible_source(s.ctx, file, tree)
             base = _save_commit(s, branch_id, None, ancestor["files"], "main", now)
             head = _save_commit(s, branch_id, base["id"], parent["files"], "Fork " + source["name"], now)
         elif start.from_commit_id:
@@ -76,6 +77,7 @@ class CodeBranchService(CoreService):
         if current["files"].get(change.api_name) == file:
             raise ConflictDetected("there are no changes in this file")
         files = {**current["files"], change.api_name: file}
+        self.code_source_service._accessible_source(s.ctx, file, files)
         if len(files) > 500:
             raise ValidationFailed("repository exceeds 500 SQL files")
         saved = _save_commit(s, head.branch_id, head.expected_commit, files, message(change.message, 500), now)
@@ -100,7 +102,7 @@ class CodeBranchService(CoreService):
             raise ConflictDetected("branch changed before tagging")
         target = s.read_commit(head.branch_id, tag.commit_id or head.expected_commit)
         for snapshot in target["files"].values():
-            self.code_source_service._accessible_source(s.ctx, snapshot)
+            self.code_source_service._accessible_source(s.ctx, snapshot, target["files"])
         name = require_name(tag.name)
         if s.repo.tag_by_name(transaction=s.conn, tenant_id=s.ctx.tenant_id, name=name):
             raise ConflictDetected("tags are immutable, choose a different name")

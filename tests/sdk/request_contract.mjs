@@ -2445,6 +2445,22 @@ await expectSdkCall(
 await expectSdkCall("object-sets.get", () => client.objectSets.get("set/1"), {
   path: "/api/object-sets/set%2F1",
 });
+await expectSdkCall("code.impact",()=>client.code.impact("b/1","v 1"),{
+  path:"/api/code/branches/b%2F1/impact?commitId=v%201",
+});
+const buildChoice={expectedCommit:"c1",targets:["rollup"]};
+await expectSdkCall("code.build",()=>client.code.build("b/1",buildChoice,{idempotencyKey:"k1"}),{
+  path:"/api/code/branches/b%2F1/builds", method:"POST",body:buildChoice,
+  headers:{"Content-Type":"application/json","Idempotency-Key":"k1"},
+});
+assertMissingIdempotencyFailFast("code.build",()=>client.code.build("b/1",buildChoice),"code.build");
+await expectSdkCall("code.getBuild",()=>client.code.getBuild("b/1","i/2"),{
+  path:"/api/code/branches/b%2F1/builds/i%2F2",
+});
+await expectSdkCall("code.exploreOutput",()=>client.code.exploreOutput("b/1","i/2",{version:"v1",offset:50}),{
+  path:"/api/code/branches/b%2F1/builds/i%2F2/explore",method:"POST",body:{version:"v1",offset:50},
+  headers:{"Content-Type":"application/json"},
+});
 await expectSdkCall("code.workspace", () =>
   client.code.workspace(), {
   path: "/api/code/branches",

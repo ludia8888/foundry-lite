@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from threading import Timer
 from typing import Any
 
 import duckdb
 import pyarrow as pa
+import pyarrow.dataset as ds
+import pyarrow.parquet as pq
 import sqlglot
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
@@ -19,6 +22,7 @@ from foundry_lite.application.ports.compute_adapter import (
     SqlPreviewPage,
     SqlPreviewPlan,
     SqlSample,
+    SqlTransformPlan,
     TabularRow,
 )
 from foundry_lite.application.primitives import INPUT_PATTERN, _json_ready
@@ -78,14 +82,14 @@ def _check_table(table: exp.Table, views: set[str]) -> None:
         raise ValidationFailed("preview can only read declared input datasets")
 
 
-def _sql(plan: SqlPreviewPlan, views: dict[str, str]) -> str:
+def _sql(template: str, views: dict[str, str]) -> str:
     def substitute(match: re.Match[str]) -> str:
         value = views.get(match.group(1))
         if value is None:
             raise ValidationFailed("preview SQL references an undeclared input")
         return value
 
-    sql = INPUT_PATTERN.sub(substitute, plan.sql)
+    sql = INPUT_PATTERN.sub(substitute, template)
     _check_tree(sql, set(views.values()))
     return sql
 
@@ -111,7 +115,7 @@ def _arrow(sample: SqlSample) -> pa.Table:
 
 def _prepare(con: duckdb.DuckDBPyConnection, plan: SqlPreviewPlan) -> str:
     views = {sample.dataset_ref: f"input_{index}" for index, sample in enumerate(plan.samples)}
-    sql = _sql(plan, views)
+    sql = _sql(plan.sql, views)
     statements = con.extract_statements(sql)
     if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
         raise ValidationFailed("preview requires exactly one SELECT query")
@@ -123,6 +127,53 @@ def _prepare(con: duckdb.DuckDBPyConnection, plan: SqlPreviewPlan) -> str:
             raise ValidationFailed("input sample exceeds 16 MiB, reduce the sample size")
         con.register(views[sample.dataset_ref], table)
     return sql
+
+
+def execute_projected_sql(plan: SqlTransformPlan) -> None:
+    """Stream a complete, explicitly projected version to a private staging path."""
+    if plan.projected_columns is None or set(plan.projected_columns) != set(plan.input_paths_by_ref):
+        raise ValidationFailed("every build input needs its authorized columns")
+    if len(plan.input_paths_by_ref) > 12 or not 0 < len(plan.sql_template) <= 50_000:
+        raise ValidationFailed("invalid SQL build size")
+    try:
+        with duckdb.connect(config={**_DB_CONFIG, "memory_limit": "384MB"}) as con:
+            views = {ref: f"input_{i}" for i, ref in enumerate(plan.input_paths_by_ref)}
+            sql = _sql(plan.sql_template, views)
+            statements = con.extract_statements(sql)
+            if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
+                raise ValidationFailed("a build requires a single SELECT query")
+            for ref, paths in plan.input_paths_by_ref.items():
+                columns = plan.projected_columns[ref]
+                if not columns or len(columns) > _MAX_COLUMNS:
+                    raise ValidationFailed("invalid projected SQL input")
+                files = [str(paths)] if isinstance(paths, Path) else [str(p) for p in paths]
+                source = ds.dataset(files, format="parquet")
+                con.register(views[ref], source.scanner(columns=list(columns), use_threads=False, batch_size=8192))
+            _write_projected(con, sql, plan.target_path)
+    except (SqlglotError, duckdb.Error, pa.ArrowException, RecursionError, ValueError, OverflowError, TypeError) as exc:
+        raise ValidationFailed("could not build this SQL definition", details={"stage": "execute"}) from exc
+
+
+def _write_projected(con: duckdb.DuckDBPyConnection, sql: str, path: Path) -> None:
+    """Only PyArrow can write the final file. The SQL engine has no external access."""
+    timer = Timer(60, con.interrupt)
+    timer.start()
+    try:
+        query = con.sql(sql)
+        names = query.columns
+        if not names or len(names) > _MAX_COLUMNS or len({n.casefold() for n in names}) != len(names):
+            raise ValidationFailed("choose unique names for at most 500 output columns")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with query.to_arrow_reader(8192) as reader, pq.ParquetWriter(path, reader.schema) as writer:
+            size = 0
+            for batch in reader:
+                size += batch.nbytes
+                if size > 512 * 1024 * 1024:
+                    raise ValidationFailed("branch output exceeds 512 MiB")
+                writer.write_batch(batch)
+    finally:
+        timer.cancel()
+        timer.join()
 
 
 def _cell(value: object) -> object:

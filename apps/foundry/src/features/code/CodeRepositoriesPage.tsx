@@ -13,6 +13,7 @@ import {
 import { ReviewDialog } from "./components/ReviewDialog";
 import { RepoHeader } from "./components/RepositoryNavigation";
 import { Branches, PullList, CommitList } from "./components/RepositoryLists";
+import { ImpactWorkspace } from "./components/ImpactWorkspace";
 import { PullReview } from "./components/PullReview";
 import { ReviewChecks } from "./components/ReviewChecks";
 import "./reviews.css";
@@ -58,6 +59,8 @@ export default function CodeRepositoriesPage() {
         <div className="min-h-0 flex-1 overflow-auto bg-muted/55">
           {page === "checks" ? (
             <ReviewChecks repo={repo} />
+          ) : page === "impact" ? (
+            <ImpactWorkspace key={repo.scope} repo={repo} />
           ) : page === "commits" ? (
             <CommitList repo={repo} />
           ) : page === "pulls" ? (

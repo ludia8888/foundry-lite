@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from foundry_lite.application.ports.code_repository import (
     CodeBranchRow,
+    CodeBuildRow,
     CodeCheckRow,
     CodeCommitRow,
     CodeEventRow,
@@ -100,6 +101,23 @@ def _check_contract(engine: Engine) -> None:
         repo.insert_event(transaction=conn, record=event)
         repo.insert_check(transaction=conn, record=check)
         repo.insert_tag(transaction=conn, record=tag)
+        build = CodeBuildRow(
+            id="b1",
+            tenant_id=TENANT,
+            branch_id="cb_a",
+            commit_id="c2",
+            base_commit_id="c1",
+            actor_user_id="author",
+            status="failed",
+            request_id="req-a",
+            started_at=TIME,
+            finished_at=TIME,
+            inputs={},
+            outputs=[],
+            selected=["orders"],
+            failure={"stage": "checks"},
+        )
+        repo.insert_build(transaction=conn, record=build)
     with engine.begin() as conn:
         assert repo.branch_by_id(transaction=conn, tenant_id=TENANT, branch_id="cb_a") == branch
         assert repo.branch_by_name(transaction=conn, tenant_id=TENANT, name="new-orders") == branch
@@ -107,6 +125,11 @@ def _check_contract(engine: Engine) -> None:
         assert repo.pull_by_id(transaction=conn, tenant_id=TENANT, pull_id="pr1") == pull
         assert repo.latest_pull(transaction=conn, tenant_id=TENANT, branch_id="cb_a") == pull
         assert repo.tag_by_name(transaction=conn, tenant_id=TENANT, name="v1") == tag
+        assert repo.build_by_id(transaction=conn, tenant_id=TENANT, build_id="b1") == build
+        assert repo.build_by_id(transaction=conn, tenant_id="other", build_id="b1") is None
+        assert repo.list_builds(transaction=conn, tenant_id=TENANT, branch_id="cb_a", limit=1) == [build]
+        assert repo.list_builds(transaction=conn, tenant_id=TENANT, branch_id="wrong", limit=1) == []
+        assert repo.list_builds(transaction=conn, tenant_id="other", branch_id="cb_a", limit=1) == []
         assert repo.list_branch_checks(transaction=conn, tenant_id=TENANT, branch_id="cb_a", limit=1) == [check]
         assert repo.list_review_events(transaction=conn, tenant_id=TENANT, pull_id="pr1", limit=1) == [event]
         assert repo.list_tags(transaction=conn, tenant_id=TENANT, limit=1) == [tag]

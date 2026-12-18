@@ -25,6 +25,8 @@ from foundry_lite.domain.errors import (
 )
 from foundry_lite.domain.transform import normalize_transform_output_mode
 
+type SourceTree = Mapping[str, CodeFileSnapshot]
+
 
 class CodeSourceService(CoreService):
     """Freeze SQL definitions by content and recheck read access for every checkout."""
@@ -73,12 +75,19 @@ class CodeSourceService(CoreService):
             files[row["api_name"]] = self._freeze(row, sql)
         return files
 
-    def _accessible_source(self, ctx: RequestContext, snapshot: CodeFileSnapshot) -> str:
+    def _accessible_source(
+        self,
+        ctx: RequestContext,
+        snapshot: CodeFileSnapshot,
+        tree: SourceTree | None = None,
+        trail: tuple[str, ...] = (),
+        seen: set[str] | None = None,
+    ) -> str:
         """Validate current data access and source integrity, even for historical commits."""
         row = snapshot["row"]
         if row["tenant_id"] != ctx.tenant_id or row["language"] != "sql":
             raise NotFound("SQL file not found")
-        self._require_inputs(ctx, row["inputs"])
+        self._require_inputs(ctx, row["inputs"], tree, trail, seen)
         target = self.dataset_registry_service.find_dataset(row["output_dataset_ref"], ctx=ctx)
         if target:
             self.dataset_registry_service.get_serving_version(row["output_dataset_ref"], ctx=ctx)
@@ -88,22 +97,41 @@ class CodeSourceService(CoreService):
         self.transform_workspace_service._check_source(ctx, sql)
         return sql
 
-    def _require_inputs(self, ctx: RequestContext, inputs: Mapping[str, str]) -> None:
+    def _require_inputs(
+        self,
+        ctx: RequestContext,
+        inputs: Mapping[str, str],
+        tree: SourceTree | None = None,
+        trail: tuple[str, ...] = (),
+        seen: set[str] | None = None,
+    ) -> None:
         if len(inputs) > 100:
             raise ValidationFailed("too many SQL input dependencies")
+        checked = seen if seen is not None else set()
         for ref in set(inputs.values()):
-            self.dataset_registry_service.get_serving_version(ref, ctx=ctx)
+            if ref in checked:
+                continue
+            if not tree or self.dataset_registry_service.find_dataset(ref, ctx=ctx):
+                self.dataset_registry_service.get_serving_version(ref, ctx=ctx)
+                continue
+            local = [f for f in tree.values() if f["row"]["output_dataset_ref"] == ref]
+            if len(local) != 1:
+                raise NotFound("input has no unique branch producer")
+            if ref in trail or len(trail) >= 30:
+                raise ValidationFailed("branch dependencies are cyclic or too deep")
+            self._accessible_source(ctx, local[0], tree, (*trail, ref), checked)
+            checked.add(ref)
 
     def _prepare_file(self, session: CodeSession, head: CodeCommitRow, change: FileChange) -> CodeFileSnapshot:
         """Prepare an immutable source snapshot without publishing a transform or dataset."""
         name = change.api_name
         previous = head["files"].get(name)
         if previous:
-            self._accessible_source(session.ctx, previous)
+            self._accessible_source(session.ctx, previous, head["files"])
         elif self._main_row(session, name):
             raise ConflictDetected("this file already exists on main")
         _validate_definition(change)
-        self._require_inputs(session.ctx, change.inputs)
+        self._require_inputs(session.ctx, change.inputs, head["files"])
         target = self.dataset_registry_service.find_dataset(change.output_dataset_ref, ctx=session.ctx)
         if target:
             self.dataset_registry_service.get_serving_version(change.output_dataset_ref, ctx=session.ctx)
@@ -145,13 +173,13 @@ class CodeSourceService(CoreService):
             raise ValidationFailed("choose between 1 and 20 changed SQL files")
         for name in names:
             if name in base["files"]:
-                self._accessible_source(session.ctx, base["files"][name])
-            self._accessible_source(session.ctx, head["files"][name])
+                self._accessible_source(session.ctx, base["files"][name], base["files"])
+            self._accessible_source(session.ctx, head["files"][name], head["files"])
         return names
 
-    def _file(self, ctx: RequestContext, snapshot: CodeFileSnapshot) -> SqlFile:
+    def _file(self, ctx: RequestContext, snapshot: CodeFileSnapshot, tree: SourceTree) -> SqlFile:
         row = snapshot["row"]
-        sql = self._accessible_source(ctx, snapshot)
+        sql = self._accessible_source(ctx, snapshot, tree)
         return SqlFile(
             transformId=row["id"],
             apiName=row["api_name"],

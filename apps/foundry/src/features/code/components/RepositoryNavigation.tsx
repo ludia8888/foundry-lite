@@ -52,9 +52,11 @@ export function RepoHeader({
       ? "branches"
       : page === "review"
         ? "pulls"
-        : page === "commits"
-          ? "code"
-          : page;
+        : page === "impact"
+          ? "checks"
+          : page === "commits"
+            ? "code"
+            : page;
   const count = data?.pullRequests.filter(isOpen).length ?? 0;
   return (
     <header className="flex h-10 shrink-0 items-center gap-2 overflow-x-auto border-b bg-card px-2">

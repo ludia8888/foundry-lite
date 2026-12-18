@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Header, Query, Request
+from foundry_lite.application.ports.compute_adapter import DatasetExplorationResult
+from foundry_lite.application.services.code_build_plans import BuildChoice
 from foundry_lite.application.services.code_commands import (
     BranchStart,
     CodeReview,
@@ -22,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from foundry_lite_api import runtime
 from foundry_lite_api.errors import _handle_error
 from foundry_lite_api.request_context import _ctx
+from foundry_lite_api.schemas_dataset_preview import ExploreDatasetRequest
 
 router = APIRouter()
 
@@ -60,10 +63,70 @@ class PullRequest(HeadRequest):
 
 
 class ReviewRequest(HeadRequest):
-    kind: Literal["comment", "approve", "request_changes", "close"]
+    kind: Literal["comment", "approve", "request_changes", "approve_file", "reject_file", "close"]
     message: str = Field(default="", max_length=2000)
     api_name: str | None = Field(default=None, alias="apiName", max_length=128)
     line_number: int | None = Field(default=None, alias="lineNumber", ge=1)
+
+
+class BuildRequest(HeadRequest):
+    include_base: bool = Field(default=True, alias="includeBase")
+    include_head: bool = Field(default=True, alias="includeHead")
+    targets: list[str] = Field(default_factory=list, max_length=30)
+
+
+@router.get("/api/code/branches/{branch_id}/impact")
+def code_impact(
+    request: Request,
+    branch_id: str,
+    commit_id: str | None = Query(default=None, alias="commitId", min_length=1, max_length=120),
+) -> Payload:
+    try:
+        return runtime.foundry.code.impact(branch_id, ctx=_ctx(request), commit_id=commit_id)
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.post("/api/code/branches/{branch_id}/builds")
+def build_branch(
+    request: Request,
+    branch_id: str,
+    payload: BuildRequest,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=256),
+) -> CommandReceipt:
+    try:
+        return runtime.foundry.code.build(
+            BuildChoice(
+                Head(branch_id, payload.expected_commit),
+                tuple(payload.targets),
+                include_base=payload.include_base,
+                include_head=payload.include_head,
+            ),
+            ctx=_ctx(request),
+            idempotency_key=idempotency_key,
+        )
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.get("/api/code/branches/{branch_id}/builds/{build_id}")
+def read_branch_build(request: Request, branch_id: str, build_id: str) -> Payload:
+    try:
+        return runtime.foundry.code.get_build(branch_id, build_id, ctx=_ctx(request))
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.post("/api/code/branches/{branch_id}/builds/{build_id}/explore")
+def explore_branch_build(
+    request: Request, branch_id: str, build_id: str, payload: ExploreDatasetRequest
+) -> DatasetExplorationResult:
+    try:
+        return runtime.foundry.code.query_output(
+            branch_id, build_id, payload.version, payload.as_query(), ctx=_ctx(request)
+        )
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
 
 
 @router.get("/api/code/branches")

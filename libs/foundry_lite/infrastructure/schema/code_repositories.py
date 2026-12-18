@@ -83,6 +83,26 @@ code_branch_checks = Table(
     Index("ix_code_branch_checks_tenant", "tenant_id", "branch_id", "commit_id", "created_at"),
 )
 
+code_branch_builds = Table(
+    "code_branch_builds",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("tenant_id", String, nullable=False),
+    Column("branch_id", String, nullable=False),
+    Column("commit_id", String, nullable=False),
+    Column("base_commit_id", String, nullable=False),
+    Column("actor_user_id", String, nullable=False),
+    Column("status", String, nullable=False),
+    Column("request_id", String, nullable=False),
+    Column("started_at", String, nullable=False),
+    Column("finished_at", String, nullable=False),
+    Column("inputs", JSON, nullable=False),
+    Column("outputs", JSON, nullable=False),
+    Column("selected", JSON, nullable=False),
+    Column("failure", JSON, nullable=True),
+    Index("ix_code_branch_builds_tenant", "tenant_id", "branch_id", "finished_at"),
+)
+
 code_tags = Table(
     "code_tags",
     metadata,

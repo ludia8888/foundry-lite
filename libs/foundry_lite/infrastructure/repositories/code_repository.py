@@ -9,6 +9,7 @@ from sqlalchemy.engine import Engine
 
 from foundry_lite.application.ports.code_repository import (
     CodeBranchRow,
+    CodeBuildRow,
     CodeCheckRow,
     CodeCommitRow,
     CodeEventRow,
@@ -197,6 +198,46 @@ class SqlAlchemyCodeRepository:
             .limit(limit)
         ).mappings()
         return [cast(CodeCheckRow, dict(row)) for row in rows]
+
+    def insert_build(self, *, transaction: Any, record: CodeBuildRow) -> None:
+        """Use one write so a partial comparison cannot become visible."""
+        transaction.execute(
+            db.code_branch_builds.insert().values(
+                id=record["id"],
+                tenant_id=record["tenant_id"],
+                branch_id=record["branch_id"],
+                commit_id=record["commit_id"],
+                base_commit_id=record["base_commit_id"],
+                actor_user_id=record["actor_user_id"],
+                status=record["status"],
+                request_id=record["request_id"],
+                started_at=record["started_at"],
+                finished_at=record["finished_at"],
+                inputs=record["inputs"],
+                outputs=record["outputs"],
+                selected=record["selected"],
+                failure=record["failure"],
+            )
+        )
+
+    def build_by_id(self, *, transaction: Any, tenant_id: str, build_id: str) -> CodeBuildRow | None:
+        table = db.code_branch_builds
+        row = (
+            transaction.execute(select(table).where(table.c.tenant_id == tenant_id, table.c.id == build_id))
+            .mappings()
+            .first()
+        )
+        return cast(CodeBuildRow, dict(row)) if row else None
+
+    def list_builds(self, *, transaction: Any, tenant_id: str, branch_id: str, limit: int) -> list[CodeBuildRow]:
+        table = db.code_branch_builds
+        rows = transaction.execute(
+            select(table)
+            .where(table.c.tenant_id == tenant_id, table.c.branch_id == branch_id)
+            .order_by(table.c.finished_at.desc(), table.c.id.desc())
+            .limit(limit)
+        ).mappings()
+        return [cast(CodeBuildRow, dict(row)) for row in rows]
 
     def insert_tag(self, *, transaction: Any, record: CodeTagRow) -> None:
         transaction.execute(

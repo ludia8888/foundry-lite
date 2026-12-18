@@ -441,6 +441,7 @@ def _data_collaborator_map(services: CoreServices) -> dict[str, CoreService]:
         "code_branch_service": services.transform.code.branch,
         "code_review_service": services.transform.code.review,
         "code_check_service": services.transform.code.check,
+        "code_build_service": services.transform.code.build,
         "transform_workspace_service": services.transform.workspace,
         "transform_scheduler_service": services.transform.scheduler,
         "pipeline_async_run_service": services.pipelines.async_run,

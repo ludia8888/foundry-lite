@@ -18,6 +18,7 @@ export function ReviewChecks({ repo }: RepoProps) {
     (!repo.pinned ? history[0] : undefined);
   const count = details?.changed.length ?? 0;
   const current = branch?.commitId === active?.commitId;
+  const buildId = active?.evidence.find((e) => e.buildId)?.buildId;
   return (
     <div className="cr-lists">
       <div className="cr-row">
@@ -25,6 +26,14 @@ export function ReviewChecks({ repo }: RepoProps) {
         <BranchMenu repo={repo} />
         <div className="ml-auto flex items-center gap-3">
           {branch && <span>변경 파일 {count}개</span>}
+          {branch && count > 0 && (
+            <button
+              className="cr-btn"
+              onClick={() => repo.openBuild(branch, undefined, repo.pinned)}
+            >
+              영향 분석 및 빌드
+            </button>
+          )}
           {branch?.status === "open" && !repo.pinned && (
             <button
               className="cr-btn cr-primary"
@@ -137,8 +146,25 @@ export function ReviewChecks({ repo }: RepoProps) {
                 )}
               </div>
               <p className="mt-1.5 text-muted-foreground">
-                입력마다 최대 100행으로 변경 전후 SQL을 실행합니다. 표본 수와 열
-                구성은 실제 빌드 결과와 다를 수 있습니다.
+                {buildId && branch && active ? (
+                  <>
+                    이 검사는 전체 입력을 사용한 브랜치 빌드입니다.{" "}
+                    <button
+                      className="cr-link"
+                      onClick={() =>
+                        repo.openBuild(
+                          branch,
+                          buildId,
+                          current ? undefined : active.commitId,
+                        )
+                      }
+                    >
+                      빌드 결과 보기
+                    </button>
+                  </>
+                ) : (
+                  "표본 검사는 입력마다 최대 100행으로 변경 전후 SQL을 실행합니다. 전체 빌드 결과와 다를 수 있습니다."
+                )}
               </p>
               {!active && (
                 <p className="mt-3">
@@ -189,7 +215,11 @@ export function Evidence({
         </span>
       </div>
       <div className="space-y-2 p-4">
-        {t.status === "failed" ? (
+        {t.buildId ? (
+          <p>
+            전체 빌드 · <code>{shortId(t.buildId)}</code>
+          </p>
+        ) : t.status === "failed" ? (
           <p className="text-red-700 dark:text-red-400">
             SQL을 실행하지 못했습니다. 파일에서 미리보기를 실행해 오류를
             확인하세요. {t.reason}

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from foundry_lite.application.ports.compute_adapter import DatasetExplorationQuery, DatasetExplorationResult
+from foundry_lite.application.services.code_build_plans import BuildChoice
+from foundry_lite.application.services.code_build_service import CodeBuildService
 from foundry_lite.application.services.code_command_service import CodeCommandService
 from foundry_lite.application.services.code_commands import (
     BranchStart,
@@ -20,9 +23,26 @@ from foundry_lite.observability.tracing import trace_public_methods
 
 @trace_public_methods
 class CodeRepositories:
-    def __init__(self, reader: CodeReader, commands: CodeCommandService) -> None:
+    def __init__(self, reader: CodeReader, commands: CodeCommandService, builds: CodeBuildService) -> None:
+        self._builds = builds
         self._reader = reader
         self._commands = commands
+
+    def impact(self, branch_id: str, *, ctx: RequestContext, commit_id: str | None = None) -> Payload:
+        """List affected outputs and the latest builds in this branch."""
+        return self._builds.get_code_impact(branch_id, ctx=ctx, commit_id=commit_id)
+
+    def build(self, choice: BuildChoice, *, ctx: RequestContext, idempotency_key: str) -> CommandReceipt:
+        """Execute an isolated, immutable baseline and branch comparison."""
+        return self._commands.build_code(choice, ctx=ctx, idempotency_key=idempotency_key)
+
+    def get_build(self, branch_id: str, build_id: str, *, ctx: RequestContext) -> Payload:
+        return self._builds.get_code_build(branch_id, build_id, ctx=ctx)
+
+    def query_output(
+        self, branch_id: str, build_id: str, version_id: str, query: DatasetExplorationQuery, *, ctx: RequestContext
+    ) -> DatasetExplorationResult:
+        return self._builds.query_code_output(branch_id, build_id, version_id, query, ctx=ctx)
 
     def list_repository(self, *, ctx: RequestContext) -> Payload:
         return self._reader.list_code_repository(ctx=ctx)

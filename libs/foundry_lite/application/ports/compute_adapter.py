@@ -73,6 +73,8 @@ class SqlTransformPlan:
     sql_template: str
     input_paths_by_ref: dict[str, InputFilePaths]
     target_path: Path
+    # Explicit projections select the isolated, read-only SQL engine even on Spark profiles.
+    projected_columns: Mapping[str, tuple[str, ...]] | None = None
 
 
 @dataclass(frozen=True)

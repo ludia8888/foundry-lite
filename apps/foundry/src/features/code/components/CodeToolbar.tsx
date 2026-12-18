@@ -219,6 +219,17 @@ export function CodeToolbar({
               <GitCommitHorizontal size={15} />
             </button>
           )}
+          {branch && !repo.pinned && !!repo.details?.changed.length && (
+            <button
+              className="ide-action"
+              title="커밋한 변경으로 브랜치 빌드 및 영향 분석"
+              disabled={busy}
+              onClick={() => repo.openBuild(branch)}
+            >
+              <Hammer size={14} />
+              브랜치 빌드
+            </button>
+          )}
           {currentPull && (
             <button
               className="ide-action"

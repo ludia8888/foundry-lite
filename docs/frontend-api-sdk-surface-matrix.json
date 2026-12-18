@@ -1178,6 +1178,55 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "code.impact",
+      "route": "GET /api/code/branches/{branch_id}/impact",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.impact",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Inspect visible downstream SQL dependencies and build history for an immutable commit.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.build",
+      "route": "POST /api/code/branches/{branch_id}/builds",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.build",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Build both trees on pinned inputs. The Idempotency-Key protects isolated outputs and their evidence.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.getBuild",
+      "route": "GET /api/code/branches/{branch_id}/builds/{build_id}",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.getBuild",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Recheck access, projections and freshness for a completed SQL branch build.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.exploreOutput",
+      "route": "POST /api/code/branches/{branch_id}/builds/{build_id}/explore",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.exploreOutput",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Run a read-only query on a specific verified branch output without advancing serving state.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "code.workspace",
       "route": "GET /api/code/branches",
       "productArea": "pipeline-builder",

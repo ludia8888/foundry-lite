@@ -9,7 +9,7 @@ from foundry_lite.application.services.code_commands import CodeSession, Command
 from foundry_lite.application.services.code_source_service import CodeSourceService
 from foundry_lite.application.services.transform_workspace_service import TransformPreview, TransformWorkspaceService
 from foundry_lite.domain.context import RequestContext
-from foundry_lite.domain.errors import NotFound, ValidationFailed
+from foundry_lite.domain.errors import ConflictDetected, NotFound, ValidationFailed
 
 
 class CodeCheckService(CoreService):
@@ -73,6 +73,16 @@ class CodeCheckService(CoreService):
     def _record(self, s: CodeSession, head: Head, proof: list[dict[str, object]], now: str) -> CommandReceipt:
         """Recheck the branch head after the read-only execution before storing its result."""
         branch = s.require_head(head, is_owner_required=False)
+        latest = s.repo.list_branch_checks(
+            transaction=s.conn, tenant_id=s.ctx.tenant_id, branch_id=head.branch_id, limit=1
+        )
+        if (
+            latest
+            and latest[0]["commit_id"] == head.expected_commit
+            and latest[0]["status"] == "failed"
+            and any(item.get("buildId") for item in latest[0]["evidence"])
+        ):
+            raise ConflictDetected("run a full build after a failed branch build")
         status = "passed" if proof and all(item["status"] == "passed" for item in proof) else "failed"
         record = CodeCheckRow(
             id=_new_id("check"),

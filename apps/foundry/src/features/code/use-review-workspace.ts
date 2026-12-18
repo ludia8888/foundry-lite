@@ -15,7 +15,15 @@ import { toast } from "sonner";
 import { isDirty, type CodeTab } from "./code-model";
 
 export type Page =
-  "code" | "branches" | "tags" | "pulls" | "checks" | "review" | "commits";
+  | "code"
+  | "branches"
+  | "tags"
+  | "pulls"
+  | "checks"
+  | "review"
+  | "commits"
+  | "impact";
+export type ReviewTab = "files" | "impact" | "pipeline";
 export type Action =
   | { kind: "branch"; source?: CodeBranch }
   | {
@@ -32,6 +40,7 @@ export type Action =
   | {
       kind: "merge" | CodeReviewRequest["kind"];
       pull: CodePull;
+      apiName?: string;
       line?: { apiName: string; lineNumber: number };
     };
 export type CachedTabs = { tabs: CodeTab[]; selected: string };
@@ -87,12 +96,21 @@ export function useReviewWorkspace() {
     view === "pulls" ||
     view === "checks" ||
     view === "review" ||
+    view === "impact" ||
     view === "commits"
       ? view
       : "code";
   const branchId = params.get("branchId") || "";
   const pinned = branchId ? params.get("commitId") || "" : "";
   const pullId = page === "review" ? params.get("pullId") || "" : "";
+  const tab = params.get("tab");
+  const reviewTab: ReviewTab =
+    tab === "pipeline" || tab === "impact"
+      ? tab
+      : page === "impact"
+        ? "impact"
+        : "files";
+  const buildId = params.get("buildId") || "";
   const scope = JSON.stringify([branchId, pinned]);
   const workspace = useFoundryLiteQuery(["code", "workspace"], () =>
     client.code.workspace(),
@@ -133,10 +151,14 @@ export function useReviewWorkspace() {
       commitId?: string;
       file?: string;
       pullId?: string;
+      tab?: ReviewTab;
+      buildId?: string;
     },
   ) {
     const next = target ? new URLSearchParams() : new URLSearchParams(params);
     next.delete("pullId");
+    next.delete("tab");
+    next.delete("buildId");
     if (target) {
       for (const [k, v] of Object.entries(target)) if (v) next.set(k, v);
     }
@@ -145,6 +167,30 @@ export function useReviewWorkspace() {
     setAction(null);
     setError(null);
     setParams(next);
+  }
+  function viewReview(tab: ReviewTab, selected = buildId) {
+    if (pull)
+      go("review", {
+        branchId: pull.branch.id,
+        pullId: pull.pullRequest.id,
+        tab,
+        buildId: selected,
+      });
+    else if (branchId)
+      go("impact", { branchId, commitId: pinned, tab, buildId: selected });
+  }
+  function openBuild(branch: CodeBranch, buildId?: string, commitId?: string) {
+    if (
+      currentPull?.branchId === branch.id &&
+      (!commitId || currentPull.commitId === commitId)
+    )
+      go("review", {
+        branchId: branch.id,
+        pullId: currentPull.id,
+        tab: "impact",
+        buildId,
+      });
+    else go("impact", { branchId: branch.id, commitId, buildId });
   }
   function showPull(p: CodePull) {
     go("review", { branchId: p.branchId, pullId: p.id });
@@ -217,6 +263,10 @@ export function useReviewWorkspace() {
     pull,
     pullId,
     page,
+    reviewTab,
+    viewReview,
+    buildId,
+    openBuild,
     scope,
     cache,
     go,

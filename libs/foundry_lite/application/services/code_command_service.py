@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from contextlib import ExitStack
 from dataclasses import asdict
 from typing import cast
 
 from foundry_lite.application.primitives import _json_hash, _now
 from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.code_branch_service import CodeBranchService
+from foundry_lite.application.services.code_build_plans import BuildChoice
+from foundry_lite.application.services.code_build_service import CodeBuildService
 from foundry_lite.application.services.code_check_service import CodeCheckService
 from foundry_lite.application.services.code_commands import (
     BranchStart,
@@ -38,12 +41,14 @@ class CodeCommandService(CoreService):
         "runtime_service",
         "code_branch_service",
         "code_review_service",
+        "code_build_service",
         "code_check_service",
     )
     transform_workspace_service: TransformWorkspaceService
     runtime_service: RuntimeEvidenceBoundary
     code_branch_service: CodeBranchService
     code_review_service: CodeReviewService
+    code_build_service: CodeBuildService
     code_check_service: CodeCheckService
 
     def create_code_branch(self, start: BranchStart, *, ctx: RequestContext, idempotency_key: str) -> CommandReceipt:
@@ -100,6 +105,28 @@ class CodeCommandService(CoreService):
             lambda s, now: self.code_review_service._review(s, review, now),
         )
 
+    def build_code(self, choice: BuildChoice, *, ctx: RequestContext, idempotency_key: str) -> CommandReceipt:
+        """Retain artifacts only if this attempt owns a successful durable receipt."""
+        request = asdict(choice)
+        key, digest = self._guard(ctx, "build", idempotency_key, request)
+        with ExitStack() as cleanup:
+            with self.engine.begin() as conn:
+                session = CodeSession(self.code_repository, conn, ctx)
+                replay = self._replay(session, key, digest)
+                if replay:
+                    return replay
+                build = self.code_build_service._new_build(session, choice, cleanup)
+            receipt = self._write(
+                ctx,
+                "build",
+                idempotency_key,
+                request,
+                lambda s, now: self.code_build_service._record_build(s, choice, build, now),
+            )
+            if receipt["resourceId"] == build["id"] and build["status"] == "passed":
+                cleanup.pop_all()
+            return receipt
+
     def check_code(self, head: Head, *, ctx: RequestContext, idempotency_key: str) -> CommandReceipt:
         # Do the actual computation before acquiring a repository writer lock. The record operation
         # verifies the head again, so a slow result can never become evidence for a different tree.
@@ -123,9 +150,12 @@ class CodeCommandService(CoreService):
         """Check capability and write availability before accepting or replaying a command."""
         self.transform_workspace_service._access(ctx)
         permission = {
+            "approve_file": "pipeline:review",
+            "reject_file": "pipeline:review",
             "approve": "pipeline:review",
             "request_changes": "pipeline:review",
             "merge": "pipeline:deploy",
+            "build": "dataset:write",
             "check": "transform:run",
             "comment": "transform:run",
         }.get(op, "pipeline:write")

@@ -564,6 +564,29 @@ def test_compute_adapter_contract_aggregates_parquet_with_filters_and_group_limi
         )
 
 
+def test_projected_branch_build_streams_full_input_files_without_storage_only_fields(
+    adapter: ComputeAdapter, tmp_path: Path
+) -> None:
+    parts = (tmp_path / "first.parquet", tmp_path / "second.parquet")
+    for path in parts:
+        adapter.rows_to_parquet([{"id": i, "hidden": "x"} for i in range(5000)], path, ["id", "hidden"])
+    output = tmp_path / "branch.parquet"
+
+    def build(query: str) -> None:
+        adapter.execute_transform(SqlTransformPlan(query, {"raw.a": parts}, output, {"raw.a": ("id",)}))
+
+    build("select * from {{input('raw.a')}}")
+    stats = adapter.inspect_parquet(output, [])
+    assert stats.row_count == 10000 and adapter.preview_parquet(output, limit=1) == [{"id": 0}]
+    build("select count(*) as total from {{input('raw.a')}} a join {{input('raw.a')}} b using (id)")
+    assert adapter.rows_from_parquet(output) == [{"total": 20000}]
+    for sql in ("select hidden from {{input('raw.a')}}", "select * from another_table", "select 1;select 2"):
+        with pytest.raises(ValidationFailed):
+            build(sql)
+    with pytest.raises(ValidationFailed):
+        adapter.execute_transform(SqlTransformPlan("select 1", {"raw.a": parts}, output, {}))
+
+
 def test_compute_adapter_contract_sql_transform_and_unresolved_inputs(
     adapter: ComputeAdapter,
     tmp_path: Path,

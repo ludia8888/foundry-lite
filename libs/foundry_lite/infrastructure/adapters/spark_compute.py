@@ -112,7 +112,9 @@ class SparkComputeAdapter(DuckDBComputeAdapter):
 
     def execute_transform(self, plan: TransformPlan) -> TransformExecutionResult:
         """Execute a SQL transform plan on Spark, writing one parquet output file."""
-        if isinstance(plan, PythonTransformPlan):
+        if isinstance(plan, PythonTransformPlan) or (
+            isinstance(plan, SqlTransformPlan) and plan.projected_columns is not None
+        ):
             return super().execute_transform(plan)
         if not isinstance(plan, SqlTransformPlan):
             raise ValidationFailed(

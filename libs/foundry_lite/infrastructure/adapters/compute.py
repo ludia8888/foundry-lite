@@ -56,7 +56,7 @@ from foundry_lite.application.primitives import (
 from foundry_lite.domain.errors import ValidationFailed
 from foundry_lite.infrastructure.adapters.dataset_exploration import explore_parquet_files
 from foundry_lite.infrastructure.adapters.sql_column_lineage import explain_projection
-from foundry_lite.infrastructure.adapters.sql_preview import preview_sql_samples
+from foundry_lite.infrastructure.adapters.sql_preview import execute_projected_sql, preview_sql_samples
 
 _MAX_NESTED_PARQUET_DECODE_BYTES = 16 * 1024 * 1024
 
@@ -251,6 +251,9 @@ class DuckDBComputeAdapter:
 
     def execute_transform(self, plan: TransformPlan) -> TransformExecutionResult:
         if isinstance(plan, SqlTransformPlan):
+            if plan.projected_columns is not None:
+                execute_projected_sql(plan)
+                return TransformExecutionResult()
             return self._execute_sql_transform(plan)
         if isinstance(plan, PythonTransformPlan):
             return self._execute_python_transform(plan)

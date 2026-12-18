@@ -221,6 +221,7 @@ SERVICE_COLLABORATORS: Mapping[str, str] = {
     "code_branch_service": "CodeBranchService",
     "code_review_service": "CodeReviewService",
     "code_check_service": "CodeCheckService",
+    "code_build_service": "CodeBuildService",
     "transform_workspace_service": "TransformWorkspaceService",
     "transform_scheduler_service": "TransformSchedulerService",
     "transform_service": "TransformService",

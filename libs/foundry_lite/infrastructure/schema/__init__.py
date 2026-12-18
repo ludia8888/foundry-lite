@@ -46,6 +46,7 @@ from foundry_lite.infrastructure.schema.ai import (
 )
 from foundry_lite.infrastructure.schema.base import POSTGRES_TENANT_SETTING, metadata
 from foundry_lite.infrastructure.schema.code_repositories import (
+    code_branch_builds,
     code_branch_checks,
     code_branches,
     code_commits,
@@ -217,6 +218,7 @@ __all__ = [
     "governed_release_live_attestations",
     "materialization_runs",
     "materializations",
+    "code_branch_builds",
     "code_branches",
     "code_commits",
     "code_pull_requests",

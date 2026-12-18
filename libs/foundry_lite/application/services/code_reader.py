@@ -7,7 +7,6 @@ from foundry_lite.application.ports.code_repository import (
     CodeCheckRow,
     CodeCommitRow,
     CodeEventRow,
-    CodeFileSnapshot,
     CodePullRow,
 )
 from foundry_lite.application.services.base import CoreService
@@ -100,6 +99,7 @@ class CodeReader(CoreService):
             tags = repo.list_tags(transaction=conn, tenant_id=ctx.tenant_id, limit=201)
             return {
                 "actor": ctx.actor_user_id,
+                "canBuild": self.policy.decide(ctx, "dataset:write").allowed,
                 "canReview": self.policy.decide(ctx, "pipeline:review").allowed,
                 "canMerge": self.policy.decide(ctx, "pipeline:deploy").allowed,
                 "canEdit": self.policy.decide(ctx, "pipeline:write").allowed,
@@ -162,7 +162,7 @@ class CodeReader(CoreService):
         visible: list[Payload] = []
         for name, snapshot in sorted(commit["files"].items()):
             try:
-                self.code_source_service._accessible_source(ctx, snapshot)
+                self.code_source_service._accessible_source(ctx, snapshot, commit["files"])
             except (NotFound, PermissionDenied):
                 continue
             visible.append(
@@ -181,7 +181,7 @@ class CodeReader(CoreService):
         for item in row["evidence"]:
             name = str(item["apiName"])
             try:
-                self.code_source_service._accessible_source(session.ctx, commit["files"][name])
+                self.code_source_service._accessible_source(session.ctx, commit["files"][name], commit["files"])
             except (NotFound, PermissionDenied):
                 continue
             if item.get("visibility") == self.code_source_service._evidence_scope(session.ctx):
@@ -202,7 +202,7 @@ class CodeReader(CoreService):
             file = selected["files"].get(api_name)
             if not file:
                 raise NotFound("file not found on this branch")
-        return self.code_source_service._file(ctx, file)
+        return self.code_source_service._file(ctx, file, selected["files"])
 
     def get_code_review(self, pull_id: str, *, ctx: RequestContext) -> Payload:
         """Read the reviewed commit and annotate active changes that conflict with main."""
@@ -221,8 +221,8 @@ class CodeReader(CoreService):
                 self._diff(
                     session,
                     name,
-                    base["files"].get(name),
-                    head["files"][name],
+                    base,
+                    head,
                     is_active=pull["status"] in OPEN_PULL_STATES,
                 )
                 for name in names
@@ -238,14 +238,15 @@ class CodeReader(CoreService):
         self,
         session: CodeSession,
         name: str,
-        before: CodeFileSnapshot | None,
-        after: CodeFileSnapshot,
+        base: CodeCommitRow,
+        head: CodeCommitRow,
         *,
         is_active: bool,
     ) -> Payload:
+        before = base["files"].get(name)
         return {
             "apiName": name,
-            "before": self.code_source_service._file(session.ctx, before) if before else None,
-            "after": self.code_source_service._file(session.ctx, after),
+            "before": self.code_source_service._file(session.ctx, before, base["files"]) if before else None,
+            "after": self.code_source_service._file(session.ctx, head["files"][name], head["files"]),
             "isStale": is_active and not self.code_source_service._main_matches(session, name, before),
         }

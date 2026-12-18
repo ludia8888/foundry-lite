@@ -26,6 +26,8 @@ const labels = {
   comment: ["댓글 작성", "댓글 남기기"],
   request_changes: ["수정 요청", "수정 요청 보내기"],
   approve: ["변경 승인", "승인"],
+  approve_file: ["파일 승인", "파일 승인"],
+  reject_file: ["파일 수정 요청", "수정 요청 보내기"],
   merge: ["main으로 병합", "병합"],
   close: ["검토 요청 닫기", "요청 닫기"],
 };
@@ -62,6 +64,16 @@ function explanation(a: Action) {
       );
     case "merge":
       return "승인된 변경 사항을 main에 한 번에 반영합니다. 데이터셋은 main에서 빌드를 실행할 때 갱신됩니다.";
+    case "approve_file":
+      return (
+        a.apiName +
+        ".sql 검토를 완료합니다. 변경안 전체는 별도로 승인해야 합니다."
+      );
+    case "reject_file":
+      return (
+        a.apiName +
+        ".sql 수정을 요청합니다. 변경안을 다시 승인할 때까지 병합이 중단됩니다."
+      );
     case "approve":
       return "현재 커밋을 검토하고 병합할 수 있도록 승인합니다.";
     case "request_changes":
@@ -109,7 +121,12 @@ export function ReviewDialog({
   const target = "branch" in a ? a.branch : "pull" in a ? a.pull : from;
   const asksTitle = ["branch", "tag", "propose"].includes(kind);
   const asksMessage = !["branch", "merge", "archive", "close"].includes(kind);
-  const required = ["commit", "comment", "request_changes"].includes(kind);
+  const required = [
+    "commit",
+    "comment",
+    "request_changes",
+    "reject_file",
+  ].includes(kind);
   const valid =
     (!asksTitle || !!title.trim()) && (!required || !!message.trim());
   const client = repo.client.code;
@@ -118,7 +135,14 @@ export function ReviewDialog({
     if (!valid || repo.busy) return;
     const head = { expectedCommit: target?.commitId ?? "" };
     const name = title.trim();
-    const key = JSON.stringify([kind, target?.id, head, name, message]);
+    const key = JSON.stringify([
+      kind,
+      target?.id,
+      head,
+      name,
+      message,
+      "pull" in a ? [a.apiName, a.line] : null,
+    ]);
     switch (a.kind) {
       case "branch":
         return void repo.execute(
@@ -210,7 +234,7 @@ export function ReviewDialog({
           (o) =>
             client.review(
               a.pull.id,
-              { ...head, kind: op, message, ...a.line },
+              { ...head, kind: op, message, apiName: a.apiName, ...a.line },
               o,
             ),
           () => void toast.success("검토 이력에 기록했습니다."),

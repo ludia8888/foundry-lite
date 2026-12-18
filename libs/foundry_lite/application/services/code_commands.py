@@ -58,7 +58,7 @@ class CodeReview:
 
     pull_id: str
     expected_commit: str
-    kind: Literal["comment", "approve", "request_changes", "close", "merge"]
+    kind: Literal["comment", "approve", "approve_file", "reject_file", "request_changes", "close", "merge"]
     message: str = ""
     api_name: str | None = None
     line_number: int | None = None

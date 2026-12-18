@@ -85,6 +85,52 @@ class CodeTagRow(TypedDict):
     created_at: str
 
 
+class BuildInput(TypedDict):
+    """One projected input version on main, pinned for both computations."""
+
+    versionId: str
+    columns: list[str]
+    rowCount: int
+
+
+class BuildOutput(TypedDict):
+    """A branch-specific immutable artifact. Storage pointers stay server-side."""
+
+    apiName: str
+    datasetRef: str
+    side: str
+    revision: str
+    versionId: str
+    datasetId: str
+    manifestUri: str
+    contentHash: str
+    rowCount: int
+    byteSize: int
+    columns: dict[str, str]
+    inputs: dict[str, str]
+    checks: list[dict[str, str]]
+    durationMs: int
+
+
+class CodeBuildRow(TypedDict):
+    """One atomic comparison with an ordered list of materialized outputs or a failure."""
+
+    id: str
+    tenant_id: str
+    branch_id: str
+    commit_id: str
+    base_commit_id: str
+    actor_user_id: str
+    status: str
+    request_id: str
+    started_at: str
+    finished_at: str
+    inputs: dict[str, BuildInput]
+    outputs: list[BuildOutput]
+    selected: list[str]
+    failure: dict[str, str] | None
+
+
 class CodeRepository(Protocol):
     """Actions accept a caller-owned transaction. Every lookup includes the tenant."""
 
@@ -129,6 +175,14 @@ class CodeRepository(Protocol):
     def list_branch_checks(
         self, *, transaction: TransactionContext, tenant_id: str, branch_id: str, limit: int
     ) -> list[CodeCheckRow]: ...
+
+    def insert_build(self, *, transaction: TransactionContext, record: CodeBuildRow) -> None: ...
+
+    def build_by_id(self, *, transaction: TransactionContext, tenant_id: str, build_id: str) -> CodeBuildRow | None: ...
+
+    def list_builds(
+        self, *, transaction: TransactionContext, tenant_id: str, branch_id: str, limit: int
+    ) -> list[CodeBuildRow]: ...
 
     def insert_tag(self, *, transaction: TransactionContext, record: CodeTagRow) -> None: ...
 

@@ -55,11 +55,15 @@ class CodeReviewService(CoreService):
         return result(branch, review.kind, pull["id"], updated["status"], now)
 
     def _validate_line(self, s: CodeSession, review: CodeReview, head: CodeCommitRow, names: list[str]) -> None:
+        if review.kind in {"approve_file", "reject_file"}:
+            if not review.api_name or review.api_name not in names or review.line_number is not None:
+                raise ValidationFailed("select one changed file for review")
+            return
         if review.api_name is None and review.line_number is None:
             return
         if review.kind != "comment" or review.api_name not in names or not review.api_name:
             raise ValidationFailed("only changed files accept a line comment")
-        source = self.code_source_service._accessible_source(s.ctx, head["files"][review.api_name])
+        source = self.code_source_service._accessible_source(s.ctx, head["files"][review.api_name], head["files"])
         if review.line_number is None or not 1 <= review.line_number <= len(source.split("\n")):
             raise ValidationFailed("review line does not exist")
 
@@ -135,18 +139,28 @@ class CodeReviewService(CoreService):
 def _require_reviewer(s: CodeSession, pull: CodePullRow, review: CodeReview) -> None:
     """Separate authors from approvers and protect close rights."""
     author = pull["author_user_id"] == s.ctx.actor_user_id
-    if review.kind in {"approve", "request_changes"} and author:
+    if review.kind in {"approve", "request_changes", "approve_file", "reject_file"} and author:
         raise PermissionDenied("authors cannot review their own pull requests")
     if review.kind == "close" and not author and not s.ctx.has_role("admin"):
         raise PermissionDenied("only the author or an administrator can close this pull request")
-    if review.kind in {"comment", "request_changes"}:
+    if review.kind in {"comment", "request_changes", "reject_file"}:
         message(review.message)
 
 
 def _reviewed_pull(s: CodeSession, pull: CodePullRow, review: CodeReview, now: str) -> CodePullRow:
     """Keep comment-only activity from replacing a prior decision."""
-    statuses = {"approve": "approved", "request_changes": "changes_requested", "merge": "merged", "close": "closed"}
-    reviewer = s.ctx.actor_user_id if review.kind in {"approve", "request_changes"} else pull["reviewer_user_id"]
+    statuses = {
+        "approve": "approved",
+        "request_changes": "changes_requested",
+        "reject_file": "changes_requested",
+        "merge": "merged",
+        "close": "closed",
+    }
+    reviewer = (
+        s.ctx.actor_user_id
+        if review.kind in {"approve", "request_changes", "reject_file"}
+        else pull["reviewer_user_id"]
+    )
     return {
         **pull,
         "status": statuses.get(review.kind, pull["status"]),
