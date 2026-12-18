@@ -4,7 +4,8 @@ import {
   type FoundryLiteOntologyActionView as Action,
   type FoundryLiteActionFormView,
 } from "@foundry-lite/sdk/react";
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import { parseActionTable } from "../lib/action-table-csv";
 
 type Value = string | boolean | number | null;
 type Values = Record<string, Value>;
@@ -55,7 +56,10 @@ export function useActionRows(
   const [draft, setDraft] = useState<ReadonlyMap<string, ActionRow> | null>(
     null,
   );
-  const rows = active && draft ? Array.from(draft.values()) : [];
+  const rows = useMemo(
+    () => (active && draft ? Array.from(draft.values()) : []),
+    [active, draft],
+  );
   const ready =
     rows.length > 0 &&
     rows.length === targets.length &&
@@ -103,6 +107,38 @@ export function useActionRows(
     setDraft(next);
   }
 
+  function previewCsv(text: string) {
+    if (!active || !draft || locked) throw Error("입력표를 다시 열어 주세요.");
+    const inputs = parseActionTable(text, rows);
+    const next = rows.map((row) => {
+      const candidate = makeRow(action, row.object, {
+        ...row.params,
+        ...inputs.get(row.object.objectId),
+      });
+      if (!candidate.valid) {
+        const issue = candidate.form.parameterFields.find(
+          (field) =>
+            field.constraintError || (field.isRequired && !field.hasValue),
+        );
+        throw Error(
+          row.object.objectId +
+            " · " +
+            (issue?.label ?? "입력값") +
+            " 항목의 필수값과 입력 조건을 확인하세요.",
+        );
+      }
+      return candidate;
+    });
+    return { original: rows, next };
+  }
+
+  function replaceCsv(change: ReturnType<typeof previewCsv>) {
+    if (!active || !draft || locked || change.original !== rows) return false;
+    invalidate();
+    setDraft(new Map(change.next.map((row) => [row.object.objectId, row])));
+    return true;
+  }
+
   function selection(objectType: string): ActionBatchSelection {
     return {
       objectType,
@@ -114,7 +150,17 @@ export function useActionRows(
       })),
     };
   }
-  return { active, ready, rows, toggle, edit, fillMissing, selection };
+  return {
+    active,
+    ready,
+    rows,
+    toggle,
+    edit,
+    fillMissing,
+    previewCsv,
+    replaceCsv,
+    selection,
+  };
 }
 
 export type ActionRowsState = ReturnType<typeof useActionRows>;

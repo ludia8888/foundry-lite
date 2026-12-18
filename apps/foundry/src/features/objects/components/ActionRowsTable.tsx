@@ -20,6 +20,7 @@ import type { ActionRowsState, ActionRow } from "../hooks/use-action-rows";
 import { objectTitle } from "../lib/explorer-model";
 import { ActionParameterInput } from "./ActionParameterInput";
 import { targetIssue } from "./GroupTargets";
+import { ActionTableCsv } from "./ActionTableCsv";
 
 type ModeProps = { state: ActionRowsState; locked: boolean };
 type TableProps = ModeProps & {
@@ -302,11 +303,7 @@ export function ActionRowsTable({
             </span>
           )}
         </div>
-        {!locked && (
-          <span className="hidden text-[11px] text-slate-500 sm:block">
-            Enter 다음 행 · Shift + Enter 이전 행
-          </span>
-        )}
+        {!locked && <ActionTableCsv state={state} />}
       </div>
       <div className="max-h-[43dvh] overflow-auto rounded border border-slate-200">
         <table
@@ -403,6 +400,11 @@ export function ActionRowsTable({
           </tbody>
         </table>
       </div>
+      {!locked && (
+        <p className="hidden text-[11px] text-slate-500 sm:block">
+          Enter 다음 행 · Shift + Enter 이전 행
+        </p>
+      )}
       {count > size && (
         <div className="flex flex-wrap items-center justify-end gap-2 text-[11px] text-slate-600">
           {nextIssue >= 0 && (

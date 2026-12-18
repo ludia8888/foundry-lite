@@ -59,7 +59,7 @@ export function ActionParameterInput({
       />
     );
   }
-  if (field.inputKind === "number") {
+  if (field.inputKind === "number" || field.dataType === "double") {
     return (
       <Input
         aria-label={field.label}
@@ -87,6 +87,20 @@ export function ActionParameterInput({
             foundryLiteActionInputValue(field.dataType, event.target.value),
           )
         }
+      />
+    );
+  }
+  if (
+    field.dataType === "string" &&
+    typeof field.value === "string" &&
+    /[\r\n]/.test(field.value)
+  ) {
+    return (
+      <Textarea
+        aria-label={field.label}
+        value={field.value}
+        onChange={(event) => onChange(event.target.value || undefined)}
+        className="min-h-16 text-xs"
       />
     );
   }
