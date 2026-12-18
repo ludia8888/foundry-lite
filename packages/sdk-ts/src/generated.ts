@@ -1864,9 +1864,12 @@ export type ActionBatchTargetInput = {
   objectId: string;
   expectedObjectVersion: number;
 };
+export type ReviewedTargetInput = ActionBatchTargetInput & {
+  params?: Record<string, string | boolean | number | null>;
+};
 export type ActionBatchSelection = {
   objectType: string;
-  targets: ActionBatchTargetInput[];
+  targets: ReviewedTargetInput[];
   params: Record<string, unknown>;
 };
 export type ActionBatchPreview = {

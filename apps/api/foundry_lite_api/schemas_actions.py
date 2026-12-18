@@ -86,6 +86,7 @@ class ActionBatchTargetItemRequest(BaseModel):
 
     object_id: str = Field(alias="objectId", min_length=1, max_length=1024)
     expected_object_version: int = Field(alias="expectedObjectVersion", strict=True, ge=1)
+    params: JsonObject | None = None
 
 
 class ActionBatchSelectionRequest(BaseModel):
@@ -96,7 +97,7 @@ class ActionBatchSelectionRequest(BaseModel):
     params: JsonObject
 
     def target_records(self) -> list[dict[str, object]]:
-        return [target.model_dump() for target in self.targets]
+        return [target.model_dump(exclude_none=True) for target in self.targets]
 
 
 class ActionApplyBatchRequest(ActionBatchSelectionRequest):

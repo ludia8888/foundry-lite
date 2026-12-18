@@ -5539,6 +5539,24 @@ await expectSdkCall("actions.generated.applyBatch", () => client.actions.applyBa
   headers: { "Content-Type": "application/json", "Idempotency-Key": "reviewed-batch" },
   body: reviewedBatch,
 });
+const tableInputs = {
+  objectType: batchSelection.objectType,
+  targets: batchSelection.targets.map((target, i) => ({ ...target, params: { note: "row " + i, score: i, enabled: Boolean(i) } })),
+  params: {},
+};
+const reviewedInputs = { ...tableInputs, expectedPlanHash: "b".repeat(64) };
+await expectSdkCall("actions.previewBatch", () => client.actions.previewBatch("Flag Orders", tableInputs), {
+  path: "/api/actions/Flag%20Orders/preview-batch",
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: tableInputs,
+});
+await expectSdkCall("actions.generated.applyBatch", () => client.actions.applyBatch("Flag Orders", reviewedInputs, { idempotencyKey: "by-row" }), {
+  path: "/api/actions/Flag%20Orders/apply-batch",
+  method: "POST",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": "by-row" },
+  body: reviewedInputs,
+});
 assertMissingIdempotencyFailFast("actions.generated.applyBatch", () => client.actions.applyBatch("Flag Orders", reviewedBatch), "actions.applyBatch");
 assert.throws(() => client.actions.applyBatch("Flag Orders", batchSelection, { idempotencyKey: "missing-plan" }), /expectedPlanHash/);
 await expectSdkCall("actions.logs", () => client.actions.logs({ cursor: "cursor/log", limit: 10 }), {

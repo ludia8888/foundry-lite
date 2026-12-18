@@ -36,7 +36,7 @@ _SHARED_PARAMETERS = frozenset(
 
 
 def _require_reviewable_definition(action_type: ActionTypeRow) -> None:
-    """One shared patch cannot represent per-target defaults or deferred effects."""
+    """Reviewed inputs must fully describe each edit without hidden defaults or deferred effects."""
     definition = action_type["definition"]
     unsupported = ("rules", "rulesV2", "function", "sideEffects", "effects", "actionLog", "revert")
     if any(definition.get(key) for key in unsupported):
@@ -103,7 +103,7 @@ class BatchValidator:
         failures: list[TargetFailure] = []
         for target, record in self._records():
             error = target_request_error(
-                self.action_type, record, target.expected_object_version, self.command.params, self.ctx
+                self.action_type, record, target.expected_object_version, self.command.values_for(target), self.ctx
             )
             if error is not None:
                 failures.append(target_failure(target.object_id, error))
@@ -122,7 +122,8 @@ class BatchValidator:
         ]
         # No values, previous properties, policy details, or current version
         # numbers are exposed through the result of a failed preview.
-        patch = {} if failures else action_patch(self.action_type, self.command.params)
+        # This restricted action shape has a fixed set of properties for every row.
+        patch = {} if failures else action_patch(self.action_type, self.command.values_for(self.command.targets[0]))
         return ActionBatchPreview(
             objectType=self.command.object_type,
             ontologyVersionId=self.action_type["ontology_version_id"],

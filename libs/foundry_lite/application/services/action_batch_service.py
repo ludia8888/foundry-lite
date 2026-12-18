@@ -35,6 +35,7 @@ from foundry_lite.application.services.action_batch_helpers import (
     BATCH_TARGET_OBJECT_ID,
     batch_command,
     batch_failure_error,
+    batch_patches,
     batch_plan_hash,
     batch_replay_response,
     batch_success_response,
@@ -48,7 +49,6 @@ from foundry_lite.application.services.action_batch_media import (
 from foundry_lite.application.services.action_batch_validation import BatchValidator, require_batch_access
 from foundry_lite.application.services.action_helpers import (
     action_failure_transition,
-    action_patch,
     audit_idempotency_conflict,
     previous_action_values,
     require_action_write_open,
@@ -295,8 +295,7 @@ class ActionBatchApplyService(CoreService):
         action_run_id: str,
         command: ActionBatchApplyCommand,
     ) -> ActionBatchApplyOutcome:
-        # One shared patch mutates every target, so a datasource segment the
-        # caller cannot view rejects the whole batch before any target work.
+        # Every row writes the same set of properties. Segment visibility is required before any edit.
         if (segment_error := segment_mutation_denied_error(self.policy, ctx, action_type)) is not None:
             self._fail_batch_run(conn, ctx, action_run_id, segment_error)
             return ActionBatchApplyOutcome(deferred_error=segment_error)
@@ -323,23 +322,27 @@ class ActionBatchApplyService(CoreService):
         (read-your-writes), edits carry per-target idempotency keys derived
         from the batch key, and outbox/audit rows commit atomically with them.
         """
-        patch = dict(action_patch(action_type, command.params))
-        results: list[ActionBatchTargetResult] = []
+        shared, patches = batch_patches(action_type, command)
+        written: dict[str, ActionBatchTargetResult] = {}
         previous_by_object: dict[str, dict[str, object]] = {}
-        for record in records:
-            result, previous_values = self._mutate_target(conn, ctx, action_run_id, command, record, patch)
+        # Acquire database row locks in a stable order, independent of presentation.
+        for record in sorted(records, key=lambda row: row["object_id"]):
+            result, previous_values = self._mutate_target(
+                conn, ctx, action_run_id, command, record, patches[record["object_id"]]
+            )
             previous_by_object[record["object_id"]] = previous_values
-            results.append(result)
+            written[record["object_id"]] = result
+        results = [written[target.object_id] for target in command.targets]
         self.action_media_runtime_service.bind_plan_references(
             conn,
             ctx,
             action_run_id,
-            batch_media_edit_plan(command, records, patch),
+            batch_media_edit_plan(command, records, patches),
         )
         response = batch_success_response(action_run_id, command.object_type, results)
         self._finish_batch_run(conn, ctx, action_run_id, response)
         publish_batch_commit_events(self.runtime_service, conn, ctx, action_run_id, command.object_type, results)
-        self._audit_batch_commit(conn, ctx, action_run_id, command.object_type, results, previous_by_object, patch)
+        self._audit_batch_commit(conn, ctx, action_run_id, command.object_type, results, previous_by_object, shared)
         return response
 
     def _mutate_target(
@@ -398,13 +401,22 @@ class ActionBatchApplyService(CoreService):
         object_type: str,
         results: list[ActionBatchTargetResult],
         previous_by_object: Mapping[str, Mapping[str, object]],
-        patch: Mapping[str, object],
+        patch: Mapping[str, object] | None,
     ) -> None:
-        """One audit event for the whole batch, sensitive values masked like single apply."""
-        masked_previous = {
-            object_id: self.policy.mask_sensitive_properties(ctx, object_type, dict(values))
-            for object_id, values in previous_by_object.items()
-        }
+        """Keep row-specific values in the governed edits, never duplicate them into audit payloads."""
+        before: dict[str, object]
+        changes: dict[str, object]
+        if patch is None:
+            before = {"versions": {item["objectId"]: item["newObjectVersion"] - 1 for item in results}}
+            changes = {"changed_properties": sorted(results[0]["patch"])}
+        else:
+            before = {
+                "targets": {
+                    key: self.policy.mask_sensitive_properties(ctx, object_type, dict(values))
+                    for key, values in previous_by_object.items()
+                }
+            }
+            changes = {"patch": self.policy.mask_sensitive_properties(ctx, object_type, dict(patch))}
         self.runtime_service._audit(
             conn,
             ctx,
@@ -412,9 +424,9 @@ class ActionBatchApplyService(CoreService):
             resource_type="action_run",
             resource_id=action_run_id,
             action="apply",
-            before_ref={"targets": masked_previous},
+            before_ref=before,
             after_ref={
-                "patch": self.policy.mask_sensitive_properties(ctx, object_type, dict(patch)),
+                **changes,
                 "object_edit_ids": {item["objectId"]: item["objectEditId"] for item in results},
                 "target_count": len(results),
             },

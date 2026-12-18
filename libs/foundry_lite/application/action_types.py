@@ -262,11 +262,12 @@ class ActionBatchTarget:
 
     object_id: str
     expected_object_version: int
+    params: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True)
 class ActionBatchSelection:
-    """A proposed set of versioned targets with common parameters."""
+    """Versioned targets with shared parameters or a complete parameter set per row."""
 
     action_api_name: str
     object_type: str
@@ -300,6 +301,13 @@ class ActionBatchApplyCommand:
     idempotency_key: str
     request_fingerprint: str
     expected_plan_hash: str | None = None
+
+    @property
+    def has_row_inputs(self) -> bool:
+        return bool(self.targets) and self.targets[0].params is not None
+
+    def values_for(self, target: ActionBatchTarget) -> Mapping[str, object]:
+        return self.params if target.params is None else target.params
 
 
 @dataclass(frozen=True)
