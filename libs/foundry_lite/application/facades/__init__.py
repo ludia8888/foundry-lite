@@ -22,6 +22,7 @@ from foundry_lite.application.facades.operations_console import OperationsConsol
 from foundry_lite.application.facades.pipeline_workspace import PipelineWorkspace
 from foundry_lite.application.facades.resource_workspace import ResourceWorkspace
 from foundry_lite.application.facades.source_workspace import SourceWorkspace
+from foundry_lite.application.facades.sql_worksheets import SqlWorksheets
 from foundry_lite.application.facades.supply_chain_demo import SupplyChainDemo
 from foundry_lite.application.facades.transform_pipeline import TransformPipeline
 from foundry_lite.application.facades.virtual_tables import VirtualTableGateway
@@ -54,6 +55,7 @@ __all__ = [
     "ResourceWorkspace",
     "SourceWorkspace",
     "SupplyChainDemo",
+    "SqlWorksheets",
     "TransformPipeline",
     "VirtualTableGateway",
 ]

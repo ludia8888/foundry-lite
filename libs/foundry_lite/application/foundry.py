@@ -31,12 +31,12 @@ from foundry_lite.application.facades import (
     PipelineWorkspace,
     ResourceWorkspace,
     SourceWorkspace,
+    SqlWorksheets,
     SupplyChainDemo,
     TransformPipeline,
     VirtualTableGateway,
     build_governed_release_workspace,
 )
-from foundry_lite.application.facades.sql_worksheets import SqlWorksheets
 from foundry_lite.application.foundry_lifecycle import FoundryRuntimeLifecycle
 from foundry_lite.application.model_catalog_bootstrap import ensure_model_catalog
 from foundry_lite.application.osdk import (

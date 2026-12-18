@@ -814,9 +814,12 @@ def _client_type_lines(surface: SdkClientSurface) -> list[str]:
             "  worksheets: {",
             "    list(): Promise<SqlWorksheetList>;",
             "    get(id: string, options?: { version?: number; before?: number }): Promise<SqlWorksheet>;",
-            "    create(payload: SqlWorksheetCreate, options: { idempotencyKey: string }): Promise<SqlWorksheetReceipt>;",
-            "    save(id: string, payload: SqlWorksheetSave, options: { idempotencyKey: string }): Promise<SqlWorksheetReceipt>;",
-            "    updateDraft(id: string, payload: SqlWorksheetChange, options: { idempotencyKey: string }): Promise<SqlWorksheetReceipt>;",
+            "    create(payload: SqlWorksheetCreate, "
+            "options: { idempotencyKey: string }): Promise<SqlWorksheetReceipt>;",
+            "    save(id: string, payload: SqlWorksheetSave, "
+            "options: { idempotencyKey: string }): Promise<SqlWorksheetReceipt>;",
+            "    updateDraft(id: string, payload: SqlWorksheetChange, "
+            "options: { idempotencyKey: string }): Promise<SqlWorksheetReceipt>;",
             "  };",
             "  transforms: {",
             "    getSqlFile(apiName: string, runId?: string): Promise<TransformSqlFile>;",

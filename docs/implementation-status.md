@@ -57,7 +57,7 @@ ChatGPT Pilot 생성의 현재 경계: `project:<id>`를 선택한 Builder MCP �
 
 [공개 워크시트 동작](https://www.palantir.com/docs/foundry/sql-warehousing/worksheets)과 [SQL Studio 화면](https://www.palantir.com/docs/foundry/sql-warehousing/sql-studio)에서 개인·프로젝트 목록, 열린 탭, 버전 표시, 저장 버튼과 결과 창을 대조했다. 데이터 미리보기와 계보 콘솔에서 쿼리를 저장하고 `/sql-studio?worksheetId=…` 또는 프로젝트 파일에서 다시 연다. 개인 워크시트는 작성자만 볼 수 있다. 프로젝트 사본에는 현재 쿼리와 입력 설정만 담고 개인 이력은 공유하지 않는다. 파일을 열 때 쿼리는 자동으로 실행되지 않는다.
 
-`WorksheetWriter.tsx`와 `sql_worksheet_service.py`는 사용자별 초안과 저장 버전을 구분한다. 자동 저장 완료 전 편집을 보존하며, 수동 저장과 복원은 새 버전을 만든다. 다섯 개의 `worksheets` SDK 호출은 현재 권한을 확인한다. 쓰기는 버전·초안 충돌을 검사하고 재시도 시 같은 요청 번호를 사용한다. 감사 기록, 후속 이벤트와 처리 영수증에는 SQL 본문이나 결과를 복제하지 않는다. `tests/integration/test_sql_worksheets.py`, `tests/contracts/test_sql_worksheet_repository_contract.py`, `tests/e2e-foundry/sql-worksheets-flow.spec.ts`에 권한 회수, 롤백, 동시 저장, 연결 중단과 복원 사례가 있다.
+`apps/foundry/src/features/sql-studio/WorksheetWriter.tsx`와 `libs/foundry_lite/application/services/sql_worksheet_service.py`는 사용자별 초안과 저장 버전을 구분한다. 자동 저장 완료 전 편집을 보존하며, 수동 저장과 복원은 새 버전을 만든다. 다섯 개의 `worksheets` SDK 호출은 현재 권한을 확인한다. 쓰기는 버전·초안 충돌을 검사하고 재시도 시 같은 요청 번호를 사용한다. 감사 기록, 후속 이벤트와 처리 영수증에는 SQL 본문이나 결과를 복제하지 않는다. `tests/integration/test_sql_worksheets.py`, `tests/contracts/test_sql_worksheet_repository_contract.py`, `tests/e2e-foundry/sql-worksheets-flow.spec.ts`에 권한 회수, 롤백, 동시 저장, 연결 중단과 복원 사례가 있다.
 
 최근 워크시트는 200개까지 표시하고 이전 버전은 50개씩 조회한다. 서버가 수신한 개인 초안만 다른 세션에서 다시 열 수 있다. 차트 설정 보존, 실시간 공동 편집, Marketplace 패키지와 온톨로지 함수 게시가 남아 있다.
 

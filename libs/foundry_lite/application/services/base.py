@@ -56,6 +56,7 @@ from foundry_lite.application.ports import (
     OntologyRepository,
     ResourceCatalogRepository,
     RuntimeRepository,
+    SqlWorksheetRepository,
     StreamAdapter,
     TransactionManager,
     TransformRepository,
@@ -92,7 +93,6 @@ from foundry_lite.application.ports.source_database_adapter import SourceDatabas
 from foundry_lite.application.ports.source_management_repository import SourceManagementRepository
 from foundry_lite.application.ports.source_registry_repository import SourceRegistryRepository
 from foundry_lite.application.ports.source_stream_adapter import SourceStreamAdapter
-from foundry_lite.application.ports.sql_worksheet_repository import SqlWorksheetRepository
 from foundry_lite.application.ports.tool_executor import ToolExecutor
 from foundry_lite.application.ports.trained_model_inference import TrainedModelInferencePort
 from foundry_lite.application.ports.vision_embedding_model import VisionEmbeddingModelAdapter

@@ -440,6 +440,13 @@ from foundry_lite.application.ports.source_registry_repository import (
     SourceConnectionUpdate,
     SourceRegistryRepository,
 )
+from foundry_lite.application.ports.sql_worksheet_repository import (
+    SqlWorksheetRepository,
+    WorksheetDocument,
+    WorksheetDraftRow,
+    WorksheetRow,
+    WorksheetVersionRow,
+)
 from foundry_lite.application.ports.stream_adapter import (
     LateDataStatus,
     StreamAdapter,
