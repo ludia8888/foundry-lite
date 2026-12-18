@@ -8,6 +8,39 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { FoundryLiteActionParameterField } from "@foundry-lite/sdk/react";
 
+function SelectField({
+  field,
+  change,
+}: {
+  field: FoundryLiteActionParameterField;
+  change: (value: unknown) => void;
+}) {
+  const index = field.options.findIndex((value) =>
+    Object.is(value, field.value),
+  );
+  return (
+    <select
+      aria-label={field.label}
+      className="w-full rounded border bg-white px-2 py-1.5 text-xs"
+      value={index < 0 ? "" : String(index)}
+      onChange={(event) =>
+        change(
+          event.currentTarget.value === ""
+            ? undefined
+            : field.options[Number(event.currentTarget.value)],
+        )
+      }
+    >
+      <option value="">선택하세요</option>
+      {field.options.map((value, i) => (
+        <option key={i} value={i}>
+          {String(value)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function ActionParameterInput({
   field,
   onChange,
@@ -15,6 +48,8 @@ export function ActionParameterInput({
   field: FoundryLiteActionParameterField;
   onChange: (value: unknown) => void;
 }) {
+  if (field.inputKind === "select")
+    return <SelectField field={field} change={onChange} />;
   if (field.inputKind === "checkbox") {
     return (
       <Checkbox

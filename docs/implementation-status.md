@@ -167,13 +167,21 @@ Object Explorer의 **SQL로 분석**은 위쪽에 탐색을 유지하고 아래�
 
 `apps/foundry/src/features/workshop/lib/table-selection.ts`와 `apps/foundry/src/features/workshop/runtime/use-table-selection.ts`는 표별로 현재 행과 체크 목록을 관리한다. 앱 버전에는 연결 설정만 저장한다. `workshop_bindings.py`는 초안을 작성하는 동안 미완성 연결을 허용하고, 게시 시점에 사라진 표, 중복 ID, 다른 페이지나 다른 종류의 대상, 사용할 수 없는 체크 목록을 거절한다. 이전 버전 게시와 자동 게시, 복구 후 게시도 같은 검사를 거친다.
 
-`tests/e2e-foundry/workshop-selection-flow.spec.ts`는 휴대폰과 PC에서 행 선택, 필터, 게시 후 재접속, 접근 권한 갱신, 검토와 실행 중의 충돌, 응답 유실 후 같은 요청 재전송을 확인한다. 일괄 처리는 같은 입력값을 적용하는 단순 속성 변경에 한해 최대 500건이다. 서버가 화면에서 본 대상별 버전, 현재 권한, 입력과 검토 결과를 확인한다. 한 건이라도 달라지면 전체 변경을 취소한다. 사용자 확인이 필요한 작업과 관리형 업무 앱은 이 일괄 처리 경로를 쓰지 않는다. 개별 처리의 대상 교체, 임의 변수 조건과 전체 이벤트 편집기는 지원하지 않는다.
+`tests/e2e-foundry/workshop-selection-flow.spec.ts`는 휴대폰과 PC에서 행 선택, 필터, 게시 후 재접속, 접근 권한 갱신, 검토와 실행 중의 충돌, 응답 유실 후 같은 요청 재전송을 확인한다. 일괄 처리는 공통값이나 행별 입력으로 단순 속성을 변경하는 경우에 한해 최대 500건이다. 서버가 화면에서 본 대상별 버전, 현재 권한, 입력과 검토 결과를 확인한다. 한 건이라도 달라지면 전체 변경을 취소한다. 사용자 확인이 필요한 작업과 관리형 업무 앱은 이 일괄 처리 경로를 쓰지 않는다. 개별 처리의 대상 교체, 임의 변수 조건과 전체 이벤트 편집기는 지원하지 않는다.
 
 ### Workshop에서 제출 전에 처리 조건 확인하기 (부분 구현)
 
 [업무 실행 방법](https://www.palantir.com/docs/foundry/workshop/actions-use)과 [화면 안의 입력 양식](https://www.palantir.com/docs/foundry/workshop-widgets/inline-action-form)에 나온 조건 표시를 대조했다. 현재 행을 대상으로 하는 입력창과 화면에 넣은 양식은 필수값과 허용된 선택지를 먼저 표시한다. 입력이 0.3초 동안 바뀌지 않으면 `use-action-check.ts`가 주문 번호, 버전과 값을 검증 API에 보낸다. 검증하는 동안 버튼은 잠긴다. 조건을 만족하지 않으면 이유를 보여 주고, 통신에 실패하면 다시 확인할 수 있다. 검토 창에서도 업무명과 앱 색상을 유지한다.
 
 `workshop-selection-flow.spec.ts`에서 이미 승인된 주문에 대한 서버의 거절 사유를 확인하고 저장 요청이 없었음을 검사한다. 선택지와 통신 오류, 지연된 응답, 다른 주문의 응답은 브라우저에서 재현한다. 서버가 권한과 주문 버전을 실제 제출 시 다시 검사한다. 편집 화면의 예시와 Pilot이 관리하는 업무에는 이 직접 검증 경로를 쓰지 않는다. 조건 문구의 언어는 원래 업무 정의를 따른다.
+
+### 선택한 주문마다 다른 내용 입력하기 (부분 구현)
+
+[Workshop의 Action table](https://www.palantir.com/docs/foundry/workshop-widgets/inline-action-form)과 [권한](https://www.palantir.com/docs/foundry/action-types/permissions), [일관성과 격리](https://www.palantir.com/docs/foundry/action-types/consistency-guarantees)를 대조했다. 표에 연결한 버튼에서 개별 값을 쓰려면 여러 항목을 체크하고 ‘행마다 입력’을 선택한다. 처음에는 공통값을 복사하고 이후에는 각 방식의 입력을 따로 유지한다. 한 번에 20개씩 보며 Enter로 다음 행, Shift와 Enter로 이전 행을 연다. ‘빈칸 채우기’는 첫 행의 값을 비어 있는 칸에만 복사한다. 정렬해도 값은 객체 ID를 따라간다. 휴대폰에서는 번호 아래에 상태가 표시된다.
+
+`preview-batch`로 검토한 뒤 `apply-batch`로 적용한다. 행별 입력에서는 공통 `params`가 비어 있어야 하며 각 대상에 값과 버전을 명시한다. 500건 이하의 단순 속성 변경만 지원한다. 검토한 사용자, 작업 정의, 대상 순서, 버전, 값 중 하나라도 달라지면 다시 검토한다. 서버는 접근 권한과 조건을 다시 확인하고 같은 순서로 행 잠금을 얻은 뒤 검토 순서로 결과를 돌려준다. 한 건이라도 실패하면 저장하지 않는다. 행별 입력값은 감사 요약과 발송 대기 이벤트에 복제하지 않는다. 원래 편집 기록과 재시도 결과에는 적용한 값이 포함된다.
+
+`test_action_row_inputs.py`는 두 번째 기록 저장 중 실패, 전체 취소와 재시도를 확인한다. `test_reviewed_rows_postgres_contract.py`는 반대 순서로 검토한 두 요청을 각각 두 번 동시에 보낸다. 성공과 거절 양쪽의 저장 기록 및 중복 응답을 대조한다. `workshop-action-table-flow.spec.ts`는 실제 저장, 권한 변경, 응답 유실 복구와 모바일 입력을 확인한다. 표의 페이지 이동은 예시 행을 추가한 브라우저 응답으로 검증한다. 이 대화상자는 기존 객체만 수정한다. 객체 생성·삭제와 외부 시스템 쓰기, 함수 실행, 사람의 개별 확인이 필요한 작업은 포함하지 않는다.
 
 ## MVP Core Boundary
 

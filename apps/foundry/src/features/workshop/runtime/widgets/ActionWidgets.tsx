@@ -214,10 +214,17 @@ function ButtonForm({
   launch: Launch;
   close: (refresh: boolean, applied: boolean) => void;
 }) {
+  const { presentation } = useWorkshopRuntimeDefinition();
   if (!launch.batch) return <SingleAction launch={launch} close={close} />;
   return (
     <GroupActionForm
       action={launch.action}
+      label={businessActionName(
+        launch.action.apiName,
+        launch.action,
+        presentation,
+      )}
+      allowRowInputs
       view={launch.view}
       rows={launch.rows}
       version={launch.version}

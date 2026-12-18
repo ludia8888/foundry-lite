@@ -1889,7 +1889,7 @@
         "tests/unit/test_object_row_policies.py"
       ],
       "gaps": [
-        "A checked set uses the local reviewed atomic action route for 1 to 500 explicit targets and shared scalar parameters. The underlying general-purpose API has a separate limit. Multiple-object actions with functions, side effects, human confirmation or managed application scope are excluded.",
+        "A checked set uses the local reviewed atomic action route for 1 to 500 explicit targets and either shared or row-specific scalar parameters. The underlying general-purpose API has a separate limit. Multiple-object actions with functions, side effects, human confirmation or managed application scope are excluded.",
         "The current row is shown read-only in the form. Per-parameter visibility, manually replacing the target and arbitrary button destinations or Boolean variable expressions are outside this implementation. The success event runs when the user closes a confirmed batch receipt.",
         "Workshop preview does not execute changes. Managed applications retain the Pilot action path. Permission checks in the UI guide the user and the server authorizes writes, including a retry. This is not evidence of proprietary execution semantics or live deployment."
       ]
@@ -1921,6 +1921,49 @@
       "gaps": [
         "The direct single-object form uses a local 300 ms delay after editing. Its target is fixed to the selected row. Server validation is advisory and apply rechecks the action with the expected version. A failed validation request does not authorize a write.",
         "Designer previews and managed Pilot applications skip the direct validation endpoint. This entry covers individual fields and form-level errors, not dynamic target replacement, file upload or every parameter layout. Original action labels and rule messages can be in other languages."
+      ]
+    },
+    {
+      "id": "workshop-action-table",
+      "status": "partial",
+      "publicBehavior": "Enter individual parameter values in a Workshop Action table, check errors and review before submitting. Begin with checked objects, switch between a shared value and separate rows, and navigate the table with the keyboard.",
+      "sourceIds": [
+        "workshopInlineAction",
+        "workshopUseActions",
+        "workshopObjectTable",
+        "action-permissions",
+        "action-consistency",
+        "action-use"
+      ],
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/ActionRowsTable.tsx",
+        "apps/foundry/src/features/objects/hooks/use-action-rows.ts",
+        "apps/foundry/src/features/objects/components/ActionParameterInput.tsx",
+        "apps/foundry/src/features/objects/components/GroupActionForm.tsx",
+        "apps/foundry/src/features/objects/hooks/use-group-action.ts",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionWidgets.tsx",
+        "apps/api/foundry_lite_api/schemas_actions.py",
+        "apps/api/foundry_lite_api/routers/actions.py",
+        "libs/foundry_lite/application/action_types.py",
+        "libs/foundry_lite/application/services/action_batch_helpers.py",
+        "libs/foundry_lite/application/services/action_batch_validation.py",
+        "libs/foundry_lite/application/services/action_batch_media.py",
+        "libs/foundry_lite/application/services/action_batch_service.py",
+        "scripts/sdk_generator/typescript.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-action-table-flow.spec.ts",
+        "tests/e2e-foundry/workshop-selection-flow.spec.ts",
+        "tests/integration/test_action_row_inputs.py",
+        "tests/contracts/test_reviewed_rows_postgres_contract.py",
+        "tests/integration/test_action_batch_apply.py",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "This path opens a dialog from a Workshop button. It supports existing objects, explicit scalar parameters, a fixed set of property updates and up to 500 targets. Object Explorer retains its shared-input workflow. Creation, deletion, functions, side effects and arbitrary parameter defaults are outside this contract.",
+        "Checks include local required values and constraints. Server review is explicit. The local version, review hash, stable write order, all-or-nothing transaction and retry receipt are Foundry-lite choices. There is no claim of identical public limits or proprietary transaction internals.",
+        "This entry covers a table opened for a checked set. It does not cover CSV transfer, configurable inline presentation, arbitrary removal of rows or mapping an output object set to variables."
       ]
     }
   ]

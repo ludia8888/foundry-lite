@@ -13,6 +13,7 @@ import {
   type FoundryLiteOntologyObjectView as View,
 } from "@foundry-lite/sdk/react";
 import { useRef, useState } from "react";
+import { useActionRows } from "./use-action-rows";
 import { batchSelection } from "../lib/action-selection";
 
 type Attempt = { request: ReviewedBatchRequest; key: string };
@@ -67,6 +68,13 @@ export function useGroupAction(
   );
 
   const busy = check.isRunning || apply.isRunning;
+  const table = useActionRows(
+    action,
+    rows,
+    form.params,
+    busy || submitted,
+    () => setProposal(null),
+  );
   const plan =
     proposal && !check.isRunning && !check.error ? check.result : null;
   const changed = !!plan && (!version || plan.ontologyVersionId !== version);
@@ -89,8 +97,9 @@ export function useGroupAction(
   const canReview =
     !busy &&
     !submitted &&
-    form.hasAllRequiredParameters &&
-    form.hasValidParameters;
+    (table.active
+      ? table.ready
+      : form.hasAllRequiredParameters && form.hasValidParameters);
   function edit(name: string, value: unknown) {
     if (busy || submitted) return;
     setProposal(null);
@@ -98,7 +107,9 @@ export function useGroupAction(
   }
   function review() {
     if (!canReview) return;
-    const data = batchSelection(view, rows, form.params);
+    const data = table.active
+      ? table.selection(view.apiName)
+      : batchSelection(view, rows, form.params);
     setProposal(data);
     void check.execute(data);
   }
@@ -115,6 +126,7 @@ export function useGroupAction(
   }
   return {
     form,
+    table,
     busy,
     valid,
     changed,

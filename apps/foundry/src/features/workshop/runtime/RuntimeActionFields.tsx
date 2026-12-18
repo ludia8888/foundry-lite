@@ -1,7 +1,4 @@
-import type {
-  FoundryLiteActionFormState,
-  FoundryLiteActionParameterField as Field,
-} from "@foundry-lite/sdk/react";
+import type { FoundryLiteActionFormState } from "@foundry-lite/sdk/react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -14,39 +11,6 @@ import { ActionParameterInput } from "../../objects/components/ActionParameterIn
 import type { useActionCheck } from "./use-action-check";
 
 type Validation = ReturnType<typeof useActionCheck>;
-
-function SelectField({
-  field,
-  change,
-}: {
-  field: Field;
-  change: (value: unknown) => void;
-}) {
-  const index = field.options.findIndex((value) =>
-    Object.is(value, field.value),
-  );
-  return (
-    <select
-      aria-label={field.label}
-      className="w-full rounded border bg-white px-2 py-1.5 text-xs"
-      value={index < 0 ? "" : String(index)}
-      onChange={(event) =>
-        change(
-          event.currentTarget.value === ""
-            ? undefined
-            : field.options[Number(event.currentTarget.value)],
-        )
-      }
-    >
-      <option value="">선택하세요</option>
-      {field.options.map((value, i) => (
-        <option key={i} value={i}>
-          {String(value)}
-        </option>
-      ))}
-    </select>
-  );
-}
 
 export function RuntimeActionFields({
   form,
@@ -88,11 +52,7 @@ export function RuntimeActionFields({
                 <span className="ml-2 text-slate-500">읽기 전용</span>
               )}
             </legend>
-            {field.inputKind === "select" ? (
-              <SelectField field={field} change={change} />
-            ) : (
-              <ActionParameterInput field={field} onChange={change} />
-            )}
+            <ActionParameterInput field={field} onChange={change} />
             {field.description && (
               <p className="text-[11px] leading-4 text-slate-500">
                 {field.description}

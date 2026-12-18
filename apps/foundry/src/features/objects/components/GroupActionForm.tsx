@@ -20,6 +20,7 @@ import {
 import { useGroupAction } from "../hooks/use-group-action";
 import { describeAction, resultLabel } from "../lib/action-selection";
 import { ActionParameterInput } from "./ActionParameterInput";
+import { ActionRowsTable, ActionInputMode } from "./ActionRowsTable";
 import { GroupTargets } from "./GroupTargets";
 
 type Props = {
@@ -28,6 +29,8 @@ type Props = {
   view: View;
   rows: GenericObject[];
   selected: boolean;
+  label?: string;
+  allowRowInputs?: boolean;
   close: (refresh: boolean, applied: boolean) => void;
 };
 
@@ -37,11 +40,30 @@ export function GroupActionForm({
   view,
   rows,
   selected,
+  label: displayName,
+  allowRowInputs = false,
   close,
 }: Props) {
   const state = useGroupAction(action, view, rows, version);
   const { form, plan, finished, busy, receipt, failure } = state;
   const label = resultLabel(rows.length, selected);
+  const table = state.table;
+  const conflict = failure?.status === 409 || receipt?.status === "conflict";
+  const pendingStatus =
+    !state.submitted || finished
+      ? undefined
+      : state.saving
+        ? "적용 중"
+        : conflict
+          ? "충돌로 미적용"
+          : failure?.status === 403
+            ? "권한 확인 필요"
+            : "결과 확인 필요";
+  const locked = busy || state.submitted;
+  const supportsTable =
+    allowRowInputs &&
+    rows.length <= 500 &&
+    form.parameterFields.some((field) => field.isEditable && field.isVisible);
   const blocked =
     state.changed ||
     !!plan?.targets.some(
@@ -68,7 +90,7 @@ export function GroupActionForm({
   else if (state.retry)
     warning =
       "처리 결과가 도착하지 않았습니다. 같은 요청으로 처리 여부를 다시 확인하세요.";
-  else if (failure?.status === 409)
+  else if (conflict)
     warning =
       "검토한 대상이나 작업이 변경되어 적용하지 않았습니다. 새로고침한 뒤 다시 확인하세요.";
   else if (failure?.status === 403)
@@ -84,24 +106,47 @@ export function GroupActionForm({
         if (!open) cancel();
       }}
     >
-      <DialogContent className="max-h-[90dvh] gap-0 overflow-y-auto p-0 text-xs sm:max-w-[580px]">
+      <DialogContent
+        className={
+          "max-h-[90dvh] grid-cols-[minmax(0,1fr)] gap-0 overflow-y-auto p-0 text-xs " +
+          (table.active ? "sm:max-w-[850px]" : "sm:max-w-[580px]")
+        }
+      >
         <DialogHeader className="border-b bg-slate-50 px-5 py-4 pr-10 text-left">
           <DialogTitle className="flex items-center gap-2 text-base">
             <ShieldCheck className="text-blue-600" size={18} />
-            {action.displayName}
+            {displayName || action.displayName}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            {label} · {describeAction(action)}
+            {label} ·{" "}
+            {table.active
+              ? "각 대상에 입력한 값을 한 번에 적용합니다."
+              : describeAction(action)}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 px-5 py-4">
-          <GroupTargets
-            rows={rows}
-            view={view}
-            plan={state.changed ? null : plan}
-            finished={!!finished}
-          />
-          {!finished && (
+        <div className="min-w-0 space-y-4 px-4 py-4 sm:px-5">
+          {!finished && supportsTable && (
+            <ActionInputMode state={table} locked={locked} />
+          )}
+          {table.active ? (
+            <ActionRowsTable
+              state={table}
+              view={view}
+              plan={state.changed || pendingStatus ? null : plan}
+              pendingStatus={pendingStatus}
+              locked={locked}
+              finished={!!finished}
+            />
+          ) : (
+            <GroupTargets
+              rows={rows}
+              view={view}
+              plan={state.changed || pendingStatus ? null : plan}
+              pendingStatus={pendingStatus}
+              finished={!!finished}
+            />
+          )}
+          {!finished && !table.active && (
             <fieldset className="space-y-3" disabled={busy || state.submitted}>
               <legend className="mb-2 font-medium">
                 전체 대상에 같은 값 적용
@@ -183,7 +228,7 @@ export function GroupActionForm({
             )
           )}
         </div>
-        <footer className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t bg-white px-5 py-3">
+        <footer className="sticky bottom-0 z-30 flex flex-wrap items-center justify-end gap-2 border-t bg-white px-5 py-3">
           <Button
             type="button"
             size="sm"

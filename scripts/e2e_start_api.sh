@@ -74,12 +74,12 @@ def margin_action_ontology_path():
         valueFrom: params.margin
   - apiName: RecordOrderReviewNote
     displayName: 주문 점검 메모
-    description: 선택한 주문의 운영 메모를 같은 내용으로 변경합니다.
+    description: 선택한 주문의 운영 메모를 변경합니다.
     target: Order
     parameters:
       - apiName: note
         type: string
-        description: 주문마다 동일하게 남길 점검 내용
+        description: 주문에 남길 점검 내용
         required: true
     permissions:
       allowedRoles: [ops_manager]

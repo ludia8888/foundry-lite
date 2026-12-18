@@ -5,7 +5,7 @@ import { useState } from "react";
 import { objectTitle } from "../lib/explorer-model";
 import { cn } from "@/lib/utils";
 
-const issue = (code: string) =>
+export const targetIssue = (code: string) =>
   code === "CONFLICT"
     ? "버전 변경"
     : code === "NOT_FOUND"
@@ -19,11 +19,13 @@ export function GroupTargets({
   rows,
   plan,
   finished,
+  pendingStatus,
 }: {
   view: View;
   rows: GenericObject[];
   plan: ActionBatchPreview | null;
   finished: boolean;
+  pendingStatus?: string;
 }) {
   const [issues, setIssues] = useState(false);
   const [text, setText] = useState("");
@@ -106,13 +108,15 @@ export function GroupTargets({
                       ) : (
                         <CheckCircle2 size={13} />
                       ))}
-                    {finished
-                      ? "적용됨"
-                      : code
-                        ? issue(code)
-                        : plan
-                          ? "통과"
-                          : "확인 전"}
+                    {pendingStatus
+                      ? pendingStatus
+                      : finished
+                        ? "적용됨"
+                        : code
+                          ? targetIssue(code)
+                          : plan
+                            ? "통과"
+                            : "확인 전"}
                   </span>
                 </td>
               </tr>
