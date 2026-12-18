@@ -589,6 +589,7 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
         "review",
         "merge",
     ]
+    assert ts_surface["explorations"] == ["list", "get", "create", "save", "favorite"]
     assert ts_surface["worksheets"] == ["list", "get", "create", "save", "updateDraft"]
     assert ts_surface["transforms"] == [
         "registerSql",

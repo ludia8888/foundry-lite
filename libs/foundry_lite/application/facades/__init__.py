@@ -10,6 +10,7 @@ from foundry_lite.application.facades.connector_workspace import ConnectorWorksp
 from foundry_lite.application.facades.dataset_workspace import DatasetWorkspace
 from foundry_lite.application.facades.developer_console import DeveloperConsole
 from foundry_lite.application.facades.erasure_gateway import ErasureGateway
+from foundry_lite.application.facades.explorations import Explorations
 from foundry_lite.application.facades.function_gateway import FunctionGateway
 from foundry_lite.application.facades.governed_release_workspace import GovernedReleaseWorkspace
 from foundry_lite.application.facades.insight_review_workspace import InsightReviewWorkspace
@@ -57,6 +58,7 @@ __all__ = [
     "SourceWorkspace",
     "SupplyChainDemo",
     "SqlObjects",
+    "Explorations",
     "SqlWorksheets",
     "TransformPipeline",
     "VirtualTableGateway",

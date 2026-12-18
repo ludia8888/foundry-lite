@@ -195,6 +195,28 @@ def test_dev_startup_does_not_preempt_pending_migrations(tmp_path: Path) -> None
     assert inspect(engine).has_table("ontology_type_groups")
 
 
+def test_exploration_upgrade_preserves_the_existing_discovery_workspace(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'saved-views.db'}"
+    config = _migration_config(url)
+    command.upgrade(config, "c9e743fb156d")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        names = set(inspect(conn).get_table_names())
+        assert "ontology_type_groups" in names and "explorations" not in names
+    with pytest.raises(RuntimeError, match="Run Alembic migrations"):
+        db.create_database(engine)
+    command.upgrade(config, "d8c549a82fe1")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "d8c549a82fe1"
+        assert set(inspect(conn).get_table_names()) - names == {
+            "explorations",
+            "exploration_versions",
+            "exploration_favorites",
+        }
+        assert conn.scalar(text("SELECT COUNT(*) FROM explorations")) == 0
+    db.create_database(engine)
+
+
 def test_discovery_upgrade_recognizes_matching_dev_bootstrap(tmp_path: Path) -> None:
     url = f"sqlite:///{tmp_path / 'local-discovery.db'}"
     config = _migration_config(url)

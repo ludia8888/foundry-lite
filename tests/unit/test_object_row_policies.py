@@ -15,6 +15,11 @@ from typing import cast
 import pytest
 import yaml
 from foundry_lite.application.foundry import FoundryLite
+from foundry_lite.application.services.exploration_documents import (
+    ExplorationChange,
+    ExplorationInput,
+    ExplorationTarget,
+)
 from foundry_lite.application.services.quicksearch_results import SearchOptions
 from foundry_lite.domain.context import RequestContext, demo_admin_context
 from foundry_lite.domain.errors import NotFound, PermissionDenied, ValidationFailed
@@ -399,6 +404,45 @@ def test_object_sets_materialize_only_visible_rows(foundry: FoundryLite, tmp_pat
         assert snapshot["objectIds"] == expected
         assert "O-2" not in str(snapshot)
     assert foundry.objects.get_set(static_set["id"], ctx=admin)["definition"] == admin_static["definition"]
+
+
+def test_saved_explorations_scope_each_list_version_without_rewriting_hidden_identifiers(
+    foundry: FoundryLite, tmp_path: Path
+) -> None:
+    admin = _prepare_row_policy_demo(foundry, tmp_path)
+    ops = replace(_ops_ctx(), actor_user_id=admin.actor_user_id)
+    viewer = replace(_viewer_ctx(), actor_user_id=admin.actor_user_id)
+    target = ExplorationTarget("All pending", "list", "Order")
+    source = ExplorationInput(mode="matching", filter_ast={"property": "status", "op": "eq", "value": "PENDING"})
+    saved = foundry.explorations.create_exploration(target, source, ctx=admin, idempotency_key="save")
+
+    def members(actor: RequestContext) -> list[str] | None:
+        opened = foundry.explorations.get_exploration(saved["explorationId"], ctx=actor, version=1)
+        return opened["document"]["objectIds"]
+
+    assert members(ops) == ["O-1"]
+    assert members(viewer) == []
+    assert members(admin) == ["O-1", "O-2"]
+    assert foundry.explorations.create_exploration(target, source, ctx=ops, idempotency_key="save") == saved
+    limited = foundry.explorations.create_exploration(target, source, ctx=ops, idempotency_key="restricted")
+    opened = foundry.explorations.get_exploration(limited["explorationId"], ctx=admin)
+    assert opened["document"]["objectIds"] == ["O-1"]
+    for order in ["O-2", "missing"]:
+        selected = ExplorationInput(mode="selected", object_ids=["O-1", order])
+        with pytest.raises(ValidationFailed, match="unavailable objects") as denied:
+            foundry.explorations.create_exploration(target, selected, ctx=ops, idempotency_key="unavailable")
+        assert order not in str(denied.value.details)
+    assert members(admin) == ["O-1", "O-2"]
+    # An editor whose role changed must not erase a row that the current policy hides.
+    edit = ExplorationInput(mode="selected", object_ids=["O-1"], description="visible selection")
+    change = ExplorationChange(saved["explorationId"], 1, edit)
+    result = foundry.explorations.save_exploration(change, ctx=ops, idempotency_key="adjust")
+    assert foundry.explorations.save_exploration(change, ctx=ops, idempotency_key="adjust") == result
+    assert "O-2" not in str(result)
+    now = foundry.explorations.get_exploration(saved["explorationId"], ctx=admin)
+    assert now["version"] == 2
+    assert now["document"]["objectIds"] == ["O-1", "O-2"]
+    assert foundry.explorations.get_exploration(saved["explorationId"], ctx=ops)["document"]["objectIds"] == ["O-1"]
 
 
 def test_static_lists_cannot_pin_a_hidden_order_or_distinguish_it_from_a_missing_one(

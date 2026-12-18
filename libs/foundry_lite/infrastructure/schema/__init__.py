@@ -71,6 +71,11 @@ from foundry_lite.infrastructure.schema.datasets import (
     sync_runs,
     webhook_event_keys,
 )
+from foundry_lite.infrastructure.schema.explorations import (
+    exploration_favorites,
+    exploration_versions,
+    explorations,
+)
 from foundry_lite.infrastructure.schema.governed_release_delivery_tables import governed_release_deliveries
 from foundry_lite.infrastructure.schema.governed_release_live_attestation_tables import (
     governed_release_live_attestations,
@@ -233,6 +238,9 @@ __all__ = [
     "code_tags",
     "ontology_discovery_preferences",
     "ontology_type_groups",
+    "explorations",
+    "exploration_versions",
+    "exploration_favorites",
     "sql_worksheets",
     "sql_worksheet_drafts",
     "sql_worksheet_versions",

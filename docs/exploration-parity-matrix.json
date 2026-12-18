@@ -258,6 +258,11 @@
       "id": "explorer-lists",
       "url": "https://www.palantir.com/docs/foundry/object-explorer/save-lists",
       "contract": "Find saved lists from the home search and the Lists dropdown. Access to a list does not grant access to its underlying data."
+    },
+    {
+      "id": "explorer-saved-explorations",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/save-explorations",
+      "contract": "Save filters and layout privately or at a shared location. Find explorations in home search or the navigation menu. Sharing the file does not grant access to its data."
     }
   ],
   "capabilities": [
@@ -1356,9 +1361,110 @@
         "tests/e2e-foundry/project-library-flow.spec.ts"
       ],
       "gaps": [
-        "The existing ObjectSet dialog fixes the displayed page or saves a dynamic query. These are legacy ObjectSet semantics. The documented bulk / selected row choice and project-backed sharing require a distinct saved artifact workflow.",
+        "The legacy ObjectSet dialog fixes the displayed page or saves a dynamic query. The separate saved exploration and list tools below handle multi-page selections, matching all rows and project-backed files. There is no automatic conversion.",
         "ObjectSet visibility is an existing access-scope rule, with admin access to private sets. Object, application and row authorization are checked independently. API callers omitting the optional header on this legacy route receive no retry protection. The SDK and in-app callers require a key.",
         "The browser retains a key for an unchanged payload in the mounted form. Reloading the page starts a new operation. A retry re-resolves visible members, not the original HTTP body. Deleted or expired sets are not revived."
+      ]
+    },
+    {
+      "id": "object-explorer-persisted-layout-and-access",
+      "status": "partial",
+      "sourceIds": [
+        "explorer-saved-explorations",
+        "explorer-lists",
+        "ontology-permissions",
+        "object-explorer"
+      ],
+      "publicBehavior": "Save a named exploration with its search, filters and chart configuration. Choose private storage or a project and folder. Reopen from home, the searchable and filterable Explorations menu, or a file link, with independent object and project permissions.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/ObjectExplorerPage.tsx",
+        "apps/foundry/src/features/objects/components/SaveExploration.tsx",
+        "apps/foundry/src/features/objects/components/ExplorationMenu.tsx",
+        "apps/foundry/src/features/objects/components/ExplorationTabBar.tsx",
+        "apps/foundry/src/features/objects/components/ExplorationHistory.tsx",
+        "apps/foundry/src/features/objects/components/ExplorerHome.tsx",
+        "apps/foundry/src/features/objects/components/ShareExploration.tsx",
+        "apps/foundry/src/features/objects/hooks/use-open-exploration.ts",
+        "apps/foundry/src/features/objects/lib/saved-exploration.ts",
+        "apps/foundry/src/features/objects/hooks/use-save-exploration.ts",
+        "apps/foundry/src/features/objects/hooks/use-explorer-session.ts",
+        "apps/foundry/src/features/projects/use-resource-browser.ts",
+        "apps/foundry/src/features/projects/ProjectFileChooser.tsx",
+        "apps/api/foundry_lite_api/routers/explorations.py",
+        "apps/api/foundry_lite_api/schemas_explorations.py",
+        "libs/foundry_lite/application/facades/explorations.py",
+        "libs/foundry_lite/application/services/exploration_service.py",
+        "libs/foundry_lite/application/services/exploration_documents.py",
+        "libs/foundry_lite/application/services/exploration_validation.py",
+        "libs/foundry_lite/application/services/exploration_access.py",
+        "libs/foundry_lite/application/ports/exploration_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/exploration_repository.py",
+        "libs/foundry_lite/infrastructure/schema/explorations.py",
+        "migrations/versions/d8c549a82fe1_saved_explorations.py",
+        "scripts/sdk_generator/client.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/saved-explorations-flow.spec.ts",
+        "tests/e2e-foundry/object-home-flow.spec.ts",
+        "tests/e2e-foundry/project-library-flow.spec.ts",
+        "tests/integration/test_saved_explorations.py",
+        "tests/contracts/test_exploration_repository_contract.py",
+        "tests/unit/test_exploration_documents.py",
+        "tests/unit/test_object_row_policies.py",
+        "tests/sdk/request_contract.mjs",
+        "tests/integration/test_migrations.py"
+      ],
+      "gaps": [
+        "Private files are owner-only artifacts in the Object Explorer library. A physical home directory and the enrollment setting for disabling home writes are not implemented. Project files use local Compass grants and require separate object permissions.",
+        "This local implementation adds version history, restore as a new version, stale-write detection, key-based retry, audit events and a transactional outbox. It uses local identifiers and routes. Only interactive application-unrestricted users are supported. A retry after closing the form starts a separate operation.",
+        "The library searches the 200 most recently updated accessible items. A saved exploration supports one type, up to 24 charts, 64 filter pills per group and a 1 MiB document. Linked or fixed scopes and set-based comparisons can be saved as fixed lists only. Visual comparison covers the public save prompt, home search and dropdown examples. No claim of pixel or private implementation equivalence."
+      ]
+    },
+    {
+      "id": "object-explorer-selected-and-matching-lists",
+      "status": "partial",
+      "sourceIds": [
+        "explorer-lists",
+        "explorer-saved-explorations",
+        "ontology-permissions"
+      ],
+      "publicBehavior": "Select objects across result pages or save all matching objects in bulk. Reopen a fixed membership with live data, search for saved lists and manually update the selection. Project readers must also have data access.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/ResultsTable.tsx",
+        "apps/foundry/src/features/objects/hooks/use-checked-objects.ts",
+        "apps/foundry/src/features/objects/ObjectExplorerPage.tsx",
+        "apps/foundry/src/features/objects/components/SaveExploration.tsx",
+        "apps/foundry/src/features/objects/components/ExplorationHistory.tsx",
+        "apps/foundry/src/features/objects/components/ExplorationMenu.tsx",
+        "apps/foundry/src/features/objects/hooks/use-exploration-results.ts",
+        "apps/foundry/src/features/objects/hooks/use-open-exploration.ts",
+        "apps/foundry/src/features/projects/use-resource-browser.ts",
+        "apps/api/foundry_lite_api/routers/explorations.py",
+        "libs/foundry_lite/application/services/exploration_service.py",
+        "libs/foundry_lite/application/services/exploration_members.py",
+        "libs/foundry_lite/application/services/exploration_access.py",
+        "libs/foundry_lite/application/ports/object_read_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/object_read_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/exploration_repository.py",
+        "migrations/versions/d8c549a82fe1_saved_explorations.py",
+        "scripts/sdk_generator/client.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/saved-lists-flow.spec.ts",
+        "tests/e2e-foundry/saved-explorations-flow.spec.ts",
+        "tests/contracts/test_object_read_repository_contract.py",
+        "tests/integration/test_saved_explorations.py",
+        "tests/contracts/test_exploration_repository_contract.py",
+        "tests/unit/test_exploration_documents.py",
+        "tests/unit/test_object_row_policies.py",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "Fixed lists store identifiers, never object records. Saving matching rows resolves the current authorized set in the write transaction. The local limit is 5,000 visible identifiers and 1 MiB. Oversized or empty new selections are rejected. Deep or overly broad expressions are rejected before persistence.",
+        "Editing the visible selection retains inaccessible identifiers. Restoring an older version preserves its membership. Each read resolves visible identifiers again. History, project folders and version-specific links are local behavior.",
+        "Membership selection does not survive closing the browser. Search and favorites use the same recent 200-file library window. Existing ObjectSet links and old dialog semantics remain distinct. No imported Palantir file IDs or native Compass home folders."
       ]
     }
   ]

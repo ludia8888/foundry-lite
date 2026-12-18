@@ -1,3 +1,8 @@
+import { useState } from "react";
+import { SaveExploration } from "./components/SaveExploration";
+import { ExplorationHistory } from "./components/ExplorationHistory";
+import { useCheckedObjects } from "./hooks/use-checked-objects";
+import { captureLayout } from "./lib/saved-exploration";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
@@ -30,6 +35,8 @@ export default function ObjectExplorerPage() {
     startFromHome,
     savedOnly,
     isOpening,
+    openFile,
+    fileMatchesTab,
     actionTarget,
     setActionTarget,
     explorations,
@@ -75,6 +82,9 @@ export default function ObjectExplorerPage() {
     badLink,
     setBadLink,
   } = useExplorerSession();
+  const checked = useCheckedObjects(activeExplorationId, where);
+  const [saveTab, showSave] = useState<string | null>(null);
+  const file = openFile.file;
   if (workspace.isLoading && !workspace.catalog) {
     return (
       <div className="p-4">
@@ -114,22 +124,32 @@ export default function ObjectExplorerPage() {
     );
   }
 
-  const explorationName = activeView ? `${activeView.displayName} 탐색` : "";
+  const explorationName =
+    file?.exploration.name ??
+    (activeView ? `${activeView.displayName} 탐색` : "");
   const originView = activeExploration?.linkOrigin
     ? (workspace.objectViewsByApiName[
         activeExploration.linkOrigin.fromTypeName
       ] ?? null)
     : null;
-  if (badLink)
+  if (badLink || openFile.invalid || openFile.query.error)
     return (
       <div className="m-6 rounded border bg-white p-6 text-sm">
-        해당 객체 유형이나 공유 조건을 확인할 수 없습니다.{" "}
+        {openFile.requested
+          ? "저장한 탐색이나 목록을 열 수 없습니다. 링크와 파일·데이터 권한을 확인하세요."
+          : "해당 객체 유형이나 공유 조건을 확인할 수 없습니다."}{" "}
         <a href="/objects" className="text-primary underline">
           기본 탐색 열기
         </a>
       </div>
     );
 
+  if (!fileMatchesTab)
+    return (
+      <div className="p-4">
+        <LoadingState rowCount={6} />
+      </div>
+    );
   const tabs = (
     <ExplorationTabBar
       objectViews={workspace.objectViews}
@@ -169,7 +189,15 @@ export default function ObjectExplorerPage() {
         key={activeExplorationId}
         share={
           activeExploration ? (
-            <ShareExploration current={activeExploration} />
+            <>
+              {file && (
+                <ExplorationHistory
+                  key={file.exploration.id + ":" + file.version}
+                  file={file}
+                />
+              )}
+              <ShareExploration current={activeExploration} />
+            </>
           ) : null
         }
         savedName={activeExploration?.savedScope?.name}
@@ -211,8 +239,9 @@ export default function ObjectExplorerPage() {
             }
           }
         }}
+        canSave={result.ready && !objectQuery.isLoading && !objectQuery.error}
         onOpenSaveObjectSet={() => {
-          if (result.ready) setIsObjectSetOpen(true);
+          if (result.ready) showSave(activeExplorationId);
         }}
       />
       {activeDetail ? (
@@ -385,6 +414,14 @@ export default function ObjectExplorerPage() {
           ) : (
             <div className="min-h-0 flex-1 overflow-auto bg-[#f6f8fa] p-4">
               <ResultsTable
+                hidden={activeExploration.hiddenProperties ?? []}
+                setHidden={(hiddenProperties) =>
+                  updateActiveExploration((current) => ({
+                    ...current,
+                    hiddenProperties,
+                  }))
+                }
+                checked={checked}
                 objectView={activeView}
                 objects={objectQuery.items}
                 isLoading={objectQuery.isLoading}
@@ -413,6 +450,18 @@ export default function ObjectExplorerPage() {
             </div>
           )}
         </>
+      )}
+      {saveTab === activeExploration.id && activeView && result.ready && (
+        <SaveExploration
+          key={activeExploration.id}
+          objectType={activeView.apiName}
+          layout={captureLayout(activeExploration, viewTab, sort)}
+          opened={file}
+          where={where}
+          total={result.total}
+          selected={checked.ids}
+          close={() => showSave(null)}
+        />
       )}
       <ObjectSetDialog
         objectView={activeView}

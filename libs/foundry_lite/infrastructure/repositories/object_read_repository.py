@@ -132,6 +132,32 @@ class SqlAlchemyObjectReadRepository:
         )
         return [cast(ObjectRecordRow, dict(row)) for row in rows]
 
+    def query_active_object_ids(
+        self,
+        *,
+        transaction: Any,
+        tenant_id: str,
+        object_type_api_name: str,
+        filter_ast: Mapping[str, object] | None,
+        selected_ids: Sequence[str] | None,
+        limit: int,
+        object_type_id: str | None = None,
+        property_object_type_id: str | None = None,
+    ) -> list[str]:
+        conditions = _active_object_conditions(tenant_id, object_type_api_name, object_type_id)
+        column = db.object_records.c.object_id
+        if selected_ids is not None:
+            conditions.append(column.in_(selected_ids))
+        if filter_ast:
+            version = property_object_type_id or object_type_id
+            types = self._property_data_types(transaction, tenant_id, object_type_api_name, version)
+            derived = self._derived_properties(transaction, tenant_id, object_type_api_name, version)
+            dialect = self.engine.dialect.name
+            _ensure_sqlite_timestamp_function(transaction, dialect)
+            conditions.append(_filter_condition(filter_ast, types, dialect, derived))
+        statement = select(column).where(and_(*conditions)).order_by(column).limit(limit)
+        return list(transaction.execute(statement).scalars())
+
     def query_active_object_rows(
         self,
         *,

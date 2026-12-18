@@ -27,6 +27,7 @@ import {
   grid,
   type ExplorerContext,
 } from "./ExplorerHomeCards";
+import { FileEntry, matchFiles } from "./ExplorationMenu";
 import { HomeSearch, type Scope } from "./ExplorerHomeSearch";
 
 type HomeTab = "overview" | "objects" | "types" | "artifacts";
@@ -167,6 +168,10 @@ export function ExplorerHome({
   );
   const allowed = new Set(visible.map((t) => t.apiName));
   const item = objects.find((t) => t.apiName === preview);
+  const files = useScreenQuery(
+    ["explorer-files", catalog.ontologyVersionId],
+    () => client.explorations.list(),
+  );
   const sets = useScreenQuery(
     ["object-set-summaries", catalog.ontologyVersionId],
     () => client.objectSets.summaries(),
@@ -189,11 +194,12 @@ export function ExplorerHome({
   const rows = byType ? hits.filter((h) => h.ref === byType) : hits;
   const matches = matchExplorerTypes(visible, query);
   const artifacts = matchSets(sets.data?.items ?? [], allowed, query);
+  const saved = matchFiles(files.data?.items ?? [], query, allowed);
   const counts = {
     overview: 0,
     objects: hits.length,
     types: matches.length,
-    artifacts: artifacts.length,
+    artifacts: artifacts.length + saved.length,
   };
   const isOverview = tab === "overview";
   const groupName = custom
@@ -248,11 +254,14 @@ export function ExplorerHome({
             <button
               className="rounded p-1.5 text-muted-foreground hover:bg-muted"
               aria-label="객체 탐색 홈 새로고침"
-              disabled={discovery.busy || sets.isRefreshing}
+              disabled={
+                discovery.busy || sets.isRefreshing || files.isRefreshing
+              }
               onClick={() => {
                 reload();
                 void discovery.refresh();
                 void sets.reload();
+                void files.reload();
                 if (query && names.length) void searchRows.reload();
               }}
             >
@@ -497,6 +506,46 @@ export function ExplorerHome({
               ) : (
                 <p className="text-xs text-muted-foreground">
                   일치하는 객체 타입이 없습니다.
+                </p>
+              )}
+            </section>
+          )}
+          {(tab === "artifacts" ||
+            (isOverview && (!!saved.length || files.error))) && (
+            <section aria-label="저장한 탐색과 목록">
+              <ResultsHeader
+                title="저장한 탐색과 목록"
+                count={saved.length}
+                more={
+                  isOverview && saved.length > 6
+                    ? () => changeTab("artifacts")
+                    : undefined
+                }
+              />
+              {files.error ? (
+                <ErrorState error={files.error} onRetry={files.reload} />
+              ) : files.isLoading ? (
+                <p className="text-xs text-slate-500">
+                  저장한 항목을 불러오는 중…
+                </p>
+              ) : saved.length ? (
+                <div className="grid grid-cols-1 gap-1.5 lg:grid-cols-2 xl:grid-cols-3">
+                  {saved.slice(0, isOverview ? 6 : undefined).map((item) => (
+                    <FileEntry
+                      key={item.id}
+                      item={item}
+                      refresh={files.reload}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  조건에 맞는 저장 항목이 없습니다.
+                </p>
+              )}
+              {files.data?.hasMore && (
+                <p className="mt-2 text-xs text-slate-500">
+                  최근 저장한 200개 항목을 표시합니다.
                 </p>
               )}
             </section>

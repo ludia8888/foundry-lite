@@ -113,6 +113,12 @@ export function openTarget(row: ResourceRow) {
   if (row.kind === "object_type" && row.ontologyApiName)
     return "/objects?objectType=" + encodeURIComponent(row.ontologyApiName);
   if (row.kind === "object_set") return "/objects?objectSet=" + ref;
+  if (
+    row.kind === "object_exploration" &&
+    row.sourceSurface === "object_exploration" &&
+    row.sourceRef
+  )
+    return "/objects?exploration=" + ref;
   if (row.kind === "ontology" || row.kind === "link_type") return "/ontology";
   if (row.kind === "osdk_app") return "/developer";
   if (row.kind === "sql_worksheet" && row.sourceSurface === "sql_worksheet" && row.sourceRef)

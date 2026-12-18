@@ -1,4 +1,4 @@
-import { useState } from "react";
+import type { CheckedObjects } from "../hooks/use-checked-objects";
 import {
   Popover,
   PopoverContent,
@@ -26,6 +26,9 @@ import {
 import { InlineActionCell, inlineActionBinding } from "./InlineActionCell";
 
 interface ResultsTableProps {
+  hidden: string[];
+  setHidden: (names: string[]) => void;
+  checked: CheckedObjects;
   objectView: FoundryLiteOntologyObjectView;
   objects: GenericObject[];
   isLoading: boolean;
@@ -120,7 +123,7 @@ function buildColumns(
           .filter(({ actionView, binding }) =>
             Boolean(
               actionView.isEnabled &&
-              binding?.propertyApiName === property.apiName,
+                binding?.propertyApiName === property.apiName,
             ),
           )
           .sort((left, right) =>
@@ -156,6 +159,9 @@ function buildColumns(
 
 /** Results 탭: 전체 폭 객체 테이블 + 커서 페이지네이션 증거. */
 export function ResultsTable({
+  hidden,
+  setHidden,
+  checked,
   objectView,
   objects,
   isLoading,
@@ -173,7 +179,8 @@ export function ResultsTable({
   onOpenObject,
   onObjectsChanged,
 }: ResultsTableProps) {
-  const [hidden, setHidden] = useState<string[]>([]);
+  const ids = objects.map((row) => row.objectId);
+  const selected = ids.filter((key) => checked.ids.has(key)).length;
   if (isLoading) return <LoadingState rowCount={8} />;
   if (error) return <ErrorState error={error} onRetry={onRetry} />;
 
@@ -183,6 +190,16 @@ export function ResultsTable({
         <span className="font-semibold">
           {objectView.displayName} · {total?.toLocaleString("ko-KR") ?? "…"}개
         </span>
+        {checked.ids.size > 0 && (
+          <button
+            type="button"
+            className="ml-auto mr-2 flex items-center gap-1 rounded-sm bg-[#e6e1fa] px-2 py-1 text-xs font-medium text-[#6245aa]"
+            aria-label="선택 해제"
+            onClick={checked.clear}
+          >
+            {checked.ids.size.toLocaleString("ko-KR")}개 선택 ×
+          </button>
+        )}
         <Popover>
           <PopoverTrigger asChild>
             <Button variant="outline" size="sm">
@@ -222,13 +239,48 @@ export function ResultsTable({
         </Popover>
       </div>
       <DataTable
-        columns={buildColumns(
-          objectView,
-          onObjectsChanged,
-          hidden,
-          sort,
-          onSortChange,
-        )}
+        columns={[
+          {
+            key: "__selected",
+            className: "w-9 px-2",
+            header: (
+              <input
+                type="checkbox"
+                aria-label="현재 페이지 전체 선택"
+                disabled={!ids.length}
+                className="size-3.5 cursor-pointer align-middle accent-[#2d72d2]"
+                ref={(element) => {
+                  if (element)
+                    element.indeterminate =
+                      selected > 0 && selected < ids.length;
+                }}
+                checked={!!ids.length && selected === ids.length}
+                onChange={(event) =>
+                  checked.change(ids, event.currentTarget.checked)
+                }
+              />
+            ),
+            render: (object) => (
+              <input
+                type="checkbox"
+                aria-label={object.objectId + " 선택"}
+                className="size-3.5 cursor-pointer align-middle accent-[#2d72d2]"
+                checked={checked.ids.has(object.objectId)}
+                onClick={(event) => event.stopPropagation()}
+                onChange={(event) =>
+                  checked.change([object.objectId], event.currentTarget.checked)
+                }
+              />
+            ),
+          },
+          ...buildColumns(
+            objectView,
+            onObjectsChanged,
+            hidden,
+            sort,
+            onSortChange,
+          ),
+        ]}
         rows={objects}
         rowKey={(object) => object.objectId}
         selectedKey={selectedObjectId}

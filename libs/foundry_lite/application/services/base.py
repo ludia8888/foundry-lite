@@ -72,6 +72,7 @@ from foundry_lite.application.ports.completion_model import CompletionModelAdapt
 from foundry_lite.application.ports.content_index import ContentIndexAdapter
 from foundry_lite.application.ports.embedding_model import EmbeddingModelAdapter
 from foundry_lite.application.ports.erasure_repository import ErasureRepository
+from foundry_lite.application.ports.exploration_repository import ExplorationRepository
 from foundry_lite.application.ports.external_media_reader import ExternalMediaReader
 from foundry_lite.application.ports.insight_review_repository import InsightReviewRepository
 from foundry_lite.application.ports.language_model import LanguageModelAdapter
@@ -329,6 +330,7 @@ class CoreService:
     transform_repository: TransformRepository
     code_repository: CodeRepository
     ontology_discovery_repository: OntologyDiscoveryRepository
+    exploration_repository: ExplorationRepository
     sql_worksheet_repository: SqlWorksheetRepository
     transform_source_store: TransformSourceStore
     osdk_release_artifact_store: OsdkReleaseArtifactStore

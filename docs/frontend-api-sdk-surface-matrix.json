@@ -1455,6 +1455,69 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "explorations.list",
+      "route": "GET /api/explorations",
+      "productArea": "object-explorer",
+      "sdkSurface": "explorations.list",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Find saved explorations and lists visible to this user without filters or member identifiers.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "explorations.get",
+      "route": "GET /api/explorations/{exploration_id}",
+      "productArea": "object-explorer",
+      "sdkSurface": "explorations.get",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Resolve a saved version, history and current list membership under active project, object and row permissions.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "explorations.create",
+      "route": "POST /api/explorations",
+      "productArea": "object-explorer",
+      "sdkSurface": "explorations.create",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Save a private or project exploration layout or a fixed list of selected or matching objects. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "explorations.save",
+      "route": "POST /api/explorations/{exploration_id}/versions",
+      "productArea": "object-explorer",
+      "sdkSurface": "explorations.save",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Append a version or restore an earlier document after checking edit rights and expected head. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "explorations.favorite",
+      "route": "PUT /api/explorations/{exploration_id}/favorite",
+      "productArea": "object-explorer",
+      "sdkSurface": "explorations.favorite",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Set a personal favorite for an accessible exploration or list, independently of its version. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "worksheets.list",
       "route": "GET /api/sql/worksheets",
       "productArea": "sql-studio",

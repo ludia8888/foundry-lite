@@ -46,7 +46,10 @@ test("a lost reply to a fixed selection save reuses its key and leaves a single 
   await page.goto("/objects?objectType=Customer");
   await page.getByRole("button", { name: "EU", exact: true }).click();
   await expect(page.getByText("1개 결과", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await page.getByRole("button", { name: "목록", exact: true }).click();
+  await page
+    .getByRole("button", { name: "기존 목록 관리", exact: true })
+    .click();
   const dialog = page.getByRole("dialog");
   const name = dialog.getByPlaceholder("ObjectSet 이름");
   await name.fill(label);
@@ -124,7 +127,10 @@ test("list pickers only fetch summaries until a single filter is applied", async
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   const before = summaries.length;
-  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await page.getByRole("button", { name: "목록", exact: true }).click();
+  await page
+    .getByRole("button", { name: "기존 목록 관리", exact: true })
+    .click();
   const row = dialog.getByText(name, { exact: true }).locator("../..");
   await expect(row.getByText(/비공개/)).toBeVisible();
   expect(summaries.length).toBeGreaterThan(before);

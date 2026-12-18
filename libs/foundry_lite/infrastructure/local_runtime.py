@@ -192,7 +192,6 @@ from foundry_lite.infrastructure.repositories import (
     SqlAlchemyObjectReadRepository,
     SqlAlchemyObjectSetRepository,
     SqlAlchemyOntologyBranchRepository,
-    SqlAlchemyOntologyDiscoveryRepository,
     SqlAlchemyOntologyRepository,
     SqlAlchemyOsdkApplicationRepository,
     SqlAlchemyPipelineExecutionRepository,
@@ -202,9 +201,9 @@ from foundry_lite.infrastructure.repositories import (
     SqlAlchemySemanticRowCacheRepository,
     SqlAlchemySourceManagementRepository,
     SqlAlchemySourceRegistryRepository,
-    SqlAlchemySqlWorksheetRepository,
     SqlAlchemyTransformRepository,
     SqlAlchemyVirtualTableRepository,
+    workspace_storage,
 )
 from foundry_lite.infrastructure.secrets import local_secret_vault_provider, secret_provider_from_env
 from foundry_lite.infrastructure.trained_model_runtime_adapters import (
@@ -764,8 +763,7 @@ def _data_dependencies(composition: _RuntimeComposition) -> DataDependencies:
         resource_catalog_repository=SqlAlchemyResourceCatalogRepository(engine),
         transform_repository=SqlAlchemyTransformRepository(engine),
         code_repository=SqlAlchemyCodeRepository(engine),
-        ontology_discovery_repository=SqlAlchemyOntologyDiscoveryRepository(engine),
-        sql_worksheet_repository=SqlAlchemySqlWorksheetRepository(engine),
+        **workspace_storage(engine),
         materialization_repository=SqlAlchemyMaterializationRepository(engine),
         dataset_quality_repository=SqlAlchemyDatasetQualityRepository(engine),
         compute_adapter=composition.execution.compute,

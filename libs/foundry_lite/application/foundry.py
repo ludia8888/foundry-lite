@@ -18,6 +18,7 @@ from foundry_lite.application.facades import (
     DatasetWorkspace,
     DeveloperConsole,
     ErasureGateway,
+    Explorations,
     FdeMcpGateway,
     FunctionGateway,
     InsightReviewWorkspace,
@@ -210,6 +211,7 @@ class FoundryLite:
             services.transform.entrypoint, services.transform.workspace, services.transform.studio
         )
         self.sql_objects = SqlObjects(services.sql_objects)
+        self.explorations = Explorations(services.explorations)
         self.worksheets = SqlWorksheets(services.sql_worksheets)
         self.pipelines = PipelineWorkspace(services.pipelines.entrypoint)
         self.resources = ResourceWorkspace(services.resources, services.quicksearch)

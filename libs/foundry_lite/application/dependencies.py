@@ -122,6 +122,7 @@ from foundry_lite.application.ports.code_repository import CodeRepository
 from foundry_lite.application.ports.connector_adapter import ConnectorAdapter
 from foundry_lite.application.ports.connector_registry_repository import ConnectorRegistryRepository
 from foundry_lite.application.ports.erasure_repository import ErasureRepository
+from foundry_lite.application.ports.exploration_repository import ExplorationRepository
 from foundry_lite.application.ports.insight_review_repository import InsightReviewRepository
 from foundry_lite.application.ports.ontology_discovery_repository import OntologyDiscoveryRepository
 from foundry_lite.application.ports.pipeline_dag_orchestrator import (
@@ -169,6 +170,7 @@ class CoreDependencies(ActionDependencyAccessors, DataDependencyAccessors, Gover
     transform_repository: TransformRepository
     code_repository: CodeRepository
     ontology_discovery_repository: OntologyDiscoveryRepository
+    exploration_repository: ExplorationRepository
     sql_worksheet_repository: SqlWorksheetRepository
     resource_catalog_repository: ResourceCatalogRepository
     materialization_repository: MaterializationRepository

@@ -108,6 +108,31 @@ class FakeObjectReadRepository:
         ]
         return sorted(rows, key=lambda row: row["object_id"])
 
+    def query_active_object_ids(
+        self,
+        *,
+        transaction: Any,
+        tenant_id: str,
+        object_type_api_name: str,
+        filter_ast: Mapping[str, object] | None,
+        selected_ids: Sequence[str] | None,
+        limit: int,
+        object_type_id: str | None = None,
+        property_object_type_id: str | None = None,
+    ) -> list[str]:
+        rows = self.active_object_rows(
+            transaction=transaction,
+            tenant_id=tenant_id,
+            object_type_api_name=object_type_api_name,
+            object_type_id=object_type_id,
+        )
+        types = self._property_data_types(object_type_api_name, property_object_type_id or object_type_id)
+        if selected_ids is not None:
+            rows = [row for row in rows if row["object_id"] in selected_ids]
+        if filter_ast:
+            rows = [row for row in rows if _matches_typed_filter(row["properties"], filter_ast, types)]
+        return [row["object_id"] for row in rows][:limit]
+
     def query_active_object_rows(
         self,
         *,
@@ -828,6 +853,32 @@ def test_object_read_repository_contract_scopes_property_types_to_active_object_
         )
 
     assert [row["object_id"] for row in rows] == ["O-10"]
+
+
+def test_object_read_repository_contract_projects_matching_identifiers_before_limit(
+    harness: ObjectReadHarness,
+) -> None:
+    harness.add_property_type(row_id="pt_amount", api_name="amount", data_type="float")
+    for index in range(5):
+        harness.add_object(row_id=f"oid_{index}", object_id=f"O-{index}", properties={"amount": index + 1.0})
+    harness.add_object(row_id="oid_deleted", object_id="O-D", properties={"amount": 8.0}, deleted=True)
+    harness.add_object(row_id="oid_other", object_id="O-X", properties={"amount": 9.0}, tenant_id="other")
+    with harness.transaction() as transaction:
+
+        def read(members: list[str] | None, limit: int) -> list[str]:
+            return harness.repository.query_active_object_ids(
+                transaction=transaction,
+                tenant_id="tenant-demo",
+                object_type_api_name="Order",
+                filter_ast={"property": "amount", "op": "gte", "value": 3.0},
+                selected_ids=members,
+                limit=limit,
+            )
+
+        assert read(None, 2) == ["O-2", "O-3"]
+        assert read(["O-4", "O-1", "O-D", "O-X"], 10) == ["O-4"]
+        assert read([], 10) == []
+        assert read(None, 10) == ["O-2", "O-3", "O-4"]
 
 
 def test_object_read_repository_contract_queries_active_rows_with_db_keyset_page(

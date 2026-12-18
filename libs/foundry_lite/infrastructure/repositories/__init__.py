@@ -41,7 +41,6 @@ from foundry_lite.infrastructure.repositories.object_index_row_hash_repository i
 from foundry_lite.infrastructure.repositories.object_read_repository import SqlAlchemyObjectReadRepository
 from foundry_lite.infrastructure.repositories.object_set_repository import SqlAlchemyObjectSetRepository
 from foundry_lite.infrastructure.repositories.ontology_branch_repository import SqlAlchemyOntologyBranchRepository
-from foundry_lite.infrastructure.repositories.ontology_discovery_repository import SqlAlchemyOntologyDiscoveryRepository
 from foundry_lite.infrastructure.repositories.ontology_repository import SqlAlchemyOntologyRepository
 from foundry_lite.infrastructure.repositories.osdk_application_repository import SqlAlchemyOsdkApplicationRepository
 from foundry_lite.infrastructure.repositories.pipeline_execution_repository import (
@@ -55,10 +54,14 @@ from foundry_lite.infrastructure.repositories.semantic_row_cache_repository impo
 )
 from foundry_lite.infrastructure.repositories.source_management_repository import SqlAlchemySourceManagementRepository
 from foundry_lite.infrastructure.repositories.source_registry_repository import SqlAlchemySourceRegistryRepository
-from foundry_lite.infrastructure.repositories.sql_worksheet_repository import SqlAlchemySqlWorksheetRepository
 from foundry_lite.infrastructure.repositories.transform_repository import SqlAlchemyTransformRepository
 from foundry_lite.infrastructure.repositories.virtual_table_repository import (
     SqlAlchemyVirtualTableRepository,
+)
+from foundry_lite.infrastructure.repositories.workspace_storage import (
+    SqlAlchemyOntologyDiscoveryRepository,
+    SqlAlchemySqlWorksheetRepository,
+    workspace_storage,
 )
 
 __all__ = [
@@ -71,6 +74,7 @@ __all__ = [
     "SqlAlchemyDatasetQualityRepository",
     "SqlAlchemyCodeRepository",
     "SqlAlchemyOntologyDiscoveryRepository",
+    "workspace_storage",
     "SqlAlchemySqlWorksheetRepository",
     "SqlAlchemyConnectorRegistryRepository",
     "SqlAlchemyDatasetRepository",

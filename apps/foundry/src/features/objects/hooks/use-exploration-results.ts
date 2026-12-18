@@ -93,6 +93,7 @@ export function useExplorationResults(
   sort: SortSpec | null,
   cursor: string | null,
   version: number,
+  fixedScope?: ObjectFilter,
 ) {
   const client = useFoundryLiteClient();
   const compare = current?.comparison;
@@ -118,11 +119,12 @@ export function useExplorationResults(
         ? combineFilters(
             link.data ?? undefined,
             scope.data ?? undefined,
+            fixedScope,
             snapshotFilter(view, compare?.base),
             snapshotFilter(view, current),
           )
         : undefined,
-    [view, ready, link.data, scope.data, current, compare?.base],
+    [view, ready, link.data, scope.data, fixedScope, current, compare?.base],
   );
   const secondary = useMemo(
     () =>

@@ -13,6 +13,7 @@ import type {
 export type ResourceKind =
   | "dataset"
   | "data_lineage"
+  | "object_exploration"
   | "sql_worksheet"
   | "dataset_link"
   | "file_reference"
@@ -71,6 +72,11 @@ export const RESOURCE_KIND_META: Record<ResourceKind, ResourceKindMeta> = {
     label: "온톨로지 버전",
     sourceSurface: "Ontology Manager",
     surfaceRoute: "/ontology",
+  },
+  object_exploration: {
+    label: "객체 탐색 및 목록",
+    sourceSurface: "Object Explorer",
+    surfaceRoute: "/objects",
   },
   sql_worksheet: {
     label: "SQL 워크시트",
@@ -145,6 +151,7 @@ const SURFACE_ROW_DEFAULTS = {
 const KIND_BY_RESOURCE_TYPE: Record<string, ResourceKind> = {
   dataset: "dataset",
   data_lineage: "data_lineage",
+  object_exploration: "object_exploration",
   sql_worksheet: "sql_worksheet",
   dataset_link: "dataset_link",
   file_reference: "file_reference",

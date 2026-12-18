@@ -121,6 +121,13 @@ export type Exploration = {
   linkOrigin: LinkOrigin | null;
   comparison?: ComparisonSpec;
   savedScope?: SavedScope;
+  file?: {
+    id: string;
+    name: string;
+    kind: "exploration" | "list";
+    version: number;
+  };
+  hiddenProperties?: string[];
   charts?: ChartSpec[];
 };
 

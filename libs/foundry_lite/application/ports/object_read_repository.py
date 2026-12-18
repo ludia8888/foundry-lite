@@ -201,6 +201,21 @@ class ObjectReadRepository(Protocol):
         """Return non-deleted object records for one object type, ordered by object id."""
         ...
 
+    def query_active_object_ids(
+        self,
+        *,
+        transaction: TransactionContext,
+        tenant_id: str,
+        object_type_api_name: str,
+        filter_ast: Mapping[str, object] | None,
+        selected_ids: Sequence[str] | None,
+        limit: int,
+        object_type_id: str | None = None,
+        property_object_type_id: str | None = None,
+    ) -> list[str]:
+        """Return active identifiers only, with both query and optional explicit membership constraints."""
+        ...
+
     def query_active_object_rows(
         self,
         *,

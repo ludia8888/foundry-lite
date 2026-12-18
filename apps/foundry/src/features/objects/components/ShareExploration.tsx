@@ -1,5 +1,6 @@
 import type { FoundryLiteOntologyObjectView as View } from "@foundry-lite/sdk/react";
 import { useState } from "react";
+import { fileUrl } from "../lib/saved-exploration";
 import { Copy, Users } from "lucide-react";
 
 import {
@@ -109,6 +110,11 @@ export function openExploration(view: View, hash: string): Exploration {
 }
 
 function shareUrl(current: Exploration) {
+  if (current.file)
+    return new URL(
+      fileUrl(current.file.id, current.file.version),
+      window.location.origin,
+    ).href;
   if (current.linkOrigin) return null;
   const { typeName, pills, search, comparison, savedScope } = current;
   const url = new URL(window.location.pathname, window.location.origin);
@@ -142,11 +148,18 @@ export function ShareExploration({ current }: { current: Exploration }) {
         <strong className="text-sm">탐색 링크 공유</strong>
         {url ? (
           <>
-            <p>
-              링크에 검색어, 필터 값과 비교 조건이 포함됩니다. 열람 권한은
-              그대로 유지되며, 받는 사람은 본인이 볼 수 있는 데이터만
-              조회합니다.
-            </p>
+            {current.file ? (
+              <p>
+                저장한 버전 {current.file.version}의 링크입니다. 저장 전 변경은
+                포함되지 않습니다. 파일과 데이터 열람 권한은 별도로 확인합니다.
+              </p>
+            ) : (
+              <p>
+                링크에 검색어, 필터 값과 비교 조건이 포함됩니다. 열람 권한은
+                그대로 유지되며, 받는 사람은 본인이 볼 수 있는 데이터만
+                조회합니다.
+              </p>
+            )}
             <input
               className="w-full rounded border bg-slate-50 p-1"
               aria-label="탐색 링크"

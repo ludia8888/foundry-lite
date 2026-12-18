@@ -21,6 +21,8 @@ import {
   type ObjectRef,
 } from "../lib/explorer-model";
 import { useExplorationResults } from "./use-exploration-results";
+import { useOpenExploration } from "./use-open-exploration";
+import { fromSavedView } from "../lib/saved-exploration";
 import { useLiveObjects } from "./use-live-objects";
 
 /** 필터/검색 변경 1건을 히스토리에 쌓아 undo/redo 가능한 새 탐색 상태를 만든다. */
@@ -98,12 +100,26 @@ export function useExplorerSession() {
   const activeView = activeTypeName
     ? (workspace.objectViewsByApiName[activeTypeName] ?? null)
     : null;
+  const openFile = useOpenExploration(
+    searchParams,
+    workspace.objectViewsByApiName,
+    dataVersion,
+  );
+  const file = openFile.file;
+  const fileMatchesTab = file
+    ? activeExploration?.file?.id === file.exploration.id &&
+      activeExploration.file.version === file.version
+    : !activeExploration?.file && !openFile.requested;
+  const canQuery =
+    fileMatchesTab &&
+    (!openFile.requested || (!openFile.invalid && !openFile.query.error));
   const result = useExplorationResults(
-    activeView,
-    activeExploration,
+    canQuery ? activeView : null,
+    canQuery ? activeExploration : null,
     sort,
     pageCursor,
     dataVersion,
+    openFile.scope,
   );
   const { page: objectQuery, where } = result;
   const compare = activeExploration?.comparison;
@@ -113,19 +129,27 @@ export function useExplorerSession() {
   const target = useScreenQuery(
     ["object-set-deep-link", setId],
     () => client.objectSets.get(setId ?? ""),
-    { enabled: !!setId },
+    { enabled: !!setId && !openFile.requested },
   );
   const saved = setId && target.data?.id === setId ? target.data : null;
-  const deepLinkType =
-    setId !== null ? saved?.objectType : searchParams.get("objectType");
+  const deepLinkType = openFile.requested
+    ? file?.exploration.objectType
+    : setId !== null
+      ? saved?.objectType
+      : searchParams.get("objectType");
 
   useEffect(() => {
     if (!workspace.objectViews.length) return;
+    if (openFile.requested && !file) return;
     if (setId !== null && (!setId || target.error || !saved)) {
       if (!setId || target.error) setBadLink(true);
       return;
     }
-    const deepLink = location.key + location.search + location.hash;
+    const deepLink =
+      location.key +
+      location.search +
+      location.hash +
+      (file ? ":" + file.version : "");
     if (appliedLink.current === deepLink) return;
     appliedLink.current = deepLink;
     setIsObjectSetOpen(false);
@@ -140,6 +164,8 @@ export function useExplorerSession() {
     );
     if (
       local &&
+      (local.file?.id ?? null) === (file?.exploration.id ?? null) &&
+      local.file?.version === file?.version &&
       !location.hash &&
       !searchParams.has("objectId") &&
       (local.linkOrigin
@@ -175,24 +201,44 @@ export function useExplorerSession() {
           searchParams.has("objectId"))
       )
         throw new Error("저장한 목록에 다른 탐색 조건이 포함되어 있습니다.");
-      const existing = openedTabs.current.get(deepLink);
-      const next = openExploration(view, location.hash);
+      const existing = file
+        ? explorations.find((item) => item.file?.id === file.exploration.id)?.id
+        : openedTabs.current.get(deepLink);
+      const next = file
+        ? fromSavedView(view, file)
+        : openExploration(view, location.hash);
+      if (file && existing) next.id = existing;
+      if (file)
+        setSortByExplorationId((previous) => ({
+          ...previous,
+          [next.id]: file.document.layout?.sort ?? null,
+        }));
       if (saved) next.savedScope = { id: saved.id, name: saved.name };
       const objectId = searchParams.get("objectId");
-      if (!existing) {
-        openedTabs.current.set(deepLink, next.id);
+      if (file && existing) {
+        setExplorations((previous) =>
+          previous.map((tab) => (tab.id === existing ? next : tab)),
+        );
+      } else if (!existing) {
+        if (!file) openedTabs.current.set(deepLink, next.id);
         setExplorations((previous) => [...previous, next]);
       }
       setActiveExplorationId(existing ?? next.id);
       setDetailStack(objectId ? [{ objectType: deepLinkType, objectId }] : []);
       setViewTab(
-        searchParams.get("view") === "results" ? "results" : "explore",
+        file
+          ? (file.document.layout?.view ?? "results")
+          : searchParams.get("view") === "results"
+            ? "results"
+            : "explore",
       );
     } catch {
       setBadLink(true);
     }
   }, [
     deepLinkType,
+    file,
+    openFile.requested,
     setId,
     target.error,
     saved,
@@ -227,7 +273,10 @@ export function useExplorerSession() {
   function activate(item: Exploration, results: boolean, replace = false) {
     // Keep transient filters and linked source values out of browser URLs.
     const params = new URLSearchParams();
-    if (item.linkOrigin) params.set("view", "linked");
+    if (item.file) {
+      params.set("exploration", item.file.id);
+      params.set("version", String(item.file.version));
+    } else if (item.linkOrigin) params.set("view", "linked");
     else {
       if (item.savedScope) params.set("objectSet", item.savedScope.id);
       else params.set("objectType", item.typeName);
@@ -361,7 +410,11 @@ export function useExplorerSession() {
     returnHome,
     startFromHome,
     savedOnly: searchParams.get("view") === "lists",
-    isOpening: !activeExploration && (setId !== null || !!deepLinkType),
+    isOpening:
+      !activeExploration &&
+      (setId !== null || !!deepLinkType || openFile.requested),
+    openFile,
+    fileMatchesTab,
     actionTarget,
     setActionTarget,
     explorations,

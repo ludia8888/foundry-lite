@@ -94,7 +94,10 @@ test("Static lists reopen and compare with a new condition, independent of the o
   await expect(
     page.getByRole("button", { name: /객체 열기: Customer Acme Supply/ }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await page.getByRole("button", { name: "목록", exact: true }).click();
+  await page
+    .getByRole("button", { name: "기존 목록 관리", exact: true })
+    .click();
   const dialog = page.getByRole("dialog");
   const name = `고객 그룹 ${Date.now()}`;
   await dialog.getByPlaceholder("ObjectSet 이름").fill(name);

@@ -2596,6 +2596,38 @@ const worksheetDoc = { sql: "SELECT 1", sampleRows: 50, limit: 25, versions: {} 
 const worksheetCreate = { name: "Orders", document: worksheetDoc };
 const worksheetRestore = { expectedVersion: 3, expectedDraftRevision: "mine", document: null, restoreVersion: 1 };
 const worksheetDraft = { expectedVersion: 4, expectedDraftRevision: null, document: worksheetDoc };
+const viewCreate = {
+  kind: "list", name: "Selected customers", objectType: "Customer",
+  document: { mode: "selected", objectIds: ["C-100"] },
+};
+const viewRestore = { expectedVersion: 3, restoreVersion: 1 };
+const viewFavorite = { active: true };
+await expectSdkCall("explorations.list", () => client.explorations.list(), { path: "/api/explorations" });
+await expectSdkCall("explorations.get", () =>
+  client.explorations.get("my/view", { version: 1, before: 3 }), {
+    path: "/api/explorations/my%2Fview?version=1&before=3",
+  });
+await expectSdkCall("explorations.create", () =>
+  client.explorations.create(viewCreate, { idempotencyKey: "view-create" }), {
+    path: "/api/explorations", method: "POST", body: viewCreate,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "view-create" },
+  });
+assertMissingIdempotencyFailFast("explorations.create", () =>
+  client.explorations.create(viewCreate), "explorations.create");
+await expectSdkCall("explorations.save", () =>
+  client.explorations.save("my/view", viewRestore, { idempotencyKey: "view-save" }), {
+    path: "/api/explorations/my%2Fview/versions", method: "POST", body: viewRestore,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "view-save" },
+  });
+assertMissingIdempotencyFailFast("explorations.save", () =>
+  client.explorations.save("my/view", viewRestore), "explorations.save");
+await expectSdkCall("explorations.favorite", () =>
+  client.explorations.favorite("my/view", viewFavorite, { idempotencyKey: "view-favorite" }), {
+    path: "/api/explorations/my%2Fview/favorite", method: "PUT", body: viewFavorite,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "view-favorite" },
+  });
+assertMissingIdempotencyFailFast("explorations.favorite", () =>
+  client.explorations.favorite("my/view", viewFavorite), "explorations.favorite");
 await expectSdkCall("worksheets.list", () => client.worksheets.list(), { path: "/api/sql/worksheets" });
 await expectSdkCall("worksheets.get", () =>
   client.worksheets.get("my/sheet", { version: 1, before: 3 }), {

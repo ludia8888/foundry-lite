@@ -35,6 +35,7 @@ import {
 } from "./use-resource-browser";
 
 const KIND_ICONS: Record<ResourceKind, typeof Table2> = {
+  object_exploration: Layers,
   sql_worksheet: FileCode2,
   data_lineage: Waypoints,
   dataset: Table2,
@@ -52,6 +53,7 @@ const KIND_ICONS: Record<ResourceKind, typeof Table2> = {
 
 /** 리소스 종류별 아이콘 컬러 (Compass 리소스 아이콘 관례). */
 const KIND_ICON_COLOR: Record<ResourceKind, string> = {
+  object_exploration: "text-[#7961db]",
   sql_worksheet: "text-[#087f8c]",
   data_lineage: "text-[#7961db]",
   dataset: "text-[#2D72D2]",

@@ -202,6 +202,7 @@ class CoreServices:
     ontology_discovery: discovery.OntologyDiscoveryService
     lineage_files: discovery.LineageFileService
     sql_objects: discovery.SqlObjectService
+    explorations: discovery.ExplorationService
     sql_worksheets: discovery.SqlWorksheetService
     resources: ResourceCatalogService
     runtime_evidence: RuntimeEvidenceService
@@ -312,19 +313,13 @@ def _core_service_items(services: CoreServices) -> list[CoreService]:
         *services.media.items(),
         *services.object_store.items(),
         *services.ontology.items(),
-        services.ontology_search,
-        services.ontology_discovery,
+        *discovery.discovery_service_items(services),
         *services.osdk_applications.items(),
         services.osdk_oauth_client_credentials,
         services.osdk_oauth_sessions,
         *services.pipelines.items(),
         services.outbox_publisher,
         services.record_dlq,
-        services.quicksearch,
-        services.dataset_lineage,
-        services.lineage_files,
-        services.sql_objects,
-        services.sql_worksheets,
         services.resources,
         services.runtime_evidence,
         services.runtime,

@@ -47,6 +47,7 @@ interface FilterChipBarProps {
   onClearAll: () => void;
   onApplySearch: (text: string) => void;
   onOpenOrigin: (typeName: string) => void;
+  canSave: boolean;
   onOpenSaveObjectSet: () => void;
 }
 
@@ -197,6 +198,7 @@ export function FilterChipBar({
   onClearAll,
   onApplySearch,
   onOpenOrigin,
+  canSave,
   onOpenSaveObjectSet,
 }: FilterChipBarProps) {
   const [searchDraft, setSearchDraft] = useState("");
@@ -351,7 +353,7 @@ export function FilterChipBar({
         {share}
         <button
           type="button"
-          disabled={!objectView}
+          disabled={!objectView || !canSave}
           className="h-8 rounded bg-[#2d72d2] px-4 text-[13px] font-semibold text-white hover:bg-[#215db0] disabled:bg-[#9bbddb]"
           onClick={onOpenSaveObjectSet}
         >

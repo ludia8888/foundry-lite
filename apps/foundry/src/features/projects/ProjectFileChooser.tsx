@@ -14,6 +14,7 @@ import {
   FolderPlus,
   Search,
   FileCode2,
+  Layers,
   Waypoints,
   X,
 } from "lucide-react";
@@ -136,7 +137,12 @@ export function ProjectFileChooser({
   feedback,
   reload,
 }: Props) {
-  const FileIcon = resourceType === "sql_worksheet" ? FileCode2 : Waypoints;
+  const FileIcon =
+    resourceType === "sql_worksheet"
+      ? FileCode2
+      : resourceType === "object_exploration"
+        ? Layers
+        : Waypoints;
   const saving = option.kind === "save";
   const [name, rename] = useState(saving ? option.initialName : "");
   const [search, find] = useState("");

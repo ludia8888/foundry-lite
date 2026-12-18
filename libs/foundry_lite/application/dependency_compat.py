@@ -70,6 +70,7 @@ CORE_DEPENDENCY_BUNDLE_FIELDS: Mapping[str, tuple[str, ...]] = {
         "transform_repository",
         "code_repository",
         "ontology_discovery_repository",
+        "exploration_repository",
         "sql_worksheet_repository",
         "materialization_repository",
         "dataset_quality_repository",
