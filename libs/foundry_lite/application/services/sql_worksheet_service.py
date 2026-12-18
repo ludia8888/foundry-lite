@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from typing import cast
 
-from foundry_lite.application.ports import (
-    ResourceRow,
-    TransactionContext,
+from foundry_lite.application.ports import ResourceRow, TransactionContext
+from foundry_lite.application.ports.sql_worksheet_repository import (
     WorksheetDocument,
     WorksheetDraftRow,
     WorksheetRow,
@@ -14,15 +13,13 @@ from foundry_lite.application.ports import (
 )
 from foundry_lite.application.primitives import _new_id
 from foundry_lite.application.services.base import CoreService
-from foundry_lite.application.services.resource_browser import visible_projects
-from foundry_lite.application.services.resource_catalog_access import project_with_role
 from foundry_lite.application.services.resource_catalog_commands import MutationWriter, execute_once
 from foundry_lite.application.services.resource_catalog_payloads import require_text, stable_request_hash
-from foundry_lite.application.services.resource_catalog_policy import can_read, require_project_role
 from foundry_lite.application.services.resource_catalog_records import resource_record
 from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
 from foundry_lite.application.services.resource_catalog_tree import require_active
 from foundry_lite.application.services.runtime_service import RuntimeService
+from foundry_lite.application.services.sql_worksheet_access import library, sheet_access, visible_files
 from foundry_lite.application.services.sql_worksheet_documents import (
     WORKSHEET_TYPE,
     AccessibleSheet,
@@ -59,16 +56,7 @@ class SqlWorksheetService(CoreService):
         self._actor(ctx)
         can_write = self.policy.decide(ctx, _WRITE).allowed
         with self.engine.begin() as conn:
-            projects = visible_projects(self.resource_catalog_repository, conn, ctx)
-            rights = {p["id"]: role for p, role in projects if p["status"] == "active" and can_read(role)}
-            resources = self.resource_catalog_repository.list_resources(
-                transaction=conn,
-                tenant_id=ctx.tenant_id,
-                project_ids=list(rights),
-                folder_id=None,
-                include_trashed=False,
-            )
-            entries = {item["rid"]: item for item in resources if _is_worksheet(item)}
+            entries, editors = visible_files(self.resource_catalog_repository, conn, ctx)
             rows = self.sql_worksheet_repository.list_worksheets(
                 transaction=conn,
                 tenant_id=ctx.tenant_id,
@@ -76,8 +64,7 @@ class SqlWorksheetService(CoreService):
                 resource_rids=list(entries),
                 limit=201,
             )
-        editors = {pid for pid, role in rights.items() if role in {"owner", "editor"}}
-        return _library(rows, entries, editors, can_write)
+        return library(rows, entries, editors, can_write)
 
     def get_worksheet(
         self, worksheet_id: str, *, ctx: RequestContext, version: int | None = None, before: int | None = None
@@ -120,18 +107,7 @@ class SqlWorksheetService(CoreService):
     ) -> AccessibleSheet:
         row = self._row(conn, ctx, worksheet_id)
         editable = self.policy.decide(ctx, _WRITE).allowed
-        rid = row["resource_rid"]
-        if rid is None:
-            return AccessibleSheet(row, None, editable)
-        catalog = self.resource_catalog_service
-        resource = catalog._resource_by_rid(conn, ctx, rid)
-        if not _is_worksheet(resource) or resource["source_ref"] != worksheet_id:
-            raise NotFound("worksheet not found")
-        project, role = project_with_role(catalog, conn, ctx, resource["project_id"])
-        require_project_role(role, "editor" if is_write else "viewer", project_id=resource["project_id"])
-        require_active(project["status"])
-        require_active(resource["status"])
-        return AccessibleSheet(row, resource, editable and role in {"owner", "editor"})
+        return sheet_access(self.resource_catalog_service, conn, ctx, row, can_write=editable, is_write=is_write)
 
     def _pending(self, conn: TransactionContext, ctx: RequestContext, worksheet_id: str) -> WorksheetDraftRow | None:
         return self.sql_worksheet_repository.user_draft(
@@ -415,20 +391,3 @@ class SqlWorksheetService(CoreService):
         if recorded is None:
             raise ConflictDetected("worksheet receipt is not available, retry the same request")
         return proof
-
-
-def _library(
-    rows: list[WorksheetRow], entries: dict[str, ResourceRow], editors: set[str], can_write: bool
-) -> WorksheetList:
-    items = []
-    for row in rows[:200]:
-        resource = entries.get(row["resource_rid"] or "")
-        if row["resource_rid"] and (resource is None or resource["source_ref"] != row["id"]):
-            continue
-        editable = resource is None or resource["project_id"] in editors
-        items.append(AccessibleSheet(row, resource, can_write and editable).summary())
-    return WorksheetList(items=items, hasMore=len(rows) > 200, canCreate=can_write)
-
-
-def _is_worksheet(item: ResourceRow) -> bool:
-    return item["resource_type"] == WORKSHEET_TYPE and item["source_surface"] == WORKSHEET_TYPE

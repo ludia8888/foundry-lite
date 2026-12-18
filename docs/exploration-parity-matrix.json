@@ -1073,6 +1073,7 @@
         "apps/foundry/src/features/projects/use-resource-browser.ts",
         "apps/api/foundry_lite_api/routers/sql_worksheets.py",
         "libs/foundry_lite/application/services/sql_worksheet_service.py",
+        "libs/foundry_lite/application/services/sql_worksheet_access.py",
         "libs/foundry_lite/application/services/sql_worksheet_documents.py",
         "libs/foundry_lite/infrastructure/repositories/sql_worksheet_repository.py",
         "libs/foundry_lite/security/policy.py",

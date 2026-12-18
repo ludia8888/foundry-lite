@@ -1,7 +1,7 @@
 """Validation boundaries for private scratch content, durable worksheet versions and version pins."""
 
 import pytest
-from foundry_lite.application.ports import WorksheetDocument
+from foundry_lite.application.ports.sql_worksheet_repository import WorksheetDocument
 from foundry_lite.application.services.sql_worksheet_documents import (
     WorksheetChange,
     WorksheetTarget,
