@@ -105,10 +105,7 @@ export function InlineActionCell({
 
   if (!isEditing) {
     return (
-      <div
-        className="group/inline flex min-w-24 items-center gap-1"
-        onClick={stop}
-      >
+      <div className="group/inline flex min-w-24 items-center gap-1">
         <span className="min-w-0 flex-1 truncate">{children}</span>
         <Button
           type="button"

@@ -129,7 +129,11 @@ export function ExplorationTabBar({
                 type="button"
                 className="flex min-w-0 items-center gap-2"
                 aria-pressed={isActive}
-                title={exploration.file?.name ?? exploration.typeName}
+                title={
+                  exploration.detailTarget?.objectId ??
+                  exploration.file?.name ??
+                  exploration.typeName
+                }
                 onClick={() => onSelectExploration(exploration.id)}
               >
                 <TypeIcon apiName={exploration.typeName} />
@@ -139,7 +143,8 @@ export function ExplorationTabBar({
                     isActive ? "font-semibold text-[#1c2127]" : "font-medium",
                   )}
                 >
-                  {exploration.file?.name ??
+                  {exploration.detailTarget?.objectId ??
+                    exploration.file?.name ??
                     (view?.displayName ?? exploration.typeName) + " 탐색"}
                 </span>
               </button>

@@ -24,7 +24,7 @@ type MenuProps = {
   version: string | undefined;
   onReload: () => void;
   onSelect: (action: Action) => void;
-  onSaveList: () => void;
+  onSaveList?: () => void;
 };
 
 export function SelectionMenu(props: MenuProps) {
@@ -43,15 +43,19 @@ export function SelectionMenu(props: MenuProps) {
         </p>
       )}
       <AvailableActions {...props} />
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        className="gap-2 p-2 text-xs"
-        onSelect={onSaveList}
-        disabled={count < 1 || count > 5000}
-      >
-        <ListPlus size={14} />
-        목록으로 저장
-      </DropdownMenuItem>
+      {onSaveList && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="gap-2 p-2 text-xs"
+            onSelect={onSaveList}
+            disabled={count < 1 || count > 5000}
+          >
+            <ListPlus size={14} />
+            목록으로 저장
+          </DropdownMenuItem>
+        </>
+      )}
     </DropdownMenuContent>
   );
 }

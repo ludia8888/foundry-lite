@@ -67,6 +67,7 @@ export default function ObjectExplorerPage() {
     where,
     compare,
     handleSelectExploration,
+    openResultDetail,
     handleOpenExploration,
     openLink,
     handleCloseExploration,
@@ -81,7 +82,7 @@ export default function ObjectExplorerPage() {
     badLink,
     setBadLink,
   } = useExplorerSession();
-  const checked = useCheckedObjects(activeExplorationId, where);
+  const checked = useCheckedObjects(activeExplorationId, where, result.ready);
   const sql = useExplorationSql(activeExplorationId, activeView?.apiName);
   const [saveTab, showSave] = useState<{ tab: string; list: boolean } | null>(
     null,
@@ -161,10 +162,13 @@ export default function ObjectExplorerPage() {
       onOpenExploration={(typeName) => handleOpenExploration(typeName)}
       onCloseExploration={(id) => {
         sql.remove(id);
+        checked.forget(id);
         handleCloseExploration(id);
       }}
       onOpenObjectSets={() =>
-        activeExploration ? setIsObjectSetOpen(true) : returnHome(true)
+        activeExploration && !activeExploration.detailTarget
+          ? setIsObjectSetOpen(true)
+          : returnHome(true)
       }
       onHome={() => returnHome()}
     />
@@ -189,67 +193,69 @@ export default function ObjectExplorerPage() {
   return (
     <div className="flex h-full min-h-0 min-w-0 overflow-x-auto flex-col">
       {tabs}
-      <FilterChipBar
-        detailVisible={!!activeDetail}
-        key={activeExplorationId}
-        share={
-          activeExploration ? (
-            <>
-              {file && (
-                <ExplorationHistory
-                  key={file.exploration.id + ":" + file.version}
-                  file={file}
-                />
-              )}
-              <ShareExploration current={activeExploration} />
-            </>
-          ) : null
-        }
-        savedName={activeExploration?.savedScope?.name}
-        onClearScope={() =>
-          updateActiveExploration((current) => ({
-            ...current,
-            savedScope: undefined,
-          }))
-        }
-        onHome={() => returnHome()}
-        objectView={activeView}
-        explorationName={explorationName}
-        linkOrigin={activeExploration?.linkOrigin ?? null}
-        originView={originView}
-        pills={pills}
-        appliedSearch={appliedSearch}
-        onAddPill={(pill) => applySnapshot([...pills, pill], appliedSearch)}
-        onRemovePill={(pillId) =>
-          applySnapshot(
-            pills.filter((pill) => pill.id !== pillId),
-            appliedSearch,
-          )
-        }
-        onClearAll={() => applySnapshot([], "")}
-        onApplySearch={(text) => applySnapshot(pills, text)}
-        onOpenOrigin={(typeName) => {
-          const existing = explorations.find(
-            (exploration) =>
-              exploration.id === activeExploration?.linkOrigin?.originId,
-          );
-          if (existing) handleSelectExploration(existing.id);
-          else if (activeExploration?.linkOrigin) {
-            const { sourceFilter } = activeExploration.linkOrigin;
-            if (!sourceFilter) handleOpenExploration(typeName);
-            else {
-              const restored = parseObjectFilterToPills(sourceFilter);
-              if (restored) handleOpenExploration(typeName, null, restored);
-              else setBadLink(true);
-            }
+      {!activeExploration.detailTarget && (
+        <FilterChipBar
+          detailVisible={!!activeDetail}
+          key={activeExplorationId}
+          share={
+            activeExploration ? (
+              <>
+                {file && (
+                  <ExplorationHistory
+                    key={file.exploration.id + ":" + file.version}
+                    file={file}
+                  />
+                )}
+                <ShareExploration current={activeExploration} />
+              </>
+            ) : null
           }
-        }}
-        canSave={result.ready && !objectQuery.isLoading && !objectQuery.error}
-        onOpenSaveObjectSet={() => {
-          if (result.ready && activeExplorationId)
-            showSave({ tab: activeExplorationId, list: false });
-        }}
-      />
+          savedName={activeExploration?.savedScope?.name}
+          onClearScope={() =>
+            updateActiveExploration((current) => ({
+              ...current,
+              savedScope: undefined,
+            }))
+          }
+          onHome={() => returnHome()}
+          objectView={activeView}
+          explorationName={explorationName}
+          linkOrigin={activeExploration?.linkOrigin ?? null}
+          originView={originView}
+          pills={pills}
+          appliedSearch={appliedSearch}
+          onAddPill={(pill) => applySnapshot([...pills, pill], appliedSearch)}
+          onRemovePill={(pillId) =>
+            applySnapshot(
+              pills.filter((pill) => pill.id !== pillId),
+              appliedSearch,
+            )
+          }
+          onClearAll={() => applySnapshot([], "")}
+          onApplySearch={(text) => applySnapshot(pills, text)}
+          onOpenOrigin={(typeName) => {
+            const existing = explorations.find(
+              (exploration) =>
+                exploration.id === activeExploration?.linkOrigin?.originId,
+            );
+            if (existing) handleSelectExploration(existing.id);
+            else if (activeExploration?.linkOrigin) {
+              const { sourceFilter } = activeExploration.linkOrigin;
+              if (!sourceFilter) handleOpenExploration(typeName);
+              else {
+                const restored = parseObjectFilterToPills(sourceFilter);
+                if (restored) handleOpenExploration(typeName, null, restored);
+                else setBadLink(true);
+              }
+            }
+          }}
+          canSave={result.ready && !objectQuery.isLoading && !objectQuery.error}
+          onOpenSaveObjectSet={() => {
+            if (result.ready && activeExplorationId)
+              showSave({ tab: activeExplorationId, list: false });
+          }}
+        />
+      )}
       {activeDetail ? (
         <ObjectDetailView
           objectRef={activeDetail}
@@ -258,7 +264,11 @@ export default function ObjectExplorerPage() {
           }
           canGoBack={detailStack.length > 1}
           onBack={() => setDetailStack((previous) => previous.slice(0, -1))}
-          onClose={() => setDetailStack([])}
+          onClose={() =>
+            activeExploration.detailTarget
+              ? handleCloseExploration(activeExploration.id)
+              : setDetailStack([])
+          }
           onOpenLinked={(ref) =>
             setDetailStack((previous) => [...previous, ref])
           }
@@ -432,7 +442,7 @@ export default function ObjectExplorerPage() {
               </div>
             </div>
           ) : (
-            <div className="min-h-0 flex-1 overflow-auto bg-[#f6f8fa] p-4">
+            <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-[#f6f8fa] p-2 md:p-3">
               <ResultsTable
                 hidden={activeExploration.hiddenProperties ?? []}
                 setHidden={(hiddenProperties) =>
@@ -447,7 +457,16 @@ export default function ObjectExplorerPage() {
                 isLoading={objectQuery.isLoading}
                 error={objectQuery.error}
                 onRetry={handleObjectsChanged}
-                selectedObjectId={null}
+                preview={{
+                  view: activeView,
+                  where,
+                  revision: dataVersion,
+                  version: workspace.catalog?.ontologyVersionId,
+                  onOpen: openResultDetail,
+                  onReload: handleObjectsChanged,
+                  onCatalog: () => void workspace.reload(),
+                  onAction: () => setIsLive(false),
+                }}
                 nextCursor={objectQuery.nextCursor}
                 key={activeExplorationId}
                 pageIndex={pageIndex}
@@ -464,7 +483,6 @@ export default function ObjectExplorerPage() {
                 }}
                 onNextPage={() => setPageCursor(objectQuery.nextCursor)}
                 onFirstPage={() => setPageCursor(null)}
-                onOpenObject={(ref) => setDetailStack([ref])}
                 onObjectsChanged={handleObjectsChanged}
               />
             </div>

@@ -121,6 +121,7 @@ export type Exploration = {
   linkOrigin: LinkOrigin | null;
   comparison?: ComparisonSpec;
   savedScope?: SavedScope;
+  detailTarget?: { objectId: string; originId: string };
   file?: {
     id: string;
     name: string;

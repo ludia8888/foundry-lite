@@ -288,6 +288,11 @@
       "id": "explorerAnalyzeSql",
       "url": "https://www.palantir.com/docs/foundry/object-explorer/analyze-sql",
       "contract": "Analyze using SQL opens an adjustable, read-only scratchpad in an exploration. Look up object types and columns, insert an RID or an ontology-qualified API name, run a selection, inspect results and resize columns."
+    },
+    {
+      "id": "explorerResults",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/view-results",
+      "contract": "Click a result title to open its own Object Explorer tab, or select other cells and checkboxes for a collapsible preview. Offer cards for the first twenty selected objects and compare two object views. Configure, sort, resize, freeze and reorder property columns."
     }
   ],
   "capabilities": [
@@ -1593,6 +1598,52 @@
         "Compared the public Analyze using SQL and object RID autocomplete screenshots with a local order/customer join, a matching object in the list and a narrow layout. The local picker shows the authorized properties and primary key. Multi-ontology search, lifecycle filters and usage metadata are outside this slice.",
         "Only the current local ontology, named main, is available. Its object index and projected columns are queried with a bounded DuckDB plan. The console does not implement full Spark SQL or reproduce Foundry materialization requirements or its freshness window. Existing object-mode limits apply.",
         "At most 25 executed statements per exploration tab are retained in memory, without result rows. Closing a tab or leaving the page discards the list. A saved worksheet uses the separate versioned resource API. Reopening or restoring code does not execute it."
+      ]
+    },
+    {
+      "id": "explorer-selection-preview",
+      "status": "partial",
+      "sourceIds": [
+        "explorerResults",
+        "object-explorer",
+        "explorer-actions",
+        "action-permissions"
+      ],
+      "publicBehavior": "Click a title for a separate object tab. Select other cells to open a right-side preview for the first twenty checked objects, collapse it, or switch between single-object and side-by-side comparison views.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/SelectionCards.tsx",
+        "apps/foundry/src/features/objects/components/SelectionPreview.tsx",
+        "apps/foundry/src/features/objects/components/SelectionValues.tsx",
+        "apps/foundry/src/features/objects/lib/selection-preview.ts",
+        "apps/foundry/src/features/objects/components/ResultsTable.tsx",
+        "apps/foundry/src/features/objects/components/InlineActionCell.tsx",
+        "apps/foundry/src/features/objects/components/SelectionMenu.tsx",
+        "apps/foundry/src/features/objects/hooks/use-checked-objects.ts",
+        "apps/foundry/src/components/shared/DataTable.tsx",
+        "apps/foundry/src/features/objects/lib/explorer-model.ts",
+        "apps/foundry/src/features/objects/components/ExplorationTabBar.tsx",
+        "apps/foundry/src/features/objects/hooks/use-explorer-session.ts",
+        "apps/foundry/src/features/objects/ObjectExplorerPage.tsx",
+        "apps/foundry/src/features/objects/components/SelectionOverview.tsx",
+        "apps/foundry/src/features/objects/components/ActionBar.tsx",
+        "apps/foundry/src/features/objects/lib/action-selection.ts",
+        "apps/foundry/src/features/objects/components/ActionTargetPicker.tsx",
+        "apps/foundry/src/features/objects/hooks/use-object-links.ts",
+        "apps/foundry/src/features/objects/components/ObjectDetailView.tsx",
+        "apps/foundry/src/features/objects/components/LinksSection.tsx",
+        "apps/foundry/src/features/objects/lib/exploration-filters.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/object-selection-preview-flow.spec.ts",
+        "tests/e2e-foundry/object-group-actions-flow.spec.ts",
+        "tests/e2e-foundry/saved-lists-flow.spec.ts",
+        "tests/unit/test_object_row_policies.py",
+        "tests/integration/test_multi_datasource_objects.py"
+      ],
+      "gaps": [
+        "Compared Palantir’s selection and two-object screenshots with a local three-order selection, side-by-side properties and linked customers. Narrow screens use a stacked results pane, two pickers and an optional enlarged dialog. The local view uses shared sections, compares distinct objects and offers an additional differences filter.",
+        "Preview values are re-read under the current result filter and access policy. Masks carry no difference indicator. The existing checked set remains available across cursor pages and in-app detail tabs. The title tab and choice of comparison cards have no standalone share link. The two views need not be from a single historical snapshot.",
+        "Uses a local summary and property grid rather than arbitrary configured Object Views. The first-twenty boundary uses synthetic objects in the browser test. Standard selection, pagination, comparison, links and role-sensitive action checks use the real API. These checks do not establish time series support, infinite scrolling or matching administrative layouts."
       ]
     }
   ]

@@ -68,6 +68,9 @@ export function useExplorerSession() {
     Record<string, SortSpec | null>
   >({});
   const [cursors, setCursors] = useState<string[]>([]);
+  const coveredPages = useRef(
+    new Map<string, { version: number; cursors: string[] }>(),
+  );
   const pageCursor = cursors.at(-1) ?? null;
   const setPageCursor = (cursor: string | null) =>
     setCursors((previous) => (cursor ? [...previous, cursor] : []));
@@ -110,6 +113,7 @@ export function useExplorerSession() {
       activeExploration.file.version === file.version
     : !activeExploration?.file && !openFile.requested;
   const canQuery =
+    !activeExploration?.detailTarget &&
     fileMatchesTab &&
     (!openFile.requested || (!openFile.invalid && !openFile.query.error));
   const result = useExplorationResults(
@@ -155,6 +159,11 @@ export function useExplorerSession() {
     setPendingAction(null);
     setIsLive(false);
     setCursors([]);
+    function restorePages(id: string) {
+      const savedPage = coveredPages.current.get(id);
+      coveredPages.current.delete(id);
+      if (savedPage?.version === dataVersion) setCursors(savedPage.cursors);
+    }
     setDetailStack([]);
     setBadLink(false);
     const local = explorations.find(
@@ -166,12 +175,21 @@ export function useExplorerSession() {
       local.file?.version === file?.version &&
       !location.hash &&
       !searchParams.has("objectId") &&
-      (local.linkOrigin
-        ? searchParams.get("view") === "linked" && !deepLinkType
-        : local.typeName === deepLinkType &&
-          (local.savedScope?.id ?? null) === setId)
+      (local.detailTarget
+        ? searchParams.get("view") === "object" &&
+          !deepLinkType &&
+          setId === null
+        : local.linkOrigin
+          ? searchParams.get("view") === "linked" && !deepLinkType
+          : local.typeName === deepLinkType &&
+            (local.savedScope?.id ?? null) === setId)
     ) {
       setActiveExplorationId(local.id);
+      restorePages(local.id);
+      if (local.detailTarget)
+        setDetailStack([
+          { objectType: local.typeName, objectId: local.detailTarget.objectId },
+        ]);
       setViewTab(location.state?.results ? "results" : "explore");
       return;
     }
@@ -179,6 +197,7 @@ export function useExplorerSession() {
       setActiveExplorationId(null);
       if (
         searchParams.has("objectId") ||
+        searchParams.get("view") === "object" ||
         searchParams.get("view") === "linked" ||
         searchParams.has("objectType") ||
         location.hash
@@ -221,6 +240,13 @@ export function useExplorerSession() {
         if (!file) openedTabs.current.set(deepLink, next.id);
         setExplorations((previous) => [...previous, next]);
       }
+      if (
+        existing &&
+        (!file ||
+          file.version ===
+            explorations.find((e) => e.id === existing)?.file?.version)
+      )
+        restorePages(existing);
       setActiveExplorationId(existing ?? next.id);
       setDetailStack(objectId ? [{ objectType: deepLinkType, objectId }] : []);
       setViewTab(
@@ -235,6 +261,7 @@ export function useExplorerSession() {
     }
   }, [
     deepLinkType,
+    dataVersion,
     file,
     openFile.requested,
     setId,
@@ -270,7 +297,8 @@ export function useExplorerSession() {
   function activate(item: Exploration, results: boolean, replace = false) {
     // Keep transient filters and linked source values out of browser URLs.
     const params = new URLSearchParams();
-    if (item.file) {
+    if (item.detailTarget) params.set("view", "object");
+    else if (item.file) {
       params.set("exploration", item.file.id);
       params.set("version", String(item.file.version));
     } else if (item.linkOrigin) params.set("view", "linked");
@@ -284,6 +312,27 @@ export function useExplorerSession() {
       replace,
     });
   }
+
+  const openResultDetail = ({ objectId, objectType }: ObjectRef) => {
+    if (!activeExplorationId || !workspace.objectViewsByApiName[objectType])
+      return;
+    const existing = explorations.find(
+      (e) =>
+        e.typeName === objectType &&
+        e.detailTarget?.originId === activeExplorationId &&
+        e.detailTarget.objectId === objectId,
+    );
+    const next = existing ?? {
+      ...createExploration(objectType),
+      detailTarget: { objectId, originId: activeExplorationId },
+    };
+    if (!existing) setExplorations((previous) => [...previous, next]);
+    coveredPages.current.set(activeExplorationId, {
+      version: dataVersion,
+      cursors,
+    });
+    activate(next, true);
+  };
 
   const handleSelectExploration = (explorationId: string) => {
     if (explorationId === activeExplorationId) return;
@@ -329,6 +378,7 @@ export function useExplorerSession() {
       (exploration) => exploration.id !== explorationId,
     );
     setExplorations(remaining);
+    coveredPages.current.delete(explorationId);
     for (const [key, id] of openedTabs.current)
       if (id === explorationId) openedTabs.current.delete(key);
     if (!remaining.length && explorationId === activeExplorationId) {
@@ -336,7 +386,10 @@ export function useExplorerSession() {
       return;
     }
     if (explorationId === activeExplorationId && remaining[0]) {
-      activate(remaining[0], viewTab === "results", true);
+      const parent = remaining.find(
+        (item) => item.id === activeExploration?.detailTarget?.originId,
+      );
+      activate(parent ?? remaining[0], !!parent || viewTab === "results", true);
     }
   };
 
@@ -442,6 +495,7 @@ export function useExplorerSession() {
     where,
     compare,
     handleSelectExploration,
+    openResultDetail,
     handleOpenExploration,
     openLink,
     handleCloseExploration,
