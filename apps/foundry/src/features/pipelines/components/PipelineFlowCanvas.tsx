@@ -3,13 +3,21 @@ import {
   Panel,
   ReactFlow,
   SelectionMode,
+  useReactFlow,
+  useStore,
   type Connection,
   type EdgeChange,
   type NodeChange,
   type ReactFlowInstance,
 } from "@xyflow/react";
 import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 
 import type {
   NodePosition,
@@ -19,11 +27,7 @@ import type {
   PipelineValidationIssue,
   PositionsByNodeId,
 } from "../pipeline-model";
-import {
-  asText,
-  nodeDataOf,
-  outputArtifactKind,
-} from "../pipeline-model";
+import { asText, nodeDataOf, outputArtifactKind } from "../pipeline-model";
 import {
   InsertTransformEdge,
   type PipelineFlowEdge,
@@ -31,6 +35,27 @@ import {
 import { PipelineNodeCard, type PipelineFlowNode } from "./PipelineNodeCard";
 
 import "@xyflow/react/dist/style.css";
+
+/** Keep the canvas center and zoom stable as the dock or inspector changes the visible area. */
+function PreserveCanvasCenter() {
+  const width = useStore((state) => state.width);
+  const height = useStore((state) => state.height);
+  const { getViewport, setViewport } = useReactFlow();
+  const previous = useRef<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!width || !height) return;
+    const before = previous.current;
+    previous.current = { width, height };
+    if (!before || (width === before.width && height === before.height)) return;
+    const { x, y, zoom } = getViewport();
+    void setViewport({
+      x: x + (width - before.width) / 2,
+      y: y + (height - before.height) / 2,
+      zoom,
+    });
+  }, [width, height, getViewport, setViewport]);
+  return null;
+}
 
 const NODE_TYPES = { pipelineNode: PipelineNodeCard };
 const EDGE_TYPES = { insertEdge: InsertTransformEdge };
@@ -193,6 +218,7 @@ export function PipelineFlowCanvas({
       selectionMode={SelectionMode.Partial}
       proOptions={{ hideAttribution: true }}
     >
+      <PreserveCanvasCenter />
       {/* 공식 캔버스 우하단 돋보기 줌 컨트롤 */}
       <Panel position="bottom-right" className="!m-2">
         <div className="flex flex-col overflow-hidden rounded-[2px] border border-[#AEB6C1] bg-white shadow-sm">

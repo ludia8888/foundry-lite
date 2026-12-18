@@ -1637,6 +1637,37 @@ test("Pipeline Builder previews the unsaved draft without creating a serving out
   await expect(page.getByText("Artifact Passport")).toBeVisible();
   await expect(page.getByText("serving=false").last()).toBeVisible();
 
+  await expect(
+    page.locator(".react-flow__node").filter({ hasText: "Preview output" }),
+  ).toBeInViewport({ ratio: 0.7 });
+  const sample = page.getByRole("region", { name: "데이터 표본" });
+  const amount = sample.getByRole("button", { name: "amount 열 메뉴" });
+  await amount.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "통계 보기" }).click();
+  const profile = sample.getByRole("region", { name: "amount 표본 통계" });
+  await expect(profile).toContainText("반환된 표본 3행 중 3행 기준");
+  await expect(profile.getByText("1,200", { exact: true })).toBeVisible();
+  await expect(profile.getByText("숫자 분포")).toBeVisible();
+  await amount.press("Enter");
+  await page.getByRole("menuitem", { name: "오름차순 정렬" }).click();
+  const records = sample.locator("tbody tr");
+  await expect(records.first()).toContainText("O-1003");
+  await amount.click();
+  await page.getByRole("menuitem", { name: "열 고정" }).click();
+  await expect(sample.locator("thead th").nth(1)).toContainText("amount");
+  await sample.getByLabel("미리보기 열 검색").fill("order");
+  await expect(sample.getByLabel("amount 통계 보기")).toHaveCount(0);
+  await sample.getByLabel("order_id 열 메뉴").click();
+  await page.getByRole("menuitem", { name: "필터" }).click();
+  await sample.getByLabel("표본 필터 값").fill("1002");
+  await expect(records).toHaveCount(1);
+  await expect(profile).toContainText("반환된 표본 3행 중 1행 기준");
+  await expect(profile).toContainText("800");
+  await sample.getByLabel("표본 필터 해제").click();
+  await sample.getByLabel("order_id 통계 보기").click();
+  await expect(sample.getByText("문자열 길이 (최대 8개)")).toBeVisible();
+  await sample.getByLabel("열 통계 닫기").click();
+  await expect(records).toHaveCount(3);
   const created = (await createResponse.json()) as {
     id: string;
     commitForbidden: boolean;

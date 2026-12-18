@@ -138,6 +138,11 @@
       "id": "branching",
       "url": "https://www.palantir.com/docs/foundry/data-integration/branching",
       "contract": "Builds may read unmet inputs from a fallback while writing the selected output branch only."
+    },
+    {
+      "id": "pipelineDataPreview",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/outputs-preview-pipeline",
+      "contract": "Preview the pipeline through the selected node, explore returned columns, view statistics and render timestamps in a chosen time zone."
     }
   ],
   "capabilities": [
@@ -700,6 +705,35 @@
         "A removed graph node represents a replaced output reference. File deletion, trash, markings diffs, external repositories and inaccessible placeholders are incomplete.",
         "The graph compares declared inputs and outputs. It does not infer column lineage or verify production equivalence.",
         "Keyed comparison in review is a Foundry-lite extension to Dataset Preview comparison. It requires one non-null unique key and complete versions of at most 1,000 rows each. Inputs compare the build pin with the latest authorized version, not two arbitrary historical versions."
+      ]
+    },
+    {
+      "id": "pipeline-draft-preview",
+      "publicBehavior": "Inspect a column from the preview grid or field list. Pin, sort or filter values, view their distribution and change the display time zone.",
+      "sourceIds": [
+        "pipelineDataPreview"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/pipelines/components/PreviewPanel.tsx",
+        "apps/foundry/src/features/pipelines/components/PreviewRowsTable.tsx",
+        "apps/foundry/src/features/pipelines/components/PreviewColumnProfile.tsx",
+        "apps/foundry/src/features/pipelines/components/PreviewColumnMenu.tsx",
+        "apps/foundry/src/features/pipelines/preview-table-model.ts",
+        "apps/foundry/src/features/pipelines/components/PipelineFlowCanvas.tsx",
+        "apps/foundry/src/features/pipelines/use-pipeline-preview-run.ts",
+        "libs/foundry_lite/application/services/pipeline_preview_service.py",
+        "libs/foundry_lite/application/services/pipeline_preview_runtime.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/pipeline-preview-sample.spec.ts",
+        "tests/e2e-foundry/pipeline-builder-flow.spec.ts",
+        "tests/unit/test_pipeline_api_routes.py",
+        "tests/contracts/test_pipeline_execution_repository_contract.py"
+      ],
+      "gaps": [
+        "Statistics and row counts use the authorized bounded preview, after a single display filter. No exact full-source count or full-table profile is inferred. Type labels are inferred from sample values.",
+        "The preview is explicitly started for the selected node. The grid supports one pinned column, one sort key and four named time zones for ISO timestamps with explicit offsets. Full transform suggestions, saved view presets and all date formats are incomplete."
       ]
     }
   ]

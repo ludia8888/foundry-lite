@@ -15,11 +15,9 @@ import {
 import {
   type KeyboardEvent,
   useId,
-  useMemo,
   useState,
 } from "react";
 
-import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { StatusPill, type StatusIntent } from "@/components/shared/StatusPill";
@@ -44,6 +42,8 @@ import {
   usePipelinePreviewRun,
 } from "../use-pipeline-preview-run";
 import { ArtifactPassport } from "./ArtifactPassport";
+import { sampleFields } from "../preview-table-model";
+import { PreviewRowsTable } from "./PreviewRowsTable";
 
 interface PreviewPanelProps {
   branchId: string | null;
@@ -291,6 +291,7 @@ function PreviewRunResult({
           <div className="p-3">
             <PreviewEvidenceBar run={run} output={output} />
             <PreviewArtifactBody
+              key={run.id}
               output={output}
               previewLimits={recordValue(run.limits)}
             />
@@ -338,7 +339,7 @@ function nextPreviewResultTab(
 
 function PreviewStructure({ output }: { output: PreviewRecord | null }) {
   const items = previewItems(output);
-  const keys = prioritizedKeys(items);
+  const keys = sampleFields(items);
   return (
     <div className="grid gap-3 p-3 md:grid-cols-[220px_minmax(0,1fr)]">
       <div className="border border-[#C5CBD3] bg-white">
@@ -494,6 +495,9 @@ function PreviewArtifactBody({
       />
     );
   }
+  if (artifactKind === "dataset_version") {
+    return <PreviewRowsTable items={items} />;
+  }
   if (items.some((item) => derivativeUnits(item).length > 0)) {
     return (
       <MediaDerivativeEvidence
@@ -512,33 +516,6 @@ function PreviewArtifactBody({
     return <ContentUnitEvidence items={items} />;
   }
   return <PreviewRowsTable items={items} />;
-}
-
-function PreviewRowsTable({ items }: { items: readonly PreviewRecord[] }) {
-  const rows = useMemo(
-    () => items.map((value, index) => ({ key: previewRowKey(value, index), value })),
-    [items],
-  );
-  const columns = useMemo<
-    DataTableColumn<{ key: string; value: PreviewRecord }>[]
-  >(() => {
-    const keys = prioritizedKeys(items);
-    return keys.map((key) => ({
-      key,
-      header: key,
-      isMono: true,
-      render: (row) => displayCell(row.value[key]),
-    }));
-  }, [items]);
-  return (
-    <DataTable
-      columns={columns}
-      rows={rows}
-      rowKey={(row) => row.key}
-      emptyMessage="미리볼 실제 행이 없습니다."
-      className="max-h-[240px]"
-    />
-  );
 }
 
 function MediaEvidence({ items }: { items: readonly PreviewRecord[] }) {
@@ -992,30 +969,6 @@ function EvidenceField({
       </span>
     </div>
   );
-}
-
-function prioritizedKeys(items: readonly PreviewRecord[]): string[] {
-  const ignored = new Set(["securityEnvelope", "embedding", "units"]);
-  const priority = [
-    "id",
-    "order_id",
-    "name",
-    "text",
-    "pageNumber",
-    "processorId",
-  ];
-  const keys = [...new Set(items.flatMap((item) => Object.keys(item)))].filter(
-    (key) => !ignored.has(key),
-  );
-  return keys
-    .sort((left, right) => {
-      const leftOrder = priority.indexOf(left);
-      const rightOrder = priority.indexOf(right);
-      const normalizedLeft = leftOrder < 0 ? priority.length : leftOrder;
-      const normalizedRight = rightOrder < 0 ? priority.length : rightOrder;
-      return normalizedLeft - normalizedRight || left.localeCompare(right);
-    })
-    .slice(0, 12);
 }
 
 function previewRowKey(item: PreviewRecord, index: number): string {
