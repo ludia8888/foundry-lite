@@ -26,7 +26,7 @@ class SaveLayout:
     definition: Payload
     description: str = ""
     project_id: str | None = None
-    publish: bool = False
+    should_publish: bool = False
 
 
 @dataclass(frozen=True)
@@ -38,8 +38,8 @@ class VersionTask:
 
 @dataclass(frozen=True)
 class SaveSettings:
-    auto_publish: bool
-    prompt_description: bool
+    auto_publish_enabled: bool
+    should_prompt_description: bool
 
 
 type Command = SaveLayout | VersionTask | SaveSettings
@@ -57,14 +57,21 @@ class WorkshopChange:
             return self.command.action
         if isinstance(self.command, SaveSettings):
             return "settings"
-        return "save_and_publish" if self.command.publish else "save"
+        return "save_and_publish" if self.command.should_publish else "save"
 
     def request(self) -> Payload:
+        # These keys form the durable request digest, independent of Python field names.
+        body = asdict(self.command)
+        if isinstance(self.command, SaveLayout):
+            body["publish"] = body.pop("should_publish")
+        if isinstance(self.command, SaveSettings):
+            body["auto_publish"] = body.pop("auto_publish_enabled")
+            body["prompt_description"] = body.pop("should_prompt_description")
         return {
             "sourceRef": self.source_ref,
             "expectedRevision": self.expected_revision,
             "operation": self.action,
-            "change": asdict(self.command),
+            "change": body,
         }
 
 
@@ -82,8 +89,8 @@ def require_number(value: int, minimum: int = 1) -> None:
         raise ValidationFailed("invalid Workshop revision or version")
 
 
-def text_field(value: object, limit: int, *, blank: bool = False) -> str:
-    if not isinstance(value, str) or len(value) > limit or "\x00" in value or (not blank and not value.strip()):
+def text_field(value: object, limit: int, *, allow_blank: bool = False) -> str:
+    if not isinstance(value, str) or len(value) > limit or "\x00" in value or (not allow_blank and not value.strip()):
         raise ValidationFailed("invalid Workshop text field", details={"maximumLength": limit})
     try:
         value.encode()
@@ -98,10 +105,10 @@ def require_change(change: WorkshopChange, key: str) -> None:
     text_field(key, 200)
     command = change.command
     if isinstance(command, SaveSettings):
-        if type(command.auto_publish) is not bool or type(command.prompt_description) is not bool:
+        if type(command.auto_publish_enabled) is not bool or type(command.should_prompt_description) is not bool:
             raise ValidationFailed("invalid Workshop version preference")
         return
-    text_field(command.description, 1000, blank=True)
+    text_field(command.description, 1000, allow_blank=True)
     if isinstance(command, VersionTask):
         require_number(command.version)
         if command.action not in {"restore", "publish", "describe"}:
@@ -111,7 +118,7 @@ def require_change(change: WorkshopChange, key: str) -> None:
         return
     if command.project_id is not None:
         text_field(command.project_id, 200)
-    if type(command.publish) is not bool:
+    if type(command.should_publish) is not bool:
         raise ValidationFailed("invalid Workshop publication option")
     require_definition(command.definition)
 
@@ -192,4 +199,6 @@ def publication(
         raise ValidationFailed("invalid Workshop app metadata")
     if definition.get("name") != display_name:
         raise ValidationFailed("Workshop resource and app names must match")
-    return WorkshopChange(source_ref, expected_revision, SaveLayout(definition, description, project_id, publish=True))
+    return WorkshopChange(
+        source_ref, expected_revision, SaveLayout(definition, description, project_id, should_publish=True)
+    )

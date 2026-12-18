@@ -25,7 +25,7 @@ ACTOR = RequestContext(actor_user_id="alice", roles=("data_engineer",))
 
 def _save(runtime: FoundryLite, key: str, revision: int) -> Payload:
     page = {"id": "orders", "name": key, "sections": [{"id": "main", "widgets": []}]}
-    command = SaveLayout({"name": key, "pages": [page], "page": page}, publish=revision > 0)
+    command = SaveLayout({"name": key, "pages": [page], "page": page}, should_publish=revision > 0)
     return runtime.workshop.change_version(WorkshopChange(REF, revision, command), idempotency_key=key, ctx=ACTOR)
 
 
@@ -79,7 +79,7 @@ def test_racing_saves_and_catalog_updates_respect_revision_and_tenant(
         with tenant_context(ACTOR.tenant_id):
             view = runtime.workshop.get_module(REF, ctx=ACTOR)
             assert view["headVersion"] == view["publishedVersion"] == 2
-            assert view["definition"] == runtime.workshop.get_module(REF, ctx=ACTOR, published=True)["definition"]
+            assert view["definition"] == runtime.workshop.get_module(REF, ctx=ACTOR, use_published=True)["definition"]
     finally:
         runtime.close()
     for table in (db.workshop_modules, db.workshop_versions):

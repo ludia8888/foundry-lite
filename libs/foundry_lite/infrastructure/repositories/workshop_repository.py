@@ -19,13 +19,21 @@ class SqlAlchemyWorkshopRepository:
         table = db.workshop_modules
         query = select(table).where(table.c.tenant_id == tenant_id, table.c.resource_id == resource_id)
         row = transaction.execute(query).mappings().first()
-        return cast(WorkshopModule, dict(row)) if row is not None else None
+        if row is None:
+            return None
+        values = dict(row)
+        values["auto_publish_enabled"] = values.pop("auto_publish")
+        values["should_prompt_description"] = values.pop("prompt_description")
+        return cast(WorkshopModule, values)
 
     def store_module(self, *, transaction: Any, previous_revision: int | None, record: WorkshopModule) -> bool:
         """An insert is protected by the caller's source lock even when the resource is new."""
         table = db.workshop_modules
+        values = dict(record)
+        values["auto_publish"] = values.pop("auto_publish_enabled")
+        values["prompt_description"] = values.pop("should_prompt_description")
         if previous_revision is None:
-            transaction.execute(table.insert().values(**record))
+            transaction.execute(table.insert().values(**values))
             return True
         query = (
             update(table)
@@ -34,7 +42,7 @@ class SqlAlchemyWorkshopRepository:
                 table.c.resource_id == record["resource_id"],
                 table.c.revision == previous_revision,
             )
-            .values(**record)
+            .values(**values)
         )
         return bool(transaction.execute(query).rowcount == 1)
 

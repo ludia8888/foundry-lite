@@ -28,8 +28,8 @@ def _check_contract(engine: Engine) -> None:
         revision=1,
         head_version=1,
         published_version=None,
-        auto_publish=False,
-        prompt_description=True,
+        auto_publish_enabled=False,
+        should_prompt_description=True,
         updated_at=TIME,
     )
     release: WorkshopModule = {**first, "revision": 2, "head_version": 2, "published_version": 1}

@@ -26,8 +26,8 @@ class WorkshopDescription(WorkshopRevision):
 
 
 class WorkshopSettings(WorkshopRevision):
-    auto_publish: bool = Field(alias="autoPublish")
-    prompt_description: bool = Field(alias="promptDescription")
+    auto_publish_enabled: bool = Field(alias="autoPublish")
+    should_prompt_description: bool = Field(alias="promptDescription")
 
 
 class WorkshopHistoryEntry(BaseModel):
@@ -51,8 +51,8 @@ class WorkshopModuleView(BaseModel):
     definition: JsonObject | None
     versions: list[WorkshopHistoryEntry]
     next_before: int | None = Field(alias="nextBefore")
-    auto_publish: bool = Field(alias="autoPublish")
-    prompt_description: bool = Field(alias="promptDescription")
+    auto_publish_enabled: bool = Field(alias="autoPublish")
+    should_prompt_description: bool = Field(alias="promptDescription")
 
 
 class WorkshopReceipt(BaseModel):
@@ -64,5 +64,5 @@ class WorkshopReceipt(BaseModel):
     published_version: int | None = Field(alias="publishedVersion")
     target_version: int | None = Field(alias="targetVersion")
     updated_at: str = Field(alias="updatedAt")
-    auto_publish: bool = Field(alias="autoPublish")
-    prompt_description: bool = Field(alias="promptDescription")
+    auto_publish_enabled: bool = Field(alias="autoPublish")
+    should_prompt_description: bool = Field(alias="promptDescription")

@@ -19,9 +19,9 @@ class Workshop:
         ctx: RequestContext,
         version: int | None = None,
         before: int | None = None,
-        published: bool = False,
+        use_published: bool = False,
     ) -> Payload:
-        return self._service.get_module(source_ref, ctx=ctx, view=View(version, before, published))
+        return self._service.get_module(source_ref, ctx=ctx, view=View(version, before, use_published))
 
     def change_version(self, change: WorkshopChange, *, ctx: RequestContext, idempotency_key: str) -> Payload:
         return self._service.change_version(change, ctx=ctx, idempotency_key=idempotency_key)

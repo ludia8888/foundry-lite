@@ -128,8 +128,8 @@ def read_module(
         revision=published or 0,
         head_version=published or 0,
         published_version=published,
-        auto_publish=False,
-        prompt_description=False,
+        auto_publish_enabled=False,
+        should_prompt_description=False,
         updated_at=row["updated_at"],
     )
     return Module(row, state, None, legacy)
@@ -139,7 +139,7 @@ def read_module(
 class View:
     version: int | None = None
     before: int | None = None
-    published: bool = False
+    use_published: bool = False
 
     def validate(self) -> None:
         if self.version is not None:
@@ -150,7 +150,7 @@ class View:
     def selection(self, state: WorkshopModule, can_edit: bool) -> int:
         if not can_edit and (self.version is not None or self.before is not None):
             raise PermissionDenied("Workshop history requires editor access")
-        if self.published or not can_edit:
+        if self.use_published or not can_edit:
             published = state["published_version"]
             if published is None:
                 raise NotFound("this Workshop application has not been published")
@@ -188,8 +188,8 @@ def workspace(
                 "revision": state["revision"],
                 "headVersion": state["head_version"],
                 "versions": versions,
-                "autoPublish": state["auto_publish"],
-                "promptDescription": state["prompt_description"],
+                "autoPublish": state["auto_publish_enabled"],
+                "promptDescription": state["should_prompt_description"],
                 "nextBefore": cursor,
             }
         )

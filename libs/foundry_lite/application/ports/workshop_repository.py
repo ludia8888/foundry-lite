@@ -13,8 +13,8 @@ class WorkshopModule(TypedDict):
     revision: int
     head_version: int
     published_version: int | None
-    auto_publish: bool
-    prompt_description: bool
+    auto_publish_enabled: bool
+    should_prompt_description: bool
     updated_at: str
 
 

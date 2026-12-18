@@ -49,7 +49,7 @@ class WorkshopService(CoreService):
         with self.engine.begin() as conn:
             row = resource(self.resource_catalog_service, conn, ctx, source_ref)
             if row is None:
-                if view.version is not None or view.before is not None or view.published:
+                if view.version is not None or view.before is not None or view.use_published:
                     raise NotFound("Workshop application not found")
                 return empty_workspace(source_ref)
             can_edit = may_edit(self.resource_catalog_service, conn, ctx, row)
@@ -103,7 +103,7 @@ class WorkshopService(CoreService):
         updated = update_catalog(self.resource_catalog_service, conn, ctx, row, publication, now)
         proof = self._proof(row, module, change)
         self._record(conn, ctx, row["rid"], change.action, proof, key)
-        if isinstance(change.command, SaveLayout) and change.command.publish:
+        if isinstance(change.command, SaveLayout) and change.command.should_publish:
             return {**proof, "resource": resource_payload(updated)}
         return proof
 
@@ -119,8 +119,8 @@ class WorkshopService(CoreService):
             "publishedVersion": state["published_version"],
             "targetVersion": target,
             "updatedAt": state["updated_at"],
-            "autoPublish": state["auto_publish"],
-            "promptDescription": state["prompt_description"],
+            "autoPublish": state["auto_publish_enabled"],
+            "promptDescription": state["should_prompt_description"],
         }
 
     def _edit(
@@ -133,8 +133,8 @@ class WorkshopService(CoreService):
     ) -> WorkshopVersion | None:
         state, command = module.state, change.command
         if isinstance(command, SaveSettings):
-            state["auto_publish"] = command.auto_publish
-            state["prompt_description"] = command.prompt_description
+            state["auto_publish_enabled"] = command.auto_publish_enabled
+            state["should_prompt_description"] = command.should_prompt_description
             return None
         if isinstance(command, VersionTask):
             previous = module.version(self.workshop_repository, conn, command.version)
@@ -149,7 +149,7 @@ class WorkshopService(CoreService):
             version = append_version(state, ctx.actor_user_id, now, command.definition, command.description, None)
         self.workshop_repository.insert_version(transaction=conn, record=version)
         state["head_version"] = version["version"]
-        if state["auto_publish"] or isinstance(command, SaveLayout) and command.publish:
+        if state["auto_publish_enabled"] or isinstance(command, SaveLayout) and command.should_publish:
             return version
         return None
 

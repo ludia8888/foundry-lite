@@ -33,7 +33,7 @@ def get_workshop_module(
     source_ref: str,
     version: int | None = Query(default=None, ge=1, lt=2_147_483_647),
     before: int | None = Query(default=None, ge=1, lt=2_147_483_647),
-    published: bool = Query(default=False),
+    use_published: bool = Query(default=False, alias="published"),
 ) -> JsonObject:
     try:
         return runtime.foundry.workshop.get_module(
@@ -41,7 +41,7 @@ def get_workshop_module(
             ctx=_ctx(request),
             version=version,
             before=before,
-            published=published,
+            use_published=use_published,
         )
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
@@ -130,7 +130,7 @@ def configure_workshop_settings(
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=200),
 ) -> JsonObject:
     try:
-        command = SaveSettings(payload.auto_publish, payload.prompt_description)
+        command = SaveSettings(payload.auto_publish_enabled, payload.should_prompt_description)
         return runtime.foundry.workshop.change_version(
             WorkshopChange(source_ref, payload.expected_revision, command),
             ctx=_ctx(request),
