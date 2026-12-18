@@ -1444,6 +1444,11 @@ GitHub Actions에서는 같은 스크립트를 `coverage` lane과 `flaky` lane�
 실행한다. 반복 횟수, coverage threshold, 실패 조건은 그대로 두며, 마지막 `quality-gate`
 aggregate job이 두 lane을 포함한 모든 quality lane의 성공을 확인한다.
 
+전용 브랜치만 가져온 작업 공간에서는 실제 대상 브랜치의 40자 커밋을
+`FOUNDRY_LITE_PR_BASE_SHA`에 지정해 `pnpm ci:gate`를 실행할 수 있다.
+로컬 영향 분석만 두 이력의 공통 조상과 비교한다. 지정된 커밋이 없거나 공통 이력이 없으면 실패한다.
+미지정 시 Tach의 기존 기준 브랜치 탐색을 유지한다. 정적 검사와 개별 pytest의 선택 범위는 바뀌지 않는다.
+
 parallel run은 coverage 산출 없이 통과/실패와 반복 결과 안정성을 본다.
 
 ### Tier P2 — import-linter로 흡수된 게이트 (✅ 완료 2026-06-10 P2)

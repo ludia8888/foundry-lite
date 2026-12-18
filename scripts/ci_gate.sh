@@ -223,7 +223,19 @@ run_impact_gate() {
   # Local feedback should answer "did this change break its reachable tests?"
   # without replaying the full coverage, flaky, runtime, and browser lanes.
   # The full suite remains protected by parallel CI lanes and ci:gate:all.
-  uv run pytest tests --tach --no-header -q
+  # Single-branch checkouts can use the same immutable base SHA as the PR gate.
+  # Scope this argument to impact selection only. Static suites must run in full.
+  if [[ -n "${FOUNDRY_LITE_PR_BASE_SHA:-}" ]]; then
+    local impact_base
+    if [[ ! "$FOUNDRY_LITE_PR_BASE_SHA" =~ ^[0-9a-fA-F]{40}$ ]] ||
+      ! impact_base="$(git merge-base "$FOUNDRY_LITE_PR_BASE_SHA" HEAD)"; then
+      echo "ERROR: impact selection requires an available PR base commit with shared history" >&2
+      return 1
+    fi
+    uv run pytest tests --tach --no-header -q --tach-base "$impact_base"
+  else
+    uv run pytest tests --tach --no-header -q
+  fi
 }
 
 run_local_gate() {
