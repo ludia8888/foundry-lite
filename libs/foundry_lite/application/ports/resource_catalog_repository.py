@@ -166,6 +166,24 @@ class ResourceCatalogRepository(Protocol):
         self, *, transaction: TransactionContext, tenant_id: str, project_id: str
     ) -> list[ProjectGrantRow]: ...
 
+    def lock_project(self, *, transaction: TransactionContext, tenant_id: str, project_id: str) -> None: ...
+
+    def update_project(
+        self, *, transaction: TransactionContext, tenant_id: str, project_id: str, values: Mapping[str, object]
+    ) -> ProjectRow | None: ...
+
+    def delete_project_grant(
+        self, *, transaction: TransactionContext, tenant_id: str, project_id: str, grant_id: str
+    ) -> bool: ...
+
+    def list_member_grants(
+        self, *, transaction: TransactionContext, tenant_id: str, actor_user_id: str, roles: Sequence[str]
+    ) -> list[ProjectGrantRow]: ...
+
+    def list_project_tree(
+        self, *, transaction: TransactionContext, tenant_id: str, project_ids: Sequence[str], include_trashed: bool
+    ) -> list[ProjectFolderRow]: ...
+
     def insert_folder(self, *, transaction: TransactionContext, record: ProjectFolderRecord) -> ProjectFolderRow: ...
 
     def folder_by_id(

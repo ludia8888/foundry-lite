@@ -4087,6 +4087,22 @@ await expectSdkCall(
     body: { role: "viewer" },
   },
 );
+await expectSdkCall("resources.projects.revokeGrant", () =>
+  client.resources.projects.revokeGrant("project_1", "user", "a test", {idempotencyKey:"revoke-member"}), {
+  path: "/api/projects/project_1/grants/user/a%20test",
+  method: "DELETE",
+  headers: { "Idempotency-Key": "revoke-member" },
+});
+const catalogEdit = {entryType:"resource", expectedUpdatedAt:"initial", displayName:"Reports",isPinned:true};
+await expectSdkCall("resources.projects.editEntry", () =>
+  client.resources.projects.editEntry("project_1", "item 1", catalogEdit, {idempotencyKey:"edit-entry"}), {
+  path: "/api/projects/project_1/entries/item%201",
+  method: "PATCH",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": "edit-entry" },
+  body: catalogEdit,
+});
+await expectSdkCall("resources.items.browse", () =>
+  client.resources.items.browse({includeTrashed:true}), {path:"/api/resources/browser?includeTrashed=true"});
 await expectSdkCall(
   "resources.folders.list",
   () => client.resources.folders.list("project_1", { includeTrashed: true }),
@@ -4286,6 +4302,16 @@ assertMissingIdempotencyFailFast(
   "resources.projects.upsertGrant",
   () => client.resources.projects.upsertGrant("project_1", "role", "viewer", { role: "viewer" }),
   "resources.projects.upsertGrant",
+);
+assertMissingIdempotencyFailFast(
+  "resources.projects.revokeGrant",
+  () => client.resources.projects.revokeGrant("project_1","user","reader"),
+  "resources.projects.revokeGrant",
+);
+assertMissingIdempotencyFailFast(
+  "resources.projects.editEntry",
+  () => client.resources.projects.editEntry("project_1","ri.1",catalogEdit),
+  "resources.projects.editEntry",
 );
 assertMissingIdempotencyFailFast(
   "resources.folders.create",

@@ -2278,6 +2278,44 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "resources.projects.revokeGrant",
+      "route": "DELETE /api/projects/{project_id}/grants/{principal_type}/{principal_id}",
+      "productArea": "resource-browser",
+      "sdkSurface": "resources.projects.revokeGrant",
+      "rawRequestPolicy": "named-sdk-only",
+      "requiresIdempotencyKey": true,
+      "operatorEvidence": "Project owners revoke one existing grant with a last owner guard. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "resources.projects.editEntry",
+      "route": "PATCH /api/projects/{project_id}/entries/{rid}",
+      "productArea": "resource-browser",
+      "sdkSurface": "resources.projects.editEntry",
+      "rawRequestPolicy": "named-sdk-only",
+      "requiresIdempotencyKey": true,
+      "operatorEvidence": "Editors update a project, folder or file using its current revision and receive a receipt of the changed fields. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "resources.items.browse",
+      "route": "GET /api/resources/browser",
+      "productArea": "resource-browser",
+      "sdkSurface": "resources.items.browse",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Returns discoverable projects and only readable folders and files with actor-specific favorites, optionally including trash.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "resources.projects.upsertGrant",
       "route": "PUT /api/projects/{project_id}/grants/{principal_type}/{principal_id}",
       "productArea": "resource-browser",

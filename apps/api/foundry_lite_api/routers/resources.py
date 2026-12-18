@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Header, Query, Request
 from foundry_lite.application.services.quicksearch_results import SearchMode, SearchOptions
+from foundry_lite.application.services.resource_entry_details import CatalogEdit, EntryKind
 from foundry_lite.domain.errors import FoundryLiteError
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -84,6 +85,72 @@ def upsert_project_grant(
             idempotency_key=idempotency_key,
             ctx=_ctx(request),
         )
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.delete("/api/projects/{project_id}/grants/{principal_type}/{principal_id}")
+def revoke_project_grant(
+    request: Request,
+    project_id: str,
+    principal_type: str,
+    principal_id: str,
+    idempotency_key: str = Header(alias="Idempotency-Key"),
+) -> JsonObject:
+    try:
+        return runtime.foundry.resources.revoke_project_grant(
+            project_id,
+            principal_type=principal_type,
+            principal_id=principal_id,
+            idempotency_key=idempotency_key,
+            ctx=_ctx(request),
+        )
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+class CatalogEditRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_updated_at: str = Field(alias="expectedUpdatedAt", min_length=1, max_length=80)
+    entry_type: EntryKind = Field(alias="entryType")
+    display_name: str | None = Field(default=None, alias="displayName", min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=4096)
+    cover_markdown: str | None = Field(default=None, alias="coverMarkdown", max_length=65536)
+    tags: list[str] | None = Field(default=None, max_length=32)
+    is_pinned: bool | None = Field(default=None, alias="isPinned")
+
+
+@router.patch("/api/projects/{project_id}/entries/{rid}")
+def edit_entry(
+    request: Request,
+    project_id: str,
+    rid: str,
+    payload: CatalogEditRequest,
+    idempotency_key: str = Header(alias="Idempotency-Key"),
+) -> JsonObject:
+    edit = CatalogEdit(
+        project_id=project_id,
+        rid=rid,
+        entry_type=payload.entry_type,
+        expected_updated_at=payload.expected_updated_at,
+        display_name=payload.display_name,
+        description=payload.description,
+        cover_markdown=payload.cover_markdown,
+        tags=tuple(payload.tags) if payload.tags is not None else None,
+        is_pinned=payload.is_pinned,
+    )
+    try:
+        return runtime.foundry.resources.edit_entry(edit, idempotency_key=idempotency_key, ctx=_ctx(request))
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.get("/api/resources/browser")
+def browse_resources(
+    request: Request, include_trashed: bool = Query(default=False, alias="includeTrashed")
+) -> JsonObject:
+    try:
+        return runtime.foundry.resources.browse(ctx=_ctx(request), include_trashed=include_trashed)
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
 

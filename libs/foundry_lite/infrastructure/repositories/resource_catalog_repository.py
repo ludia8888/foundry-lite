@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
-from sqlalchemy import and_, delete, select, update
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
@@ -24,6 +24,13 @@ from foundry_lite.application.ports.resource_catalog_repository import (
 from foundry_lite.application.ports.transaction_context import StatusTransition
 from foundry_lite.application.state_transitions import RESOURCE_CATALOG_RESTORE, RESOURCE_CATALOG_TRASH
 from foundry_lite.infrastructure import schema as db
+from foundry_lite.infrastructure.repositories.resource_catalog_candidates import existing_candidates
+from foundry_lite.infrastructure.repositories.resource_catalog_values import (
+    folder_values,
+    grant_values,
+    project_values,
+    resource_values,
+)
 from foundry_lite.infrastructure.repositories.status_cas import cas_status_update
 
 
@@ -34,7 +41,7 @@ class SqlAlchemyResourceCatalogRepository:
         self._engine = engine
 
     def insert_project(self, *, transaction: Any, record: ProjectRecord) -> ProjectRow:
-        transaction.execute(db.projects.insert().values(_project_values(record)))
+        transaction.execute(db.projects.insert().values(project_values(record)))
         return _required(
             self.project_by_id(transaction=transaction, tenant_id=record.tenant_id, project_id=record.project_id)
         )
@@ -64,7 +71,7 @@ class SqlAlchemyResourceCatalogRepository:
     def upsert_project_grant(self, *, transaction: Any, record: ProjectGrantRecord) -> ProjectGrantRow:
         existing = _grant_by_principal(transaction, record)
         if existing is None:
-            transaction.execute(db.project_grants.insert().values(_grant_values(record)))
+            transaction.execute(db.project_grants.insert().values(grant_values(record)))
         else:
             transaction.execute(
                 update(db.project_grants)
@@ -87,8 +94,62 @@ class SqlAlchemyResourceCatalogRepository:
         )
         return [_cast(row, ProjectGrantRow) for row in rows]
 
+    def lock_project(self, *, transaction: Any, tenant_id: str, project_id: str) -> None:
+        """Serialize hierarchy and grant edits before reading the affected rows."""
+        where = and_(db.projects.c.tenant_id == tenant_id, db.projects.c.id == project_id)
+        if transaction.dialect.name == "sqlite":
+            # SQLite obtains a write reservation on the first DML statement, not SELECT FOR UPDATE.
+            transaction.execute(
+                update(db.projects)
+                .where(and_(db.projects.c.tenant_id == tenant_id, db.projects.c.id == project_id))
+                .values(updated_at=db.projects.c.updated_at)
+            )
+        else:
+            transaction.execute(select(db.projects.c.id).where(where).with_for_update()).first()
+
+    def update_project(
+        self, *, transaction: Any, tenant_id: str, project_id: str, values: Mapping[str, object]
+    ) -> ProjectRow | None:
+        _update_values(transaction, db.projects, tenant_id, project_id, values)
+        return self.project_by_id(transaction=transaction, tenant_id=tenant_id, project_id=project_id)
+
+    def delete_project_grant(self, *, transaction: Any, tenant_id: str, project_id: str, grant_id: str) -> bool:
+        result = transaction.execute(
+            delete(db.project_grants).where(
+                and_(
+                    db.project_grants.c.tenant_id == tenant_id,
+                    db.project_grants.c.project_id == project_id,
+                    db.project_grants.c.id == grant_id,
+                )
+            )
+        )
+        return bool(result.rowcount == 1)
+
+    def list_member_grants(
+        self, *, transaction: Any, tenant_id: str, actor_user_id: str, roles: Sequence[str]
+    ) -> list[ProjectGrantRow]:
+        grants = db.project_grants
+        user = and_(grants.c.principal_type == "user", grants.c.principal_id == actor_user_id)
+        role = and_(grants.c.principal_type == "role", grants.c.principal_id.in_(roles))
+        rows = transaction.execute(
+            select(grants).where(and_(grants.c.tenant_id == tenant_id, or_(user, role)))
+        ).mappings()
+        return [_cast(row, ProjectGrantRow) for row in rows]
+
+    def list_project_tree(
+        self, *, transaction: Any, tenant_id: str, project_ids: Sequence[str], include_trashed: bool
+    ) -> list[ProjectFolderRow]:
+        if not project_ids:
+            return []
+        folders = db.project_folders
+        stmt = select(folders).where(and_(folders.c.tenant_id == tenant_id, folders.c.project_id.in_(project_ids)))
+        if not include_trashed:
+            stmt = stmt.where(folders.c.status == "active")
+        rows = transaction.execute(stmt.order_by(folders.c.display_name, folders.c.id)).mappings()
+        return [_cast(row, ProjectFolderRow) for row in rows]
+
     def insert_folder(self, *, transaction: Any, record: ProjectFolderRecord) -> ProjectFolderRow:
-        transaction.execute(db.project_folders.insert().values(_folder_values(record)))
+        transaction.execute(db.project_folders.insert().values(folder_values(record)))
         return _required_folder(
             self.folder_by_id(transaction=transaction, tenant_id=record.tenant_id, folder_id=record.folder_id)
         )
@@ -139,7 +200,7 @@ class SqlAlchemyResourceCatalogRepository:
             source_ref=record.source_ref,
         )
         if existing is None:
-            transaction.execute(db.resources.insert().values(_resource_values(record)))
+            transaction.execute(db.resources.insert().values(resource_values(record)))
             return _required_resource(
                 self.resource_by_rid(transaction=transaction, tenant_id=record.tenant_id, rid=record.rid)
             )
@@ -308,155 +369,7 @@ class SqlAlchemyResourceCatalogRepository:
         )
 
     def existing_resource_candidates(self, *, transaction: Any, tenant_id: str) -> list[ResourceCandidate]:
-        candidates = _dataset_candidates(transaction, tenant_id)
-        candidates.extend(_source_candidates(transaction, tenant_id))
-        candidates.extend(_pipeline_candidates(transaction, tenant_id))
-        candidates.extend(_ontology_candidates(transaction, tenant_id))
-        return candidates
-
-
-def _dataset_candidates(transaction: Any, tenant_id: str) -> list[ResourceCandidate]:
-    rows = (
-        transaction.execute(
-            select(db.datasets).where(and_(db.datasets.c.tenant_id == tenant_id, db.datasets.c.status == "active"))
-        )
-        .mappings()
-        .all()
-    )
-    return [
-        ResourceCandidate(
-            resource_type="dataset",
-            display_name=f"{row['namespace']}.{row['name']}",
-            source_surface="dataset",
-            source_ref=f"{row['namespace']}.{row['name']}",
-            operations_path=f"/datasets/{row['namespace']}/{row['name']}",
-            metadata={"datasetId": row["id"], "classification": row["classification"] or "public"},
-        )
-        for row in rows
-    ]
-
-
-def _source_candidates(transaction: Any, tenant_id: str) -> list[ResourceCandidate]:
-    rows = (
-        transaction.execute(select(db.source_connections).where(db.source_connections.c.tenant_id == tenant_id))
-        .mappings()
-        .all()
-    )
-    return [
-        ResourceCandidate(
-            resource_type="source",
-            display_name=str(row["display_name"]),
-            source_surface="source",
-            source_ref=str(row["source_name"]),
-            operations_path=f"/sources/{row['source_name']}",
-            metadata={"sourceId": row["id"], "kind": row["kind"], "status": row["status"]},
-        )
-        for row in rows
-    ]
-
-
-def _pipeline_candidates(transaction: Any, tenant_id: str) -> list[ResourceCandidate]:
-    pipeline_branches = getattr(db, "pipeline_branches", None)
-    if pipeline_branches is None:
-        return []
-    rows = (
-        transaction.execute(select(pipeline_branches).where(pipeline_branches.c.tenant_id == tenant_id))
-        .mappings()
-        .all()
-    )
-    return [
-        ResourceCandidate(
-            resource_type="pipeline",
-            display_name=f"{row['pipeline_id']} / {row['name']}",
-            source_surface="pipeline_branch",
-            source_ref=str(row["id"]),
-            operations_path=f"/pipelines/{row['pipeline_id']}/branches/{row['id']}",
-            metadata={"pipelineId": row["pipeline_id"], "branchId": row["id"], "status": row["status"]},
-        )
-        for row in rows
-    ]
-
-
-def _ontology_candidates(transaction: Any, tenant_id: str) -> list[ResourceCandidate]:
-    rows = (
-        transaction.execute(select(db.ontology_versions).where(db.ontology_versions.c.tenant_id == tenant_id))
-        .mappings()
-        .all()
-    )
-    return [
-        ResourceCandidate(
-            resource_type="ontology",
-            display_name=f"Ontology v{row['version_number']}",
-            source_surface="ontology_version",
-            source_ref=str(row["id"]),
-            operations_path=f"/ontology/versions/{row['id']}",
-            metadata={"versionNumber": row["version_number"], "status": row["status"]},
-        )
-        for row in rows
-    ]
-
-
-def _project_values(record: ProjectRecord) -> dict[str, object]:
-    return {
-        "id": record.project_id,
-        "tenant_id": record.tenant_id,
-        "rid": record.rid,
-        "display_name": record.display_name,
-        "description": record.description,
-        "status": record.status,
-        "created_by_user_id": record.created_by_user_id,
-        "metadata": dict(record.metadata),
-        "created_at": record.created_at,
-        "updated_at": record.updated_at,
-    }
-
-
-def _grant_values(record: ProjectGrantRecord) -> dict[str, object]:
-    return {
-        "id": record.grant_id,
-        "tenant_id": record.tenant_id,
-        "project_id": record.project_id,
-        "principal_type": record.principal_type,
-        "principal_id": record.principal_id,
-        "role": record.role,
-        "created_at": record.created_at,
-        "updated_at": record.updated_at,
-    }
-
-
-def _folder_values(record: ProjectFolderRecord) -> dict[str, object]:
-    return {
-        "id": record.folder_id,
-        "tenant_id": record.tenant_id,
-        "rid": record.rid,
-        "project_id": record.project_id,
-        "parent_folder_id": record.parent_folder_id,
-        "display_name": record.display_name,
-        "status": record.status,
-        "created_by_user_id": record.created_by_user_id,
-        "metadata": dict(record.metadata),
-        "created_at": record.created_at,
-        "updated_at": record.updated_at,
-    }
-
-
-def _resource_values(record: ResourceRecord) -> dict[str, object]:
-    return {
-        "id": record.resource_id,
-        "tenant_id": record.tenant_id,
-        "rid": record.rid,
-        "resource_type": record.resource_type,
-        "display_name": record.display_name,
-        "project_id": record.project_id,
-        "folder_id": record.folder_id,
-        "source_surface": record.source_surface,
-        "source_ref": record.source_ref,
-        "operations_path": record.operations_path,
-        "status": record.status,
-        "metadata": dict(record.metadata),
-        "created_at": record.created_at,
-        "updated_at": record.updated_at,
-    }
+        return existing_candidates(transaction, tenant_id)
 
 
 def _grant_by_principal(transaction: Any, record: ProjectGrantRecord) -> ProjectGrantRow | None:

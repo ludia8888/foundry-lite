@@ -187,6 +187,24 @@ def _assert_catalog(seed: dict[str, Any], read: dict[str, Any]) -> None:
     assert read["otherTenantResources"] == []
 
 
+def _check_project_operations(repo: SqlAlchemyResourceCatalogRepository, tx: Any, seed: dict[str, Any]) -> None:
+    project_id = seed["project"]["id"]
+    opts = {"transaction": tx, "tenant_id": _TENANT}
+    repo.lock_project(**opts, project_id=project_id)
+    assert repo.list_project_tree(**opts, project_ids=[project_id], include_trashed=True) == [seed["folder"]]
+    assert repo.list_project_tree(**opts, project_ids=[], include_trashed=False) == []
+    assert repo.list_member_grants(**opts, actor_user_id="nobody", roles=[]) == []
+    grants = repo.list_member_grants(**opts, actor_user_id="nobody", roles=["analyst"])
+    assert grants == [seed["updatedGrant"]]
+    args = {"transaction": tx, "tenant_id": "other", "project_id": project_id}
+    assert repo.update_project(**args, values={"display_name": "wrong"}) is None
+    assert not repo.delete_project_grant(**args, grant_id=grants[0]["id"])
+    row = repo.update_project(**opts, project_id=project_id, values={"description": "Planning"})
+    assert row and row["display_name"] == "Operations" and row["description"] == "Planning"
+    assert repo.delete_project_grant(**opts, project_id=project_id, grant_id=grants[0]["id"])
+    assert not repo.list_project_grants(**opts, project_id=project_id)
+
+
 def _assert_resource_catalog_round_trip(engine: Engine) -> None:
     repo = SqlAlchemyResourceCatalogRepository(engine)
     ctx = RequestContext(tenant_id=_TENANT, actor_user_id="owner-a", roles=("admin",))
@@ -206,6 +224,8 @@ def _assert_resource_catalog_round_trip(engine: Engine) -> None:
         "stableRid": resource["rid"],
     }
     _assert_catalog(seed, read)
+    with _txn(engine) as tx:
+        _check_project_operations(repo, tx, seed)
 
 
 def test_resource_catalog_repository_round_trip_sqlite() -> None:

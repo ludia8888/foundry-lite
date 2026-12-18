@@ -9,11 +9,7 @@ import type {
   SourceConnection,
 } from "@foundry-lite/sdk";
 
-/**
- * 리소스 브라우저가 다루는 타입.
- * 카탈로그(/api/resources) 등록 리소스와, 카탈로그가 아직 커버하지 못하는
- * 합성 surface 리소스(객체 타입·객체 세트·OSDK 앱 등)를 함께 표기한다.
- */
+/** Project members and separately labeled workspace search results. */
 export type ResourceKind =
   | "dataset"
   | "source"
@@ -94,6 +90,7 @@ export interface ResourceRow {
   isFavorite: boolean;
   isTrashed: boolean;
   description: string | null;
+  metadata?: Record<string, unknown>;
   sourceSurface?: string;
   sourceRef?: string;
   operationsPath?: string | null;
@@ -116,7 +113,7 @@ const SURFACE_ROW_DEFAULTS = {
   origin: "surface" as const,
   projectId: null,
   folderId: null,
-  folderLabel: "카탈로그 미등록",
+  folderLabel: "작업 공간 카탈로그",
   isFavorite: false,
   isTrashed: false,
 };
@@ -160,7 +157,9 @@ export function toCatalogRows(
   foldersById: ReadonlyMap<string, ProjectFolder>,
 ): ResourceRow[] {
   return items.map((item) => {
-    const kind = KIND_BY_RESOURCE_TYPE[item.resourceType] ?? "registered";
+    const kind = Object.hasOwn(KIND_BY_RESOURCE_TYPE, item.resourceType)
+      ? KIND_BY_RESOURCE_TYPE[item.resourceType]
+      : "registered";
     const folder =
       item.folderId !== null ? foldersById.get(item.folderId) : undefined;
     const datasetRef =
@@ -177,7 +176,9 @@ export function toCatalogRows(
       status: item.status,
       isFavorite: item.isFavorite,
       isTrashed: item.status === "trashed",
-      description: null,
+      description: readString(item.metadata, ["description"]),
+      metadata: item.metadata,
+      surfaceKey: catalogSurfaceKey(item),
       sourceSurface: item.sourceSurface,
       sourceRef: item.sourceRef,
       operationsPath: item.operationsPath,

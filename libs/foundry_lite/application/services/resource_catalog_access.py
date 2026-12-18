@@ -13,6 +13,7 @@ from foundry_lite.application.ports.resource_catalog_repository import (
     ResourceCatalogRepository,
     ResourceRow,
 )
+from foundry_lite.application.services.resource_browser import visible_projects
 from foundry_lite.application.services.resource_catalog_policy import (
     actor_project_role,
     can_discover,
@@ -26,7 +27,7 @@ from foundry_lite.application.services.resource_catalog_records import (
     project_record,
 )
 from foundry_lite.domain.context import RequestContext
-from foundry_lite.domain.errors import NotFound, ValidationFailed
+from foundry_lite.domain.errors import NotFound, PermissionDenied, ValidationFailed
 
 
 class ResourceCatalogAccessHost(Protocol):
@@ -83,8 +84,8 @@ def readable_project_ids(
         return [project_id]
     return [
         project["id"]
-        for project in host.resource_catalog_repository.list_projects(transaction=conn, tenant_id=ctx.tenant_id)
-        if can_read(project_role(host, conn, ctx, project["id"]))
+        for project, role in visible_projects(host.resource_catalog_repository, conn, ctx)
+        if can_read(role)
     ]
 
 
@@ -232,3 +233,36 @@ def _optional_text(value: object) -> str | None:
         raise ValidationFailed("expected text value", details={"value": value})
     cleaned = value.strip()
     return cleaned or None
+
+
+def require_replay_access(
+    host: ResourceCatalogAccessHost,
+    conn: TransactionContext,
+    actor: RequestContext,
+    scope: str,
+    response: Mapping[str, object],
+) -> None:
+    """Stored responses never re-grant rights after membership changes."""
+    if scope == "resources.reconcile":
+        if not actor.has_role("admin"):
+            raise PermissionDenied("admin role required for reconciliation")
+        return
+    grant = response.get("grant")
+    if isinstance(grant, Mapping):
+        require_project(host, conn, actor, str(grant["projectId"]), "owner")
+        return
+    entry = response.get("project")
+    if isinstance(entry, Mapping):
+        require_project(host, conn, actor, str(entry["id"]), "owner")
+        return
+    folder = response.get("folder")
+    if isinstance(folder, Mapping):
+        require_project(host, conn, actor, str(folder["projectId"]), "viewer")
+        return
+    resource = response.get("resource")
+    if isinstance(resource, Mapping):
+        row = resource_by_rid(host, conn, actor, str(resource["rid"]))
+        require_project(host, conn, actor, row["project_id"], "viewer")
+        require_project(host, conn, actor, str(resource["projectId"]), "viewer")
+    elif isinstance(response.get("projectId"), str):
+        require_project(host, conn, actor, str(response["projectId"]), "viewer")

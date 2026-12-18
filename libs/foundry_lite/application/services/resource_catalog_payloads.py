@@ -66,7 +66,7 @@ def project_payload(row: ProjectRow, role: ProjectRole | None) -> dict[str, obje
         "description": row["description"],
         "status": row["status"],
         "createdByUserId": row["created_by_user_id"],
-        "metadata": dict(row["metadata"]),
+        "metadata": {} if role == "discoverer" else dict(row["metadata"]),
         "role": role,
         "createdAt": row["created_at"],
         "updatedAt": row["updated_at"],
@@ -116,4 +116,26 @@ def resource_payload(row: ResourceRow, *, is_favorite: bool = False) -> dict[str
         "isFavorite": is_favorite,
         "createdAt": row["created_at"],
         "updatedAt": row["updated_at"],
+    }
+
+
+def resource_request(
+    resource_type: str,
+    display_name: str,
+    project_id: str | None,
+    folder_id: str | None,
+    source_surface: str,
+    source_ref: str,
+    operations_path: str | None,
+    metadata: Mapping[str, object],
+) -> dict[str, object]:
+    return {
+        "resourceType": require_text(resource_type, "resource_type"),
+        "displayName": require_text(display_name, "display_name"),
+        "projectId": project_id,
+        "folderId": folder_id,
+        "sourceSurface": require_text(source_surface, "source_surface"),
+        "sourceRef": require_text(source_ref, "source_ref"),
+        "operationsPath": operations_path,
+        "metadata": dict(metadata),
     }

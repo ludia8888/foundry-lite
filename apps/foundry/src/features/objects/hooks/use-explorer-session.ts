@@ -1,11 +1,13 @@
 import type { GenericObject, ObjectFilter } from "@foundry-lite/sdk";
 import {
+  useFoundryLiteClient,
   useFoundryLiteProvidedOntologyWorkspaceShell,
   type FoundryLiteOntologyActionView,
 } from "@foundry-lite/sdk/react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
+import { useScreenQuery } from "@/lib/use-screen-query";
 import type { ExploreViewTab } from "../components/ActionBar";
 import type { SortSpec } from "../components/ResultsRail";
 import { openExploration } from "../components/ShareExploration";
@@ -106,10 +108,23 @@ export function useExplorerSession() {
   const { page: objectQuery, where } = result;
   const compare = activeExploration?.comparison;
   const appliedLink = useRef<string | null>(null);
-  const deepLinkType = searchParams.get("objectType");
+  const client = useFoundryLiteClient();
+  const setId = searchParams.get("objectSet");
+  const target = useScreenQuery(
+    ["object-set-deep-link", setId],
+    () => client.objectSets.get(setId ?? ""),
+    { enabled: !!setId },
+  );
+  const saved = setId && target.data?.id === setId ? target.data : null;
+  const deepLinkType =
+    setId !== null ? saved?.objectType : searchParams.get("objectType");
 
   useEffect(() => {
     if (!workspace.objectViews.length) return;
+    if (setId !== null && (!setId || target.error || !saved)) {
+      if (!setId || target.error) setBadLink(true);
+      return;
+    }
     if (!deepLinkType) {
       appliedLink.current = null;
       setOpenedDeepLink(null);
@@ -135,7 +150,15 @@ export function useExplorerSession() {
       return;
     }
     try {
+      if (
+        saved &&
+        (location.hash ||
+          searchParams.has("objectType") ||
+          searchParams.has("objectId"))
+      )
+        throw new Error("저장한 목록에 다른 탐색 조건이 포함되어 있습니다.");
       const next = openExploration(view, location.hash);
+      if (saved) next.savedScope = { id: saved.id, name: saved.name };
       const objectId = searchParams.get("objectId");
       setExplorations((previous) => [...previous, next]);
       setActiveExplorationId(next.id);
@@ -150,6 +173,9 @@ export function useExplorerSession() {
   }, [
     openedDeepLink,
     deepLinkType,
+    setId,
+    target.error,
+    saved,
     searchParams,
     location.key,
     location.hash,

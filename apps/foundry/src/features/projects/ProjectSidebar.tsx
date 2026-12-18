@@ -1,21 +1,17 @@
-import type { ResourceProject } from "@foundry-lite/sdk";
 import {
-  Archive,
   Briefcase,
   ChevronDown,
   ChevronRight,
   FolderClosed,
   FolderPlus,
   Library,
-  Plus,
-  Sparkles,
   Trash2,
+  FileText,
+  ChartColumn,
+  Users,
+  Files,
 } from "lucide-react";
 import { useState } from "react";
-
-import { LoadingState } from "@/components/shared/LoadingState";
-import { StatusPill } from "@/components/shared/StatusPill";
-import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -24,28 +20,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-
 import type { FolderNode } from "./resource-model";
-
-export type WorkspaceNav = "files" | "trash";
-
-interface ProjectSidebarProps {
-  projects: ResourceProject[];
-  activeProject: ResourceProject | null;
-  onSelectProject: (projectId: string) => void;
-  onCreateProject: () => void;
-  onCreateFolder: () => void;
-  tree: FolderNode[];
-  selectedFolderId: string | null;
-  onSelectFolder: (folderId: string | null) => void;
-  onOpenCatalog: () => void;
-  activeNav: WorkspaceNav;
-  onSelectNav: (nav: WorkspaceNav) => void;
-  trashCount: number;
-  totalCount: number;
-  isLoading: boolean;
-}
-
+import {
+  canEdit,
+  type ResourceBrowserState,
+  type WorkspaceNav,
+  trashRoot,
+} from "./use-resource-browser";
 interface FolderRowProps {
   node: FolderNode;
   depth: number;
@@ -115,185 +96,122 @@ function FolderRow({
   );
 }
 
-interface NavItemProps {
-  icon: typeof Briefcase;
-  label: string;
-  isActive?: boolean;
-  isFuture?: boolean;
-  count?: number;
-  onClick?: () => void;
-}
-
-function NavItem({
-  icon: Icon,
-  label,
-  isActive,
-  isFuture,
-  count,
-  onClick,
-}: NavItemProps) {
-  return (
-    <button
-      type="button"
-      disabled={isFuture}
-      onClick={onClick}
-      className={cn(
-        "flex h-7 w-full items-center gap-2 rounded px-2 text-left text-[12px]",
-        isActive && "bg-accent font-medium text-primary",
-        !isActive && !isFuture && "hover:bg-muted/60",
-        isFuture && "cursor-not-allowed text-muted-foreground/70",
-      )}
-    >
-      <Icon className="size-3.5 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {typeof count === "number" ? (
-        <span className="font-mono text-[11px] text-muted-foreground">
-          {count}
-        </span>
-      ) : null}
-      {isFuture ? <StatusPill intent="neutral">future</StatusPill> : null}
-    </button>
-  );
-}
-
-/** 좌측 사이드바: 프로젝트 선택/생성 + 워크스페이스 내비 + 서버 폴더 트리. */
+type SideProps = {
+  browser: ResourceBrowserState;
+  folderId: string | null;
+  nav: WorkspaceNav;
+  go: (nav: WorkspaceNav, folder?: string | null) => void;
+  chooseProject: (id: string) => void;
+  create: () => void;
+  share: () => void;
+};
 export function ProjectSidebar({
-  projects,
-  activeProject,
-  onSelectProject,
-  onCreateProject,
-  onCreateFolder,
-  tree,
-  selectedFolderId,
-  onSelectFolder,
-  onOpenCatalog,
-  activeNav,
-  onSelectNav,
-  trashCount,
-  totalCount,
-  isLoading,
-}: ProjectSidebarProps) {
+  browser,
+  nav,
+  folderId,
+  go,
+  chooseProject,
+  create,
+  share,
+}: SideProps) {
+  const active = browser.activeProject;
+  if (!active) return null;
+  const trashCount =
+    browser.trashedRows.filter((f) => !trashRoot(f.metadata)).length +
+    browser.folders.filter(
+      (f) => f.status === "trashed" && !trashRoot(f.metadata),
+    ).length;
+  const sections: [WorkspaceNav, string, typeof Files, number?][] = [
+    ["cover", "표지", FileText],
+    ["files", "파일", Files, browser.rows.length],
+    ["catalog", "프로젝트 카탈로그", Library, browser.rows.length],
+    ["trash", "휴지통", Trash2, trashCount],
+    ["usage", "프로젝트 사용 현황", ChartColumn],
+  ];
   return (
-    <aside className="relative z-10 flex max-h-96 w-full shrink-0 flex-col overflow-y-auto border-b bg-card lg:max-h-none lg:w-60 lg:border-r lg:border-b-0">
-      <div className="border-b p-3">
-        <div className="section-label mb-1.5">프로젝트</div>
-        {projects.length > 0 ? (
-          <Select
-            value={activeProject?.id ?? ""}
-            onValueChange={onSelectProject}
-          >
-            <SelectTrigger size="sm" className="h-7 w-full text-[12px]">
-              <SelectValue placeholder="프로젝트 선택" />
-            </SelectTrigger>
-            <SelectContent>
-              {projects.map((project) => (
-                <SelectItem key={project.id} value={project.id}>
-                  {project.displayName}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : (
-          <div className="rounded border border-dashed px-2 py-1.5 text-[11px] text-muted-foreground">
-            프로젝트가 없습니다. 새 프로젝트를 만들거나 카탈로그 동기화를
-            실행하세요.
-          </div>
-        )}
-        {activeProject ? (
-          <div className="mt-1.5 truncate font-mono text-[11px] text-muted-foreground">
-            {activeProject.rid}
-          </div>
-        ) : null}
-        <div className="mt-1.5">
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-6 px-2 text-[11px]"
-            onClick={onCreateProject}
-          >
-            <Plus className="size-3" />새 프로젝트
-          </Button>
-        </div>
-      </div>
-
-      <div className="border-b p-3">
-        <div className="section-label">프로젝트 워크스페이스</div>
-        <div className="mb-1.5 text-[11px] text-muted-foreground">
-          멤버 전용
-        </div>
-        <nav className="space-y-0.5">
-          <NavItem
-            icon={Briefcase}
-            label="파일"
-            isActive={activeNav === "files"}
-            count={totalCount}
-            onClick={() => onSelectNav("files")}
-          />
-          <NavItem icon={Sparkles} label="자동 저장" isFuture />
-          <NavItem
-            icon={Library}
-            label="프로젝트 카탈로그"
-            count={totalCount}
-            onClick={onOpenCatalog}
-          />
-          <NavItem
-            icon={Trash2}
-            label="휴지통"
-            isActive={activeNav === "trash"}
-            count={trashCount}
-            onClick={() => onSelectNav("trash")}
-          />
-        </nav>
-      </div>
-
-      <div className="flex-1 p-3">
-        <div className="mb-1.5 flex items-center justify-between">
-          <div className="section-label">폴더</div>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-5 px-1.5 text-[11px]"
-            disabled={activeProject === null}
-            onClick={onCreateFolder}
-          >
-            <FolderPlus className="size-3" />새 폴더
-          </Button>
-        </div>
-        {isLoading ? (
-          <LoadingState rowCount={6} />
-        ) : (
-          <div className="space-y-0.5">
-            <button
-              type="button"
-              className={cn(
-                "flex h-7 w-full cursor-pointer items-center gap-1.5 rounded px-2 text-left text-[12px] hover:bg-muted/60",
-                selectedFolderId === null &&
-                  "bg-accent font-medium hover:bg-accent",
-              )}
-              onClick={() => onSelectFolder(null)}
-            >
-              <Archive className="size-3.5 shrink-0 text-muted-foreground" />
-              <span className="flex-1">전체 리소스</span>
-              <span className="font-mono text-[11px] text-muted-foreground">
-                {totalCount}
-              </span>
-            </button>
-            {tree.map((node) => (
-              <FolderRow
-                key={node.id}
-                node={node}
-                depth={0}
-                selectedFolderId={selectedFolderId}
-                onSelectFolder={onSelectFolder}
-              />
+    <aside
+      aria-label="프로젝트 탐색"
+      className="flex w-[218px] shrink-0 flex-col gap-3 overflow-y-auto border-r bg-white p-2.5 text-xs"
+    >
+      <Select value={active.id} onValueChange={chooseProject}>
+        <SelectTrigger
+          aria-label="프로젝트 선택"
+          className="h-8 w-full text-xs"
+        >
+          <Briefcase className="size-3.5 text-muted-foreground" />
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {browser.projects
+            .filter((p) => p.role !== "discoverer")
+            .map((project) => (
+              <SelectItem key={project.id} value={project.id}>
+                {project.displayName}
+              </SelectItem>
             ))}
-          </div>
+        </SelectContent>
+      </Select>
+      {active.description && (
+        <p className="line-clamp-4 px-1 text-[11px] leading-relaxed text-slate-600">
+          {active.description}
+        </p>
+      )}
+      <nav className="space-y-0.5 border-y py-2">
+        {sections.map(([id, label, Icon, count]) => (
+          <button
+            key={id}
+            type="button"
+            className={cn(
+              "flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left hover:bg-slate-100",
+              nav === id &&
+                "bg-blue-50 font-medium text-blue-700 hover:bg-blue-50",
+            )}
+            aria-current={nav === id ? "page" : undefined}
+            onClick={() => go(id)}
+          >
+            <Icon className="size-3.5" />
+            {label}
+            {count !== undefined && (
+              <span className="ml-auto text-[11px] tabular-nums">{count}</span>
+            )}
+          </button>
+        ))}
+        <button
+          className="flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left hover:bg-slate-100"
+          type="button"
+          onClick={share}
+        >
+          <Users className="size-3.5" />
+          프로젝트 권한
+        </button>
+      </nav>
+      <div className="flex items-center justify-between px-1 text-[11px]">
+        <h2 className="font-semibold">폴더</h2>
+        {canEdit(active) && (
+          <button
+            type="button"
+            onClick={create}
+            className="inline-flex items-center gap-1 text-slate-600 hover:text-primary"
+          >
+            <FolderPlus className="size-3.5" />새 폴더
+          </button>
         )}
-        {!isLoading && tree.length === 0 && activeProject !== null ? (
-          <div className="mt-3 text-[11px] text-muted-foreground">
-            폴더가 없습니다. 새 폴더 버튼으로 만들 수 있습니다.
-          </div>
-        ) : null}
+      </div>
+      <div className="space-y-1">
+        {browser.tree.map((n) => (
+          <FolderRow
+            key={n.id}
+            node={n}
+            selectedFolderId={folderId}
+            depth={0}
+            onSelectFolder={(id) => go("files", id)}
+          />
+        ))}
+        {!browser.tree.length && (
+          <p className="px-1 text-[11px] text-muted-foreground">
+            아직 폴더가 없습니다.
+          </p>
+        )}
       </div>
     </aside>
   );

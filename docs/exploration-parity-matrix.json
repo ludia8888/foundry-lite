@@ -73,6 +73,26 @@
       "id": "lineage-colors",
       "url": "https://www.palantir.com/docs/foundry/data-lineage/node-coloring",
       "contract": "Color resources by attributes, inspect the legend and group the layout by color."
+    },
+    {
+      "id": "compass-files",
+      "url": "https://www.palantir.com/docs/foundry/compass/overview",
+      "contract": "Compass organizes files, folders and projects with navigation, filters and search across accessible locations."
+    },
+    {
+      "id": "compass-project",
+      "url": "https://www.palantir.com/docs/foundry/compass/create-a-project",
+      "contract": "Create a named Project, describe it and document its contents for collaborators."
+    },
+    {
+      "id": "compass-sharing",
+      "url": "https://www.palantir.com/docs/foundry/compass/move-and-share-resources",
+      "contract": "Move a file to a destination and manage access from the sharing panel."
+    },
+    {
+      "id": "compass-navigation",
+      "url": "https://www.palantir.com/docs/foundry/compass/use-project-navigation-panel",
+      "contract": "Project navigation exposes a Markdown cover, Files, pinned entries, Trash and usage."
     }
   ],
   "capabilities": [
@@ -336,6 +356,84 @@
       "gaps": [
         "Saved graphs are personal to a tenant and user on this browser, up to 20. Share links contain node identifiers and positions with a length limit. They do not grant access to data.",
         "No server-hosted collaborative graph resource, embedded graph comments, or access-grant workflow. SVG simplifies shape variants."
+      ]
+    },
+    {
+      "id": "compass-files-and-projects",
+      "publicBehavior": "Browse all accessible projects and files with scoped search, tags, favorites and type filters. Select a row for details or open a supported item in its own application. A project with discover-only access exposes no file listing.",
+      "sourceIds": [
+        "compass-files",
+        "compass-project",
+        "compass-navigation"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/projects/FilesLanding.tsx",
+        "apps/foundry/src/features/projects/ResourceTable.tsx",
+        "apps/foundry/src/features/projects/ProjectsPage.tsx",
+        "apps/foundry/src/features/objects/hooks/use-explorer-session.ts",
+        "libs/foundry_lite/application/services/resource_browser.py",
+        "apps/api/foundry_lite_api/routers/resources.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/project-library-flow.spec.ts",
+        "tests/integration/test_project_files.py",
+        "tests/e2e-foundry/quicksearch-flow.spec.ts"
+      ],
+      "gaps": [
+        "A separate workspace catalog includes unfiled app items and uses the individual apps' list limits. Project entries currently use a single browser snapshot without server paging.",
+        "No multi-space enrollment selector, portfolios or cross-enrollment search. External app launch paths are deliberately limited."
+      ]
+    },
+    {
+      "id": "compass-project-documentation",
+      "publicBehavior": "Edit project and folder documentation, preview Markdown, tag files, pin entries and view project counts. Restore a folder with just the entries moved to trash with it.",
+      "sourceIds": [
+        "compass-navigation",
+        "compass-project"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/projects/ProjectDashboard.tsx",
+        "apps/foundry/src/features/projects/EntryEditor.tsx",
+        "apps/foundry/src/features/projects/CatalogLocationDialogs.tsx",
+        "libs/foundry_lite/application/services/resource_catalog_tree.py",
+        "libs/foundry_lite/application/services/resource_entry_details.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/project-library-flow.spec.ts",
+        "tests/integration/test_project_files.py",
+        "tests/e2e-foundry/projects-resources-flow.spec.ts"
+      ],
+      "gaps": [
+        "Documentation supports text and safe links without raw HTML, embedded remote media or embedded previews. Usage counts are inventory totals only.",
+        "No dedicated Autosaved or References tabs, access graph, permanent purge or scheduled trash cleanup."
+      ]
+    },
+    {
+      "id": "compass-file-access",
+      "publicBehavior": "Inspect memberships, grant and revoke access as a project owner, move a file between authorized locations and apply the destination project's permissions to the catalog entry. Original app permissions still apply when opening data.",
+      "sourceIds": [
+        "compass-sharing",
+        "compass-files"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/projects/PermissionPanel.tsx",
+        "apps/foundry/src/features/projects/ResourceDetailDrawer.tsx",
+        "libs/foundry_lite/application/services/resource_catalog_access.py",
+        "libs/foundry_lite/application/services/resource_catalog_service.py",
+        "libs/foundry_lite/application/services/resource_catalog_mutations.py",
+        "libs/foundry_lite/infrastructure/repositories/resource_catalog_repository.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/project-library-flow.spec.ts",
+        "tests/integration/test_project_files.py",
+        "tests/contracts/test_resource_catalog_repository_contract.py"
+      ],
+      "gaps": [
+        "Only user and role principals are resolved. Project-level controls do not implement group expansion, direct per-file grants, markings propagation or access requests.",
+        "Cross-project moves require source ownership and destination edit access. Renaming is separate. Moving a resource does not transfer underlying source data or confer data access."
       ]
     }
   ]

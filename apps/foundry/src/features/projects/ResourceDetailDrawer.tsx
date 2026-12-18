@@ -27,7 +27,15 @@ import { cn } from "@/lib/utils";
 
 import { DatasetDetailSection } from "./DatasetDetailSection";
 import { OntologyInsightSection } from "./OntologyInsightSection";
-import { PermissionPanel } from "./PermissionPanel";
+import { PermissionPanel, copyFilesLink } from "./PermissionPanel";
+import {
+  canEdit,
+  isPinned,
+  openTarget,
+  projectHref,
+  tagsOf,
+  trashRoot,
+} from "./use-resource-browser";
 import { ResourceKindIcon, resourceStatusIntent } from "./ResourceTable";
 import type { ResourceRow } from "./resource-model";
 import { RESOURCE_KIND_META, formatTimestamp } from "./resource-model";
@@ -44,6 +52,10 @@ interface ResourceDetailDrawerProps {
   onRestore: (rid: string) => void;
   onMoveToFolder: (rid: string, folderId: string | null) => void;
   onClose: () => void;
+  onEdit: () => void;
+  onPin: () => void;
+  onTransfer: () => void;
+  onChanged: () => void;
 }
 
 function MetaRow({
@@ -64,8 +76,12 @@ function MetaRow({
 function DetailMetaSection({ row }: { row: ResourceRow }) {
   const meta = RESOURCE_KIND_META[row.kind];
   const handleCopyRid = async () => {
-    await navigator.clipboard.writeText(row.rid);
-    toast.success("RID를 클립보드에 복사했습니다.");
+    try {
+      await navigator.clipboard.writeText(row.rid);
+      toast.success("RID를 클립보드에 복사했습니다.");
+    } catch {
+      toast.error("클립보드 권한을 확인해 주세요.");
+    }
   };
 
   return (
@@ -88,10 +104,10 @@ function DetailMetaSection({ row }: { row: ResourceRow }) {
       <MetaRow label="타입">
         <StatusPill intent="neutral">{meta.label}</StatusPill>
       </MetaRow>
-      <MetaRow label="소스 surface">{meta.sourceSurface}</MetaRow>
+      <MetaRow label="연결 앱">{meta.sourceSurface}</MetaRow>
       <MetaRow label="위치">
         <span className="font-mono text-[11px]">
-          {row.origin === "catalog" ? row.folderLabel : "카탈로그 미등록"}
+          {row.origin === "catalog" ? row.folderLabel : "작업 공간 카탈로그"}
         </span>
       </MetaRow>
       <MetaRow label="상태">
@@ -109,7 +125,7 @@ function DetailMetaSection({ row }: { row: ResourceRow }) {
         </span>
       </MetaRow>
       {row.sourceRef ? (
-        <MetaRow label="소스 ref">
+        <MetaRow label="원본 식별자">
           <span className="break-all font-mono text-[11px]">
             {row.sourceRef}
           </span>
@@ -131,77 +147,148 @@ function DetailMetaSection({ row }: { row: ResourceRow }) {
   );
 }
 
-function DrawerActions({
-  row,
-  isPending,
-  onToggleFavorite,
-  onMoveToTrash,
-  onRestore,
-}: Pick<
-  ResourceDetailDrawerProps,
-  "row" | "isPending" | "onToggleFavorite" | "onMoveToTrash" | "onRestore"
->) {
+function DrawerActions(props: ResourceDetailDrawerProps) {
+  const {
+    row,
+    project,
+    isPending,
+    onToggleFavorite,
+    onRestore,
+    onMoveToTrash,
+    onEdit,
+    onPin,
+    onTransfer,
+  } = props;
   const navigate = useNavigate();
-  const meta = RESOURCE_KIND_META[row.kind];
-  const isSurfaceOnly = row.origin === "surface";
-
+  const to = openTarget(row);
+  const active = !row.isTrashed;
+  const canManage = canEdit(project) && !trashRoot(row.metadata);
+  const common = "h-7 gap-1 px-2 text-[11.5px]";
   return (
-    <section className="space-y-1.5">
+    <section className="space-y-2">
+      {row.description && (
+        <p className="text-xs leading-relaxed whitespace-pre-wrap">
+          {row.description}
+        </p>
+      )}
+      {tagsOf(row).length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {tagsOf(row).map((t) => (
+            <span
+              key={t}
+              className="rounded-sm bg-muted px-1.5 py-0.5 text-[11px]"
+            >
+              {t}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5">
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-7 text-[12px]"
-          disabled={isSurfaceOnly || isPending}
-          onClick={() => onToggleFavorite(row.rid)}
-        >
-          <Star
-            className={cn(
-              "size-3.5",
-              row.isFavorite && "fill-warning text-warning",
-            )}
-          />
-          {row.isFavorite ? "즐겨찾기 해제" : "즐겨찾기"}
-        </Button>
-        {row.isTrashed ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 text-[12px]"
-            disabled={isPending}
-            onClick={() => onRestore(row.rid)}
-          >
-            <RotateCcw className="size-3.5" />
-            복원
-          </Button>
-        ) : (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 text-[12px] text-destructive"
-            disabled={isSurfaceOnly || isPending}
-            onClick={() => onMoveToTrash(row.rid)}
-          >
-            <Trash2 className="size-3.5" />
-            휴지통으로
+        {active && to && (
+          <Button size="sm" className={common} onClick={() => navigate(to)}>
+            <ExternalLink className="size-3" />
+            {RESOURCE_KIND_META[row.kind].sourceSurface} 열기
           </Button>
         )}
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-7 text-[12px]"
-          onClick={() => navigate(meta.surfaceRoute)}
-        >
-          <ExternalLink className="size-3.5" />
-          {meta.sourceSurface} 열기
-        </Button>
+        {row.projectId && active && (
+          <Button
+            size="sm"
+            variant="outline"
+            className={common}
+            onClick={() =>
+              void copyFilesLink(
+                projectHref(row.projectId!, row.folderId, row.rid),
+              )
+            }
+          >
+            <Copy className="size-3" />
+            링크 복사
+          </Button>
+        )}
+        {row.origin === "catalog" && active && (
+          <Button
+            size="sm"
+            variant="outline"
+            className={common}
+            disabled={isPending}
+            onClick={() => onToggleFavorite(row.rid)}
+          >
+            <Star
+              className={cn(
+                "size-3",
+                row.isFavorite && "fill-amber-400 text-amber-700",
+              )}
+            />
+            {row.isFavorite ? "즐겨찾기 해제" : "즐겨찾기"}
+          </Button>
+        )}
+        {canManage && active && (
+          <>
+            <Button
+              size="sm"
+              className={common}
+              variant="outline"
+              onClick={onEdit}
+              disabled={isPending}
+            >
+              정보 편집
+            </Button>
+            <Button
+              size="sm"
+              className={common}
+              variant="outline"
+              onClick={onPin}
+              disabled={isPending}
+            >
+              {isPinned(row) ? "고정 해제" : "프로젝트에 고정"}
+            </Button>
+            {project?.role === "owner" && (
+              <Button
+                size="sm"
+                className={common}
+                variant="outline"
+                onClick={onTransfer}
+                disabled={isPending}
+              >
+                위치 변경
+              </Button>
+            )}
+            <Button
+              size="sm"
+              className={cn(common, "text-destructive")}
+              variant="outline"
+              onClick={() => onMoveToTrash(row.rid)}
+              disabled={isPending}
+            >
+              <Trash2 className="size-3" />
+              휴지통으로
+            </Button>
+          </>
+        )}
+        {!active && canManage && (
+          <Button
+            size="sm"
+            className={common}
+            variant="outline"
+            onClick={() => onRestore(row.rid)}
+            disabled={isPending}
+          >
+            <RotateCcw className="size-3" />
+            복원
+          </Button>
+        )}
       </div>
-      {isSurfaceOnly ? (
+      {trashRoot(row.metadata) && (
         <p className="text-[11px] text-muted-foreground">
-          카탈로그 미등록 리소스입니다. 카탈로그 동기화 후 즐겨찾기·휴지통·폴더
-          이동을 사용할 수 있습니다.
+          상위 폴더를 복원하면 이 파일도 함께 돌아옵니다.
         </p>
-      ) : null}
+      )}
+      {row.origin === "surface" && (
+        <p className="text-[11px] text-muted-foreground">
+          작업 공간 카탈로그의 항목입니다. 프로젝트에 등록한 파일은 해당
+          프로젝트에서 관리할 수 있습니다.
+        </p>
+      )}
     </section>
   );
 }
@@ -272,7 +359,7 @@ export function ResourceDetailDrawer(props: ResourceDetailDrawerProps) {
   const { row, project, folders, isPending, onMoveToFolder, onClose } = props;
 
   return (
-    <aside className="flex max-h-[32rem] w-full shrink-0 flex-col overflow-y-auto border-t bg-card lg:max-h-none lg:w-80 lg:border-t-0 lg:border-l">
+    <aside className="absolute inset-y-0 right-0 z-20 flex w-[min(22rem,90vw)] shrink-0 flex-col overflow-y-auto border-l bg-card shadow-lg lg:static lg:w-80 lg:shadow-none">
       <div className="flex items-center gap-2 border-b p-3">
         <ResourceKindIcon kind={row.kind} className="size-4" />
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
@@ -295,21 +382,17 @@ export function ResourceDetailDrawer(props: ResourceDetailDrawerProps) {
           <TabsTrigger value="details" className="h-6 text-[12px]">
             세부 정보
           </TabsTrigger>
-          <TabsTrigger value="access" className="h-6 text-[12px]">
-            역할
-          </TabsTrigger>
+          {project && (
+            <TabsTrigger value="access" className="h-6 text-[12px]">
+              공유 권한
+            </TabsTrigger>
+          )}
         </TabsList>
         <TabsContent value="details" className="space-y-3 p-3">
           <DetailMetaSection row={row} />
           <Separator />
-          <DrawerActions
-            row={row}
-            isPending={isPending}
-            onToggleFavorite={props.onToggleFavorite}
-            onMoveToTrash={props.onMoveToTrash}
-            onRestore={props.onRestore}
-          />
-          {row.origin === "catalog" && !row.isTrashed ? (
+          <DrawerActions {...props} />
+          {row.origin === "catalog" && !row.isTrashed && canEdit(project) ? (
             <>
               <Separator />
               <FolderMoveSection
@@ -340,7 +423,7 @@ export function ResourceDetailDrawer(props: ResourceDetailDrawerProps) {
           ) : null}
         </TabsContent>
         <TabsContent value="access" className="p-3">
-          <PermissionPanel project={project} />
+          <PermissionPanel project={project} onChanged={props.onChanged} />
         </TabsContent>
       </Tabs>
     </aside>

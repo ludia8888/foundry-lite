@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from foundry_lite.application.services.quicksearch import QuicksearchService
 from foundry_lite.application.services.quicksearch_results import QuicksearchResult, SearchOptions
 from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
+from foundry_lite.application.services.resource_entry_details import CatalogEdit
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.observability.tracing import trace_public_methods
 
@@ -21,6 +22,23 @@ class ResourceWorkspace:
 
     def quicksearch(self, options: SearchOptions, *, ctx: RequestContext) -> QuicksearchResult:
         return self._quicksearch.query_quicksearch(options, ctx=ctx)
+
+    def browse(self, *, ctx: RequestContext, include_trashed: bool = False) -> dict[str, object]:
+        return self._resources.query_browser(ctx=ctx, include_trashed=include_trashed)
+
+    def edit_entry(self, edit: CatalogEdit, *, idempotency_key: str, ctx: RequestContext) -> dict[str, object]:
+        return self._resources.edit_entry(edit, idempotency_key=idempotency_key, ctx=ctx)
+
+    def revoke_project_grant(
+        self, project_id: str, *, principal_type: str, principal_id: str, idempotency_key: str, ctx: RequestContext
+    ) -> dict[str, object]:
+        return self._resources.revoke_project_grant(
+            project_id,
+            principal_type=principal_type,
+            principal_id=principal_id,
+            idempotency_key=idempotency_key,
+            ctx=ctx,
+        )
 
     def create_project(
         self,

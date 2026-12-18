@@ -44,6 +44,7 @@ interface CatalogCreateDialogProps {
   mode: CatalogCreateMode | null;
   activeProject: ResourceProject | null;
   folders: ProjectFolder[];
+  initialFolderId?: string | null;
   onClose: () => void;
   onCreated: (created: { mode: CatalogCreateMode; id: string }) => void;
 }
@@ -55,7 +56,10 @@ function EvidenceBox({ evidence }: { evidence: CreatedEvidence }) {
       <div className="flex items-center gap-2 text-[12px] font-medium text-success">
         생성 완료 <StatusPill intent="success">success</StatusPill>
       </div>
-      <div className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
+      <details className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
+        <summary className="cursor-pointer font-sans">
+          {evidence.name} · 요청 기록
+        </summary>
         <div>name={evidence.name}</div>
         <div>id={evidence.id}</div>
         <div className="break-all">rid={evidence.rid}</div>
@@ -65,7 +69,7 @@ function EvidenceBox({ evidence }: { evidence: CreatedEvidence }) {
         {session.lastRequestId ? (
           <div>request_id={session.lastRequestId}</div>
         ) : null}
-      </div>
+      </details>
     </div>
   );
 }
@@ -75,21 +79,24 @@ export function CatalogCreateDialog({
   mode,
   activeProject,
   folders,
+  initialFolderId,
   onClose,
   onCreated,
 }: CatalogCreateDialogProps) {
   const client = useFoundryLiteClient();
   const [name, setName] = useState("");
+  const [description, change] = useState("");
   const [parentFolderId, setParentFolderId] = useState(ROOT_FOLDER_VALUE);
   const [evidence, setEvidence] = useState<CreatedEvidence | null>(null);
 
   useEffect(() => {
     if (mode !== null) {
       setName("");
-      setParentFolderId(ROOT_FOLDER_VALUE);
+      change("");
+      setParentFolderId(initialFolderId ?? ROOT_FOLDER_VALUE);
       setEvidence(null);
     }
-  }, [mode]);
+  }, [mode, initialFolderId]);
 
   const mutation = useFoundryLiteMutation(
     async (displayName: string) => {
@@ -98,7 +105,7 @@ export function CatalogCreateDialog({
       if (mode === "project") {
         const key = idempotencyKey("resources.projects.create", keySeed);
         const project = await client.resources.projects.create(
-          { displayName },
+          { displayName, description: description.trim() || null },
           { idempotencyKey: key },
         );
         return {
@@ -115,6 +122,9 @@ export function CatalogCreateDialog({
         activeProject.id,
         {
           displayName,
+          metadata: description.trim()
+            ? { description: description.trim() }
+            : {},
           parentFolderId:
             parentFolderId === ROOT_FOLDER_VALUE ? null : parentFolderId,
         },
@@ -155,8 +165,8 @@ export function CatalogCreateDialog({
               </DialogTitle>
               <DialogDescription className="text-[12px]">
                 {mode === "project"
-                  ? "resources.projects.create — Idempotency-Key와 함께 생성합니다."
-                  : `resources.folders.create — ${activeProject?.displayName ?? "프로젝트"} 아래에 생성합니다.`}
+                  ? "팀과 함께 파일을 정리하고 공유할 프로젝트를 만듭니다."
+                  : `${activeProject?.displayName ?? "프로젝트"} 아래에 폴더를 만듭니다.`}
               </DialogDescription>
             </DialogHeader>
             {evidence ? (
@@ -164,10 +174,7 @@ export function CatalogCreateDialog({
             ) : (
               <div className="space-y-3">
                 <div className="space-y-1">
-                  <Label
-                    htmlFor="catalog-create-name"
-                    className="text-[12px]"
-                  >
+                  <Label htmlFor="catalog-create-name" className="text-[12px]">
                     이름
                   </Label>
                   <Input
@@ -178,6 +185,18 @@ export function CatalogCreateDialog({
                       mode === "project" ? "프로젝트 이름" : "폴더 이름"
                     }
                     className="h-7 text-[12px]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs" htmlFor="catalog-description">
+                    설명 (선택 사항)
+                  </Label>
+                  <textarea
+                    id="catalog-description"
+                    value={description}
+                    className="min-h-16 w-full resize-y rounded border px-2 py-1 text-xs"
+                    maxLength={4096}
+                    onChange={(e) => change(e.target.value)}
                   />
                 </div>
                 {mode === "folder" ? (
