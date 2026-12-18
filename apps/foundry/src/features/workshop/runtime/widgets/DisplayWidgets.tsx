@@ -35,6 +35,9 @@ import {
   isTechnicalIdentifierProperty,
 } from "../../lib/business-display";
 import { actionsForObject } from "../../lib/ontology-context";
+import { humanActions } from "../../lib/action-bindings";
+import { activeIdFor } from "../../lib/table-selection";
+import { useTableSelection } from "../use-table-selection";
 import { useRuntimeDispatch, useRuntimeState } from "../../lib/runtime-state";
 import { RuntimeActionForm } from "../RuntimeActionForm";
 import { useWorkshopRuntimeDefinition } from "../runtime-application-context";
@@ -109,7 +112,7 @@ function compareValues(a: unknown, b: unknown): number {
  * 객체 테이블 (Palantir Object Table 클론):
  * 선택 체크박스 열(select-all indeterminate) + 객체 타입 컬러 아이콘 +
  * 정렬 가능한 Title Case 헤더 + 범주형 컬러 태그 + 선택 행 파란 강조.
- * 체크박스는 다중선택(로컬), 행 클릭은 공유 선택(상세·액션 구동).
+ * 행을 보면서도 체크한 처리 대상은 그대로 유지한다.
  */
 export function ObjectTableWidget(props: WidgetRuntimeProps) {
   const { widget } = props;
@@ -119,11 +122,9 @@ export function ObjectTableWidget(props: WidgetRuntimeProps) {
     widget.config.variableFilters,
   );
   const objectView = objectViewFor(props, objectApiName);
-  const state = useRuntimeState();
   const dispatch = useRuntimeDispatch();
   const definition = useWorkshopRuntimeDefinition();
   const [sort, setSort] = useState<SortState>(null);
-  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
   const [menu, setMenu] = useState<CellMenu>(null);
   const [actionTarget, setActionTarget] = useState<ActionTarget>(null);
 
@@ -161,6 +162,10 @@ export function ObjectTableWidget(props: WidgetRuntimeProps) {
     return copy;
   }, [objects, sort]);
 
+  const {
+    isDesktop, multiple, activeId, activate, checkedIds, allChecked, someChecked, toggleOne, toggleAll,
+  } = useTableSelection(widget, sortedObjects);
+
   if (!objectApiName) return MISSING_OBJECT;
 
   const toggleSort = (column: string) =>
@@ -169,23 +174,6 @@ export function ObjectTableWidget(props: WidgetRuntimeProps) {
         return { column, direction: "asc" };
       if (current.direction === "asc") return { column, direction: "desc" };
       return null;
-    });
-
-  const allChecked =
-    sortedObjects.length > 0 && checkedIds.size === sortedObjects.length;
-  const someChecked = checkedIds.size > 0 && !allChecked;
-  const toggleAll = () =>
-    setCheckedIds(
-      allChecked
-        ? new Set()
-        : new Set(sortedObjects.map((object) => object.objectId)),
-    );
-  const toggleOne = (objectId: string) =>
-    setCheckedIds((current) => {
-      const next = new Set(current);
-      if (next.has(objectId)) next.delete(objectId);
-      else next.add(objectId);
-      return next;
     });
 
   const tint = objectApiName ? objectTypeColor(objectApiName) : "#2d72d2";
@@ -206,16 +194,26 @@ export function ObjectTableWidget(props: WidgetRuntimeProps) {
         {isLoading || error || sortedObjects.length === 0 ? (
           <WidgetDataState isLoading={isLoading} error={error} isEmpty={!isLoading && !error && sortedObjects.length === 0} onRetry={reload} />
         ) : null}
-        {!isLoading && !error && sortedObjects.length > 0 ? <div className="divide-y divide-[var(--workshop-line)] md:hidden">
+        {!isDesktop && !isLoading && !error && sortedObjects.length > 0 ? <div className="divide-y divide-[var(--workshop-line)]">
+          {multiple && <div className="flex items-center gap-3 bg-slate-50 px-3 py-2 text-xs">
+            <TableCheckbox label="표시된 행 모두 체크" variant={allChecked ? "checked" : someChecked ? "indeterminate" : "unchecked"} onClick={toggleAll}/>
+            <span>표시된 행 모두 체크</span>
+          </div>}
           {sortedObjects.map((object) => {
-            const isSelected = object.objectId === state.selectedObjectId;
+            const isSelected = object.objectId === activeId;
             const statusColumn = columns.find(isCategoricalColumn);
             return (
+              <div key={object.objectId} className={cn("flex items-center",isSelected && "bg-[var(--workshop-accent-soft)]")}>
+                {multiple && <div className="pl-3"><TableCheckbox
+                  label={businessObjectTitle(object, objectView, definition.presentation) + " 체크"}
+                  variant={checkedIds.has(object.objectId) ? "checked" : "unchecked"}
+                  onClick={()=>toggleOne(object.objectId)}
+                /></div>}
               <button
-                key={object.objectId}
                 type="button"
-                onClick={() => dispatch({ type: "selectObject", objectId: object.objectId })}
-                className={cn("block w-full p-4 text-left transition", isSelected ? "bg-[var(--workshop-accent-soft)]" : "bg-white active:bg-[var(--workshop-subtle)]")}
+                aria-pressed={isSelected}
+                onClick={() => activate(object.objectId)}
+                className={cn("block min-w-0 flex-1 p-4 text-left transition", isSelected ? "bg-[var(--workshop-accent-soft)]" : "bg-white active:bg-[var(--workshop-subtle)]")}
               >
                 <div className="flex items-start gap-3">
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[12px] font-black text-white" style={{ background: tint }}>{businessObjectTypeName(objectApiName, objectView, definition.presentation).slice(0, 1)}</span>
@@ -228,14 +226,15 @@ export function ObjectTableWidget(props: WidgetRuntimeProps) {
                   <ChevronRight className="mt-1 size-4 shrink-0 text-[#9aa5b4]" />
                 </div>
               </button>
+              </div>
             );
           })}
         </div> : null}
-        {!isLoading && !error && sortedObjects.length > 0 ? <table className="hidden w-full border-collapse text-[13px] md:table">
+        {isDesktop && !isLoading && !error && sortedObjects.length > 0 ? <table className="w-full border-collapse text-[13px]">
           <thead className="sticky top-0 z-10 bg-[#f6f8fa]">
             <tr className="border-b border-[#d5dce1]">
-              <th className="w-9 px-2 py-2 align-top">
-                <TableCheckbox
+              {multiple && <th className="w-9 px-2 py-2 align-top">
+                <TableCheckbox label="표시된 행 모두 체크"
                   variant={
                     allChecked
                       ? "checked"
@@ -245,12 +244,13 @@ export function ObjectTableWidget(props: WidgetRuntimeProps) {
                   }
                   onClick={toggleAll}
                 />
-              </th>
+              </th>}
               {columns.map((name) => {
                 const isSorted = sort?.column === name;
                 return (
                   <th
                     key={name}
+                    aria-sort={isSorted ? (sort?.direction === "asc" ? "ascending" : "descending") : "none"}
                     className="group max-w-[200px] px-3 py-2 text-left align-top"
                   >
                     <button
@@ -278,24 +278,26 @@ export function ObjectTableWidget(props: WidgetRuntimeProps) {
           </thead>
           <tbody>
             {sortedObjects.map((object) => {
-              const isSelected = object.objectId === state.selectedObjectId;
+              const isSelected = object.objectId === activeId;
               const isChecked = checkedIds.has(object.objectId);
               return (
                 <tr
                   key={object.objectId}
-                  onClick={() =>
-                    dispatch({
-                      type: "selectObject",
-                      objectId: object.objectId,
-                    })
-                  }
+                  aria-selected={isSelected}
+                  tabIndex={0}
+                  onClick={() => activate(object.objectId)}
+                  onKeyDown={(event) => {
+                    if(event.currentTarget !== event.target) return;
+                    if(event.key === "Enter") activate(object.objectId);
+                    if(event.key === " " && multiple){ event.preventDefault(); toggleOne(object.objectId); }
+                  }}
                   className={cn(
                     "cursor-pointer border-b border-[#eef1f4] last:border-b-0 hover:bg-[#f6f8fa]",
                     isSelected &&
                       "bg-[#e8f0fb] shadow-[inset_2px_0_0_#2d72d2] hover:bg-[#e8f0fb]",
                   )}
                 >
-                  <td
+                  {multiple && <td
                     className="w-9 px-2 py-2 align-middle"
                     onClick={(event) => {
                       event.stopPropagation();
@@ -304,6 +306,7 @@ export function ObjectTableWidget(props: WidgetRuntimeProps) {
                   >
                     <div className="flex items-center gap-1.5">
                       <TableCheckbox
+                        label={businessObjectTitle(object, objectView, definition.presentation) + " 체크"}
                         variant={isChecked ? "checked" : "unchecked"}
                         onClick={() => toggleOne(object.objectId)}
                       />
@@ -314,7 +317,7 @@ export function ObjectTableWidget(props: WidgetRuntimeProps) {
                         {object.objectType.slice(0, 1).toUpperCase()}
                       </span>
                     </div>
-                  </td>
+                  </td>}
                   {columns.map((name) => {
                     const value = object.properties[name];
                     return (
@@ -323,10 +326,7 @@ export function ObjectTableWidget(props: WidgetRuntimeProps) {
                         onContextMenu={(event) => {
                           event.preventDefault();
                           event.stopPropagation();
-                          dispatch({
-                            type: "selectObject",
-                            objectId: object.objectId,
-                          });
+                          activate(object.objectId, false);
                           setMenu({
                             x: event.clientX,
                             y: event.clientY,
@@ -392,6 +392,7 @@ export function ObjectTableWidget(props: WidgetRuntimeProps) {
       {actionTarget ? (
         <RowActionModal
           target={actionTarget}
+          targetView={objectView}
           actionView={actionViewFor(props, actionTarget.actionApiName)}
           onApplied={() => {
             dispatch({ type: "bumpData" });
@@ -590,20 +591,25 @@ function MenuItem({
 /** 행 액션 실행 모달: 선택 행 + 액션에 대한 폼(멱등·낙관적 잠금). */
 function RowActionModal({
   target,
+  targetView,
   actionView,
   onApplied,
   onClose,
 }: {
   target: NonNullable<ActionTarget>;
+  targetView: ReturnType<typeof objectViewFor>;
   actionView: ReturnType<typeof actionViewFor>;
   onApplied: () => void;
   onClose: () => void;
 }) {
+  const definition=useWorkshopRuntimeDefinition();
+  const [busy,setBusy]=useState(false);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <button
         type="button"
         aria-label="닫기"
+        disabled={busy}
         onClick={onClose}
         className="absolute inset-0 bg-black/30"
       />
@@ -615,6 +621,7 @@ function RowActionModal({
           <button
             type="button"
             aria-label="닫기"
+            disabled={busy}
             onClick={onClose}
             className="flex size-7 items-center justify-center rounded text-[#8f99a8] hover:bg-[#f0f2f5] hover:text-[#1c2127]"
           >
@@ -627,6 +634,9 @@ function RowActionModal({
               key={`${actionView.apiName}:${target.object.objectId}`}
               actionView={actionView}
               targetObject={target.object}
+              targetView={targetView}
+              onBusyChange={setBusy}
+              requiresHumanConfirmation={humanActions(definition).has(actionView.apiName)}
               onApplied={onApplied}
               onCancel={onClose}
             />
@@ -640,22 +650,26 @@ function RowActionModal({
 }
 
 function TableCheckbox({
+  label,
   variant,
   onClick,
 }: {
+  label: string;
   variant: "checked" | "unchecked" | "indeterminate";
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      aria-label="선택"
+      role="checkbox"
+      aria-label={label}
+      aria-checked={variant === "indeterminate" ? "mixed" : variant === "checked"}
       onClick={(event) => {
         event.stopPropagation();
         onClick();
       }}
       className={cn(
-        "flex size-4 items-center justify-center rounded-[3px] border",
+        "flex size-6 items-center justify-center rounded-[3px] border md:size-4",
         variant === "unchecked"
           ? "border-[#a7b1bd] bg-white hover:border-[#5f6b7c]"
           : "border-[#2d72d2] bg-[#2d72d2]",
@@ -718,13 +732,13 @@ export function ObjectListWidget(props: WidgetRuntimeProps) {
         <WidgetDataState isLoading={isLoading} error={error} isEmpty={!isLoading && !error && objects.length === 0} onRetry={reload} />
       ) : null}
       {!isLoading && !error ? objects.map((object) => {
-        const isSelected = object.objectId === state.selectedObjectId;
+        const isSelected = object.objectId === activeIdFor(state, objectApiName);
         return (
           <button
             key={object.objectId}
             type="button"
             onClick={() =>
-              dispatch({ type: "selectObject", objectId: object.objectId })
+              dispatch({ type: "selectObject", objectType: object.objectType, objectId: object.objectId })
             }
             className={cn(
               "block w-full px-3 py-2.5 text-left hover:bg-[#f6f8fa]",
@@ -800,7 +814,7 @@ export function ObjectDetailWidget(props: WidgetRuntimeProps) {
 
   if (!objectApiName) return MISSING_OBJECT;
 
-  const object = selectedObjectFrom(allObjects, state.selectedObjectId);
+  const object = selectedObjectFrom(allObjects, activeIdFor(state, objectApiName));
   const propertyNames =
     widget.config.propertyApiNames && widget.config.propertyApiNames.length > 0
       ? widget.config.propertyApiNames
@@ -949,7 +963,7 @@ export function LinksWidget(props: WidgetRuntimeProps) {
 
   if (!objectApiName) return MISSING_OBJECT;
 
-  const object = selectedObjectFrom(allObjects, state.selectedObjectId);
+  const object = selectedObjectFrom(allObjects, activeIdFor(state, objectApiName));
   const links = [
     ...(objectView?.linksFrom ?? []),
     ...(objectView?.linksTo ?? []),
@@ -1016,7 +1030,7 @@ export function ObjectLinksWidget(props: WidgetRuntimeProps) {
   const state = useRuntimeState();
   const dispatch = useRuntimeDispatch();
   const client = useFoundryLiteClient();
-  const object = selectedObjectFrom(allObjects, state.selectedObjectId);
+  const object = selectedObjectFrom(allObjects, activeIdFor(state, objectApiName));
   const definition = useWorkshopRuntimeDefinition();
   const objectId = object?.objectId ?? null;
 
@@ -1073,7 +1087,7 @@ export function ObjectLinksWidget(props: WidgetRuntimeProps) {
             <button
               key={`${link.linkType}-${target.objectId}`}
               type="button"
-              onClick={() => dispatch({ type: "selectObject", objectId: target.objectId })}
+              onClick={() => dispatch({ type: "selectObject", objectType: target.objectType, objectId: target.objectId })}
               className="flex w-full items-center gap-2 rounded border border-[#e4e9ed] px-2.5 py-2 text-left hover:bg-[#f6f7f9]"
             >
               <Link2 className="size-3.5 shrink-0 text-[#00847a]" />

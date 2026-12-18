@@ -1,0 +1,105 @@
+"""Validate table outputs in Workshop definitions without resolving any live object data."""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Iterator
+
+from foundry_lite.domain.errors import ValidationFailed
+
+type Row = dict[str, object]
+
+
+def _items(value: object) -> list[Row]:
+    # Old layouts may omit optional header slots and overlays entirely.
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
+def _identifier(value: object) -> str:
+    if not isinstance(value, str) or not value.strip() or value != value.strip() or len(value) > 200:
+        raise ValidationFailed("invalid Workshop selection identifier")
+    return value
+
+
+def _widgets(layout: Row) -> Iterator[tuple[int, Row]]:
+    for index, page in enumerate(_items(layout.get("pages"))):
+        for section in _items(page.get("sections")):
+            for widget in _items(section.get("widgets")):
+                yield index, widget
+    for overlay in _items(layout.get("overlays")):
+        for section in _items(overlay.get("sections")):
+            for widget in _items(section.get("widgets")):
+                yield -1, widget
+    header = layout.get("header")
+    slots = header.get("slots") if isinstance(header, dict) else None
+    if isinstance(slots, dict):
+        for section in slots.values():
+            if isinstance(section, dict):
+                for widget in _items(section.get("widgets")):
+                    yield -1, widget
+
+
+def _check_config(kind: object, config: Row) -> None:
+    for flag in ("enableMultiSelect", "autoSelectFirst"):
+        if flag in config and (kind != "objectTable" or type(config[flag]) is not bool):
+            raise ValidationFailed("invalid Workshop table option")
+    for field, options in (
+        ("actionLayout", ("inline", "split", "menu")),
+        ("invalidActionDisplay", ("disabled", "hidden")),
+    ):
+        if field in config and (kind != "buttonGroup" or config[field] not in options):
+            raise ValidationFailed("invalid Workshop button option")
+    for field, owner in (("selectionOverlayId", "objectTable"), ("successOverlayId", "buttonGroup")):
+        if config.get(field) is not None:
+            if kind != owner:
+                raise ValidationFailed("invalid Workshop event owner")
+            _identifier(config[field])
+    source = config.get("actionSource")
+    if source is None:
+        return
+    if kind != "buttonGroup" or not isinstance(source, dict) or set(source) != {"output", "tableId"}:
+        raise ValidationFailed("invalid Workshop action source")
+    if source["output"] not in ("selected", "active"):
+        raise ValidationFailed("invalid Workshop table output")
+    _identifier(source["tableId"])
+    _identifier(config.get("objectApiName"))
+
+
+def _bind_table(
+    index: int, config: Row, tables: dict[tuple[int, str], Row], counts: Counter[str], widget_id: object
+) -> None:
+    source = config.get("actionSource")
+    if not isinstance(source, dict):
+        return
+    table_id = _identifier(source["tableId"])
+    if index < 0 or counts[table_id] != 1 or counts[_identifier(widget_id)] != 1:
+        raise ValidationFailed("Workshop actions require an unambiguous table on the same page")
+    table = tables.get((index, table_id))
+    if table is None or table.get("objectApiName") != config.get("objectApiName"):
+        raise ValidationFailed("Workshop action and table must use the same page and object type")
+    if source["output"] == "selected" and table.get("enableMultiSelect") is False:
+        raise ValidationFailed("checked targets require multi-select on the bound table")
+
+
+def require_bindings(layout: Row, *, is_publication: bool) -> None:
+    """Allow a draft to reference a temporarily missing widget, but never publish such a reference."""
+    widgets = list(_widgets(layout))
+    counts = Counter(str(widget.get("id")) for _, widget in widgets if isinstance(widget.get("id"), str))
+    overlays = Counter(str(row.get("id")) for row in _items(layout.get("overlays")) if isinstance(row.get("id"), str))
+    tables: dict[tuple[int, str], Row] = {}
+    for index, item in widgets:
+        config = item.get("config")
+        if isinstance(config, dict):
+            _check_config(item.get("kind"), config)
+            if item.get("kind") == "objectTable" and isinstance(item.get("id"), str):
+                tables[(index, str(item["id"]))] = config
+    if not is_publication:
+        return
+    for index, item in widgets:
+        config = item.get("config")
+        if isinstance(config, dict):
+            _bind_table(index, config, tables, counts, item.get("id"))
+            for field in ("selectionOverlayId", "successOverlayId"):
+                ref = config.get(field)
+                if ref is not None and overlays[_identifier(ref)] != 1:
+                    raise ValidationFailed("Workshop event must reference a unique overlay")

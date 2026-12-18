@@ -114,6 +114,7 @@ export function RuntimeDetailPanel({
             <RuntimeActionForm
               actionView={activeAction}
               targetObject={object}
+              targetView={objectView}
               onApplied={onApplied}
               onCancel={() => setActiveActionApiName(null)}
             />

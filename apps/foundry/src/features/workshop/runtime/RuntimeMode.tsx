@@ -41,6 +41,7 @@ import {
 } from "../lib/runtime-state";
 import { WorkshopRuntimeApplicationProvider } from "./runtime-application-context";
 import { PageObjectsProvider } from "./page-objects";
+import { useActionAccess } from "../../actions/lib/use-action-access";
 import { WidgetRenderer } from "./widgets/registry";
 
 interface RuntimeModeProps {
@@ -49,20 +50,24 @@ interface RuntimeModeProps {
   actionViews: readonly FoundryLiteOntologyActionView[];
   applicationId?: string | null;
   isPreview?: boolean;
+  ontologyVersion?: string;
 }
 
-type RuntimeBindings = Pick<RuntimeModeProps, "objectViewsByApiName" | "actionViews">;
+type RuntimeBindings = Pick<RuntimeModeProps, "objectViewsByApiName" | "actionViews" | "ontologyVersion">;
 
 /** Canonical Workshop graph rendered as a customer-facing operational SaaS. */
-export function RuntimeMode({ definition, objectViewsByApiName, actionViews, applicationId = null, isPreview = false }: RuntimeModeProps) {
+export function RuntimeMode({ definition, objectViewsByApiName, actionViews, applicationId = null, isPreview = false, ontologyVersion }: RuntimeModeProps) {
   const [state, dispatch] = useRuntimeStateReducer(initialVariableValues(definition.variables));
   const defaultPage = definition.pages.find((page) => page.isDefault) ?? definition.page;
   const [selectedPageId, setSelectedPageId] = useState(defaultPage.id);
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
   const selectedPage = definition.pages.find((page) => page.id === selectedPageId) ?? defaultPage;
-  const bindings = { objectViewsByApiName, actionViews };
+  const bindings = { objectViewsByApiName, actionViews, ontologyVersion };
+  const sections = [...selectedPage.sections,...Object.values(definition.header.slots),...definition.overlays.flatMap(item=>item.sections)];
+  const hasButtons = sections.some(section=>section.widgets.some(item=>item.kind==="buttonGroup"));
+  const access = useActionAccess(ontologyVersion, hasButtons && !isPreview && !applicationId, [state.dataVersion,selectedPage.id]);
   return (
-    <WorkshopRuntimeApplicationProvider applicationId={applicationId} definition={definition} isPreview={isPreview}>
+    <WorkshopRuntimeApplicationProvider access={access} applicationId={applicationId} definition={definition} isPreview={isPreview}>
       <RuntimeStateProvider value={state}>
         <PageObjectsProvider pageId={selectedPage.id}>
           <RuntimeDispatchProvider value={dispatch}>
@@ -224,7 +229,7 @@ function RuntimeTabs({ widgets, active, onChange }: { widgets: AppWidget[]; acti
 }
 
 function RuntimeWidget({ widget, bindings }: { widget: AppWidget; bindings: RuntimeBindings }) {
-  return <div className={cn("min-w-0", widgetHeightClass(widget.kind))} data-workshop-widget={widget.kind}><WidgetRenderer widget={widget} {...bindings} /></div>;
+  return <div className={cn("min-w-0", widgetHeightClass(widget.kind))} data-workshop-widget={widget.kind} data-widget-id={widget.id}><WidgetRenderer widget={widget} {...bindings} /></div>;
 }
 
 function RuntimeOverlay({ overlays, bindings }: { overlays: AppOverlay[]; bindings: RuntimeBindings }) {

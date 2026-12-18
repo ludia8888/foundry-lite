@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from typing import Literal
 
+from foundry_lite.application.services.workshop_bindings import require_bindings
 from foundry_lite.domain.errors import ValidationFailed
 
 KIND = "foundry-lite.workshop.app-definition"
@@ -177,6 +178,7 @@ def require_definition(value: Payload) -> None:
                 text_field(widget.get("kind"), 100)
                 if not isinstance(widget.get("config"), dict):
                     raise ValidationFailed("Workshop widget configuration is missing")
+    require_bindings(value, is_publication=False)
 
 
 def publication(

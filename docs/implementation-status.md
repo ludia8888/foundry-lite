@@ -161,6 +161,14 @@ Object Explorer의 **SQL로 분석**은 위쪽에 탐색을 유지하고 아래�
 
 근거는 `tests/integration/test_pilot_generation_guard.py`, `tests/integration/test_builder_mcp_vertical_saas.py`, `tests/unit/test_builder_mcp_ui_resource.py`, `tests/e2e-foundry/ai-fde-flow.spec.ts`에 있다. 브라우저에서는 실제 검토와 모의 생성 응답을 조합해 유실과 재시도를 확인하고 서버에서는 별도 시험 저장소에 앱을 생성한다. 이 업무 설계 도구는 Foundry-lite의 자체 연동 기능이다.
 
+### Workshop에서 현재 행과 체크한 주문을 따로 처리하기 (부분 구현)
+
+[객체 표의 선택 설정](https://www.palantir.com/docs/foundry/workshop-widgets/object-table), [실행 버튼](https://www.palantir.com/docs/foundry/workshop-widgets/button-group), [작업 양식 예시](https://www.palantir.com/docs/foundry/workshop/actions-use)의 표와 대상 설정 화면을 Cloud 주문 예시와 대조했다. 업무 목록 설정에서 첫 행 자동 선택과 여러 행 체크를 각각 켤 수 있다. 다음 업무 설정에서는 같은 페이지에서 같은 종류의 데이터를 보여 주는 표를 고르고 현재 행 또는 체크한 항목을 연결한다. 주문 두 건을 체크하고 세 번째 행을 열면 현재 행의 상세 정보만 바뀐다. 필터에서 사라진 행의 체크는 해제된다. 가려진 탭의 표는 기본 동작에 따라 연결이 일시 중지된다.
+
+`apps/foundry/src/features/workshop/lib/table-selection.ts`와 `apps/foundry/src/features/workshop/runtime/use-table-selection.ts`는 표별로 현재 행과 체크 목록을 관리한다. 앱 버전에는 연결 설정만 저장한다. `workshop_bindings.py`는 초안을 작성하는 동안 미완성 연결을 허용하고, 게시 시점에 사라진 표, 중복 ID, 다른 페이지나 다른 종류의 대상, 사용할 수 없는 체크 목록을 거절한다. 이전 버전 게시와 자동 게시, 복구 후 게시도 같은 검사를 거친다.
+
+`tests/e2e-foundry/workshop-selection-flow.spec.ts`는 휴대폰과 PC에서 행 선택, 필터, 게시 후 재접속, 접근 권한 갱신, 검토와 실행 중의 충돌, 응답 유실 후 같은 요청 재전송을 확인한다. 일괄 처리는 같은 입력값을 적용하는 단순 속성 변경에 한해 최대 500건이다. 서버가 화면에서 본 대상별 버전, 현재 권한, 입력과 검토 결과를 확인한다. 한 건이라도 달라지면 전체 변경을 취소한다. 사용자 확인이 필요한 작업과 관리형 업무 앱은 이 일괄 처리 경로를 쓰지 않는다. 개별 처리의 대상 교체, 임의 변수 조건과 전체 이벤트 편집기는 지원하지 않는다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

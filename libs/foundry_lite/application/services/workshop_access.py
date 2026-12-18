@@ -9,6 +9,7 @@ from foundry_lite.application.services import resource_catalog_access as access
 from foundry_lite.application.services.resource_catalog_records import resource_record
 from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
 from foundry_lite.application.services.resource_catalog_tree import require_active
+from foundry_lite.application.services.workshop_bindings import require_bindings
 from foundry_lite.application.services.workshop_definitions import (
     KIND,
     SCHEMA,
@@ -111,6 +112,7 @@ def update_catalog(
     metadata: Payload = {**current["metadata"], "workshopVersioned": True}
     values: Payload = {"metadata": metadata, "updated_at": now}
     if published is not None:
+        require_bindings(published["definition"], is_publication=True)
         name = str(published["definition"]["name"]).strip()
         if not metadata.get("customName"):
             values["display_name"] = name

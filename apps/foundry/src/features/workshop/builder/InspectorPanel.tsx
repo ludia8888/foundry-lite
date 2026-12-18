@@ -85,6 +85,8 @@ import {
   type BuilderSelection,
 } from "./selection";
 
+import { SelectionInspector } from "./SelectionInspector";
+
 interface InspectorPanelProps {
   definition: AppDefinition;
   selection: BuilderSelection;
@@ -156,6 +158,7 @@ export function InspectorPanel({
             onPatch={patch}
           />
         ))}
+        <SelectionInspector widget={widget} definition={definition} patch={patch}/>
       </InspectorShell>
     );
   }
@@ -889,9 +892,10 @@ function WidgetField({
         actionViews,
         config.objectApiName ?? null,
       );
-      const selected = new Set(config.actionApiNames ?? []);
+      const selected = new Set(config.actionApiNames ?? options);
       return (
-        <Field label="사용자가 할 수 있는 일">
+        <fieldset className="space-y-1">
+          <legend className="text-[11px] font-medium text-[#404854]">사용자가 할 수 있는 일</legend>
           <div className="space-y-1 rounded border border-[#e4e9ed] p-2">
             {options.length === 0 ? (
               <p className="text-[11px] text-muted-foreground">
@@ -923,7 +927,7 @@ function WidgetField({
               })
             )}
           </div>
-        </Field>
+        </fieldset>
       );
     }
     case "properties": {

@@ -30,6 +30,7 @@ import { useWorkshopRuntimeDefinition } from "../runtime-application-context";
  */
 export type WidgetRuntimeProps = {
   widget: AppWidget;
+  ontologyVersion?: string;
   objectViewsByApiName: Record<string, FoundryLiteOntologyObjectView>;
   actionViews: readonly FoundryLiteOntologyActionView[];
 };

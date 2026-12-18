@@ -67,6 +67,14 @@ export type WidgetConfig = {
   actionApiName?: string | null;
   /** 다중 액션 apiName (buttonGroup). */
   actionApiNames?: string[];
+  /** 현재 행과 체크 목록은 서로 다른 표 출력이다. */
+  autoSelectFirst?: boolean;
+  enableMultiSelect?: boolean;
+  selectionOverlayId?: string | null;
+  actionSource?: { tableId: string; output: "active" | "selected" } | null;
+  actionLayout?: "inline" | "menu" | "split";
+  invalidActionDisplay?: "disabled" | "hidden";
+  successOverlayId?: string | null;
   /** 실행 전에 명시적인 사람 확인 단계를 보여줄 고위험 액션 apiName. */
   humanApprovalActionApiNames?: string[];
   /** 표시할 속성 apiName 목록 (테이블 컬럼 / 상세 속성 / 필터 대상). */

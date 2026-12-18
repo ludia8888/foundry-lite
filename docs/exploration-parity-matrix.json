@@ -313,6 +313,26 @@
       "id": "workshopObjectTable",
       "url": "https://www.palantir.com/docs/foundry/workshop-widgets/object-table",
       "contract": "Display records from an object set, configure columns, active object and selected objects, and link selections to other widgets."
+    },
+    {
+      "id": "workshopButtons",
+      "url": "https://www.palantir.com/docs/foundry/workshop-widgets/button-group",
+      "contract": "Compose buttons inline, in a menu or with a primary button and menu. Configure action triggers, conditional visibility and a following event on successful completion."
+    },
+    {
+      "id": "workshopUseActions",
+      "url": "https://www.palantir.com/docs/foundry/workshop/actions-use",
+      "contract": "Bind an object table output to the action target, present a form derived from the action, and check conditions before submission. The On click configuration screenshot specifies at most 500 objects when applying one single-object action to each member of a set."
+    },
+    {
+      "id": "workshopEvents",
+      "url": "https://www.palantir.com/docs/foundry/workshop/concepts-events",
+      "contract": "Open an overlay in response to a widget event and use data from other widgets."
+    },
+    {
+      "id": "workshopMounting",
+      "url": "https://www.palantir.com/docs/foundry/workshop/widget-display-optimization",
+      "contract": "A normal inactive tab unmounts its widgets. Optional eager mounting or persistence can change when selections and computation occur."
     }
   ],
   "capabilities": [
@@ -1791,6 +1811,82 @@
       "gaps": [
         "The request sharing scope, retry behavior and 10,000-row display cap are local design decisions. Multiple pages of data do not constitute a transactionally pinned historical data view.",
         "A saved version freezes the layout. Filtering and summaries use the authorized rows returned to the current runtime."
+      ]
+    },
+    {
+      "id": "workshop-table-outputs",
+      "publicBehavior": "Configure first-row activation, independent checked objects and an optional event on row activation. Bind a same-page table and an output of the same object type to the button group, and pick the button layout and unavailable state.",
+      "sourceIds": [
+        "workshopObjectTable",
+        "workshopButtons",
+        "workshopUseActions",
+        "workshopEvents",
+        "workshopMounting"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/lib/app-model.ts",
+        "apps/foundry/src/features/workshop/lib/action-bindings.ts",
+        "apps/foundry/src/features/workshop/lib/table-selection.ts",
+        "apps/foundry/src/features/workshop/lib/runtime-state.ts",
+        "apps/foundry/src/features/workshop/builder/SelectionInspector.tsx",
+        "apps/foundry/src/features/workshop/builder/InspectorPanel.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/DisplayWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/use-table-selection.ts",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionControls.tsx",
+        "apps/foundry/src/features/workshop/components/WorkshopToolbar.tsx",
+        "libs/foundry_lite/application/services/workshop_bindings.py",
+        "libs/foundry_lite/application/services/workshop_definitions.py",
+        "libs/foundry_lite/application/services/workshop_access.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-selection-flow.spec.ts",
+        "tests/integration/test_workshop_versions.py",
+        "tests/contracts/test_workshop_postgres_contract.py"
+      ],
+      "gaps": [
+        "Compared the public Flight Inbox and On click screenshots with a local order module at desktop and phone widths. Horizontal and vertical app chrome and editing panels still differ. The screenshots describe interactions, not a visual identity guarantee.",
+        "Only same-page object tables can be explicitly bound to a button group. Existing unbound details follow the most recently active typed object. Cross-page object-set variables, the complete event graph and opt-in widget mount policies are outside this path.",
+        "Filtering clears checks that leave the visible result. Layout versions retain the binding, never the runtime selection. Header and overlay sources and data above the local page read cap are not treated as complete checked targets."
+      ]
+    },
+    {
+      "id": "workshop-review-actions",
+      "publicBehavior": "Offer permitted work for a single active row or for a checked set. Fill the target from the table, show the action form, check the selected versions, run on explicit submission and open a configured drawer only after success.",
+      "sourceIds": [
+        "workshopUseActions",
+        "workshopButtons",
+        "workshopEvents",
+        "workshopObjectTable"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/RuntimeActionForm.tsx",
+        "apps/foundry/src/features/actions/lib/use-action-access.ts",
+        "apps/foundry/src/features/objects/components/GroupActionForm.tsx",
+        "apps/foundry/src/features/objects/hooks/use-group-action.ts",
+        "apps/foundry/src/features/objects/lib/action-selection.ts",
+        "apps/foundry/src/features/workshop/runtime/RuntimeMode.tsx",
+        "apps/foundry/src/features/workshop/runtime/page-objects.tsx",
+        "libs/foundry_lite/application/services/action_batch_validation.py",
+        "libs/foundry_lite/application/services/action_batch_service.py",
+        "libs/foundry_lite/application/services/action_apply_service.py",
+        "apps/api/foundry_lite_api/routers/actions.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-selection-flow.spec.ts",
+        "tests/e2e-foundry/object-group-actions-flow.spec.ts",
+        "tests/e2e-foundry/action-direct-flow.spec.ts",
+        "tests/integration/test_action_batch_apply.py",
+        "tests/integration/test_ontology_action_security.py",
+        "tests/unit/test_object_row_policies.py"
+      ],
+      "gaps": [
+        "A checked set uses the local reviewed atomic action route for 1 to 500 explicit targets and shared scalar parameters. The underlying general-purpose API has a separate limit. Multiple-object actions with functions, side effects, human confirmation or managed application scope are excluded.",
+        "The current row is shown read-only in the form. Per-parameter visibility, manually replacing the target and arbitrary button destinations or Boolean variable expressions are outside this implementation. The success event runs when the user closes a confirmed batch receipt.",
+        "Workshop preview does not execute changes. Managed applications retain the Pilot action path. Permission checks in the UI guide the user and the server authorizes writes, including a retry. This is not evidence of proprietary execution semantics or live deployment."
       ]
     }
   ]

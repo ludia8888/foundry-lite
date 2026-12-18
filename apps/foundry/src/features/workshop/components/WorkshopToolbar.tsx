@@ -1,3 +1,4 @@
+import { bindingIssue } from "../lib/action-bindings";
 import type { WorkshopModule } from "@foundry-lite/sdk";
 import {
   ChevronDown,
@@ -53,8 +54,9 @@ export function WorkshopToolbar({
     notice,
   } = editor;
   if (!record) return null;
+  const issue = bindingIssue(definition);
   const isDraft = record.headVersion !== record.publishedVersion;
-  const runnable = isRunnableApp(definition.page);
+  const runnable = !issue && isRunnableApp(definition.page);
   const beginSave = (publish: boolean) => {
     if (record.promptDescription) setModal({ kind: "save", publish });
     else void editor.send({ kind: "save", publish, description: "" });
@@ -152,7 +154,9 @@ export function WorkshopToolbar({
                 size="sm"
                 variant="outline"
                 className="flex-1 rounded text-xs sm:flex-none"
-                disabled={blocked || !maySave}
+                disabled={
+                  blocked || !maySave || (!!issue && record.autoPublish)
+                }
                 onClick={() => beginSave(false)}
               >
                 <Save />
@@ -162,7 +166,7 @@ export function WorkshopToolbar({
             <Button
               size="sm"
               className="flex-1 rounded bg-[#215db0] text-xs text-white hover:bg-[#184a90] sm:flex-none"
-              disabled={blocked || (!maySave && !isDraft)}
+              disabled={blocked || !!issue || (!maySave && !isDraft)}
               onClick={() =>
                 maySave
                   ? beginSave(true)
@@ -227,6 +231,17 @@ export function WorkshopToolbar({
           </button>
         ) : null}
       </div>
+      {issue && !isPreview && (
+        <div
+          role="alert"
+          className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-950"
+        >
+          {issue}{" "}
+          {record.autoPublish
+            ? "자동 게시를 끄면 초안으로 저장할 수 있습니다."
+            : "연결을 고친 뒤 게시할 수 있습니다."}
+        </div>
+      )}
       {!modal && (error || conflict || pending) ? (
         <div
           role="alert"

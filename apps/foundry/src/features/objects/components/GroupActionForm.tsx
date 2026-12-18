@@ -28,7 +28,7 @@ type Props = {
   view: View;
   rows: GenericObject[];
   selected: boolean;
-  close: (refresh: boolean) => void;
+  close: (refresh: boolean, applied: boolean) => void;
 };
 
 export function GroupActionForm({
@@ -50,7 +50,7 @@ export function GroupActionForm({
   const needsRefresh =
     !!(state.submitted && !state.retry && !state.finished && !busy) || blocked;
   const cancel = () => {
-    if (!busy) close(!!state.submitted || blocked);
+    if (!busy) close(!!state.submitted || blocked, finished);
   };
   let warning: string | null = null;
   if (state.reviewError)

@@ -1,3 +1,4 @@
+import { activeIdFor } from "../../lib/table-selection";
 import type { GenericObject } from "@foundry-lite/sdk";
 import { ChevronLeft, ChevronRight, Route, TableProperties } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -46,10 +47,10 @@ export function KanbanWidget(props: WidgetRuntimeProps) {
                 <button
                   key={object.objectId}
                   type="button"
-                  onClick={() => dispatch({ type: "selectObject", objectId: object.objectId })}
+                  onClick={() => dispatch({ type: "selectObject", objectType: object.objectType, objectId: object.objectId })}
                   className={cn(
                     "w-full rounded-lg border bg-white p-3 text-left shadow-[0_1px_2px_rgba(15,23,42,.05)] transition hover:-translate-y-px hover:border-[var(--workshop-accent)]",
-                    state.selectedObjectId === object.objectId ? "border-[var(--workshop-accent)] ring-2 ring-[var(--workshop-accent-soft)]" : "border-[var(--workshop-line)]",
+                    activeIdFor(state,objectApiName) === object.objectId ? "border-[var(--workshop-accent)] ring-2 ring-[var(--workshop-accent-soft)]" : "border-[var(--workshop-line)]",
                   )}
                 >
                   <strong className="block truncate text-[13px] text-[var(--workshop-ink)]">{businessObjectTitle(object, objectView, definition.presentation)}</strong>
@@ -137,7 +138,7 @@ export function CalendarWidget(props: WidgetRuntimeProps) {
                 <div className="text-[10px] font-semibold">{day.getDate()}</div>
                 <div className="mt-1 space-y-1">
                   {items.slice(0, 3).map((item) => (
-                    <button key={item.object.objectId} type="button" onClick={() => dispatch({ type: "selectObject", objectId: item.object.objectId })} className="block w-full truncate rounded bg-[var(--workshop-accent-soft)] px-1.5 py-1 text-left text-[9px] font-medium text-[var(--workshop-accent)] hover:ring-1 hover:ring-[var(--workshop-accent)]">
+                    <button key={item.object.objectId} type="button" onClick={() => dispatch({ type: "selectObject", objectType: item.object.objectType, objectId: item.object.objectId })} className="block w-full truncate rounded bg-[var(--workshop-accent-soft)] px-1.5 py-1 text-left text-[9px] font-medium text-[var(--workshop-accent)] hover:ring-1 hover:ring-[var(--workshop-accent)]">
                       {businessObjectTitle(item.object, objectView, definition.presentation)}
                     </button>
                   ))}

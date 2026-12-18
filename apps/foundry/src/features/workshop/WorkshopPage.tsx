@@ -183,6 +183,7 @@ function ModulePage({
               ":" +
               (editable ? (selectedVersion ?? "draft") : "published")
             }
+            ontologyVersion={workspace.catalog?.ontologyVersionId}
             isPreview={previewOnly}
             applicationId={managed}
             definition={active}

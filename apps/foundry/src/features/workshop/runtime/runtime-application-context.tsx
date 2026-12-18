@@ -1,8 +1,10 @@
 import { createContext, type ReactNode, useContext } from "react";
 
+import type { useActionAccess } from "../../actions/lib/use-action-access";
 import type { AppDefinition } from "../lib/app-model";
 
 type WorkshopRuntimeContextValue = {
+  access: ReturnType<typeof useActionAccess>;
   isPreview: boolean;
   applicationId: string | null;
   definition: AppDefinition;
@@ -14,21 +16,29 @@ const WorkshopRuntimeApplicationContext =
 export function WorkshopRuntimeApplicationProvider({
   applicationId,
   definition,
+  access,
   isPreview = false,
   children,
 }: {
   applicationId: string | null;
   definition: AppDefinition;
   isPreview?: boolean;
+  access: ReturnType<typeof useActionAccess>;
   children: ReactNode;
 }) {
   return (
     <WorkshopRuntimeApplicationContext.Provider
-      value={{ applicationId, definition, isPreview }}
+      value={{ applicationId, definition, isPreview, access }}
     >
       {children}
     </WorkshopRuntimeApplicationContext.Provider>
   );
+}
+
+export function useWorkshopActionAccess() {
+  const context = useContext(WorkshopRuntimeApplicationContext);
+  if (!context) throw new Error("Workshop action context is missing");
+  return context.access;
 }
 
 export function useWorkshopPreview(): boolean {

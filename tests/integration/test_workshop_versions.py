@@ -260,3 +260,104 @@ def test_interactive_sessions_and_tenant_isolation_are_required(api: TestClient,
         foundry.workshop.get_module(REF, ctx=RequestContext(application_id="machine"))
     write(api, SAVE, "mistyped", {**save(1), "expectedRevision": "1"}, status=422)
     assert api.get(BASE).json()["revision"] == 1
+
+
+def _orders_ui(request: dict, *, output: str = "selected") -> tuple[dict, dict]:
+    layout = request.get("metadata", request)["definition"]
+    table = {"objectApiName": "Order", "autoSelectFirst": False, "enableMultiSelect": True}
+    button = {
+        "objectApiName": "Order",
+        "actionSource": {"tableId": "inbox", "output": output},
+        "actionLayout": "split",
+        "invalidActionDisplay": "disabled",
+        "successOverlayId": "detail",
+    }
+    layout["overlays"] = [{"id": "detail", "name": "Details", "sections": []}]
+    layout["page"]["sections"][0]["widgets"] = [
+        {"id": "inbox", "kind": "objectTable", "config": table},
+        {"id": "actions", "kind": "buttonGroup", "config": button},
+    ]
+    return table, button
+
+
+def test_checked_and_active_outputs_are_versioned_without_runtime_membership(
+    api: TestClient, foundry: FoundryLite
+) -> None:
+    body = publication()
+    _, button = _orders_ui(body)
+    receipt = write(api, REGISTER, "publish", body)
+    assert write(api, REGISTER, "publish", body) == receipt
+    current = api.get(BASE + "?published=true").json()
+    config = current["definition"]["page"]["sections"][0]["widgets"][1]["config"]
+    assert config == button
+    new = save(1)
+    table, _ = _orders_ui(new, output="active")
+    table["enableMultiSelect"] = False
+    write(api, SAVE, "draft", new)
+    write(api, SAVE + "/2/publish", "version-2", {"expectedRevision": 2})
+    after = api.get(BASE + "?published=true").json()
+    assert after["publishedVersion"] == 2
+    assert after["definition"]["pages"][0]["sections"][0]["widgets"][1]["config"]["actionSource"]["output"] == "active"
+    evidence(foundry, ["save_and_publish", "save", "publish"])
+
+
+@pytest.mark.parametrize("problem", ["wrong-type", "missing", "single", "other-page", "ambiguous", "missing-overlay"])
+def test_invalid_targets_can_be_repaired_in_drafts_but_never_published(
+    api: TestClient, foundry: FoundryLite, problem: str
+) -> None:
+    write(api, REGISTER, "first", publication())
+    pending = save(1)
+    table, button = _orders_ui(pending)
+    layout = pending["definition"]
+    widgets = layout["page"]["sections"][0]["widgets"]
+    if problem == "wrong-type":
+        table["objectApiName"] = "Customer"
+    elif problem == "missing":
+        widgets.pop(0)
+    elif problem == "single":
+        table["enableMultiSelect"] = False
+    elif problem == "other-page":
+        page = {"id": "two", "name": "Two", "sections": [{"id": "another", "widgets": [widgets.pop(0)]}]}
+        layout["pages"].append(page)
+    elif problem == "ambiguous":
+        layout["page"]["sections"].append({"id": "second", "widgets": [widgets[0]]})
+    else:
+        button["successOverlayId"] = "removed"
+    write(api, SAVE, "draft", pending)
+    write(api, SAVE + "/2/publish", "bad", {"expectedRevision": 2}, status=400)
+    assert api.get(BASE).json()["revision"] == 2
+    assert api.get(BASE + "?published=true").json()["publishedVersion"] == 1
+    write(api, BASE + "/settings", "auto", {"expectedRevision": 2, "autoPublish": True, "promptDescription": False})
+    write(api, SAVE + "/2/restore", "bad-copy", {"expectedRevision": 3}, status=400)
+    write(api, SAVE, "bad-save", {**pending, "expectedRevision": 3}, status=400)
+    retry = publication(3)
+    retry["metadata"]["definition"] = layout
+    write(api, REGISTER, "bad-direct", retry, status=400)
+    assert api.get(BASE).json()["headVersion"] == 2
+    assert api.get(BASE).json()["revision"] == 3
+    fixed = publication(3)
+    _orders_ui(fixed)
+    assert write(api, REGISTER, "bad-direct", fixed)["publishedVersion"] == 3
+    evidence(foundry, ["save_and_publish", "save", "settings", "save_and_publish"])
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("actionSource", {"tableId": "inbox", "output": "selected", "objectIds": ["hidden"]}),
+        ("actionSource", {"tableId": "inbox", "output": "all"}),
+        ("actionSource", {"tableId": [], "output": "selected"}),
+        ("actionSource", "inbox"),
+        ("invalidActionDisplay", 3),
+        ("actionLayout", []),
+        ("enableMultiSelect", "false"),
+        ("autoSelectFirst", 1),
+    ],
+)
+def test_malformed_selection_contract_does_not_create_a_module(api: TestClient, field: str, value: object) -> None:
+    body = save()
+    table, button = _orders_ui(body)
+    target = table if field in table else button
+    target[field] = value
+    write(api, SAVE, "bad", body, status=400)
+    assert api.get(BASE).json()["headVersion"] == 0

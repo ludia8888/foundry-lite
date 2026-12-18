@@ -1,17 +1,31 @@
 import type { GenericObject } from "@foundry-lite/sdk";
-import {
-  Check,
-  ChevronDown,
-  Pencil,
-  Play,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import type {
+  FoundryLiteOntologyActionView as Action,
+  FoundryLiteOntologyObjectView as View,
+} from "@foundry-lite/sdk/react";
 import { useState } from "react";
-
-import { cn } from "@/lib/utils";
-
-import { businessActionName, businessObjectTypeName } from "../../lib/business-display";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { GroupActionForm } from "../../../objects/components/GroupActionForm";
+import { groupActionReason } from "../../../objects/lib/action-selection";
+import { humanActions, sourceTable } from "../../lib/action-bindings";
+import { activeIdFor } from "../../lib/table-selection";
+import { ActionControls, type ButtonOption } from "./ActionControls";
+import {
+  useWorkshopPreview,
+  useWorkshopActionAccess,
+  useWorkshopRuntimeApplicationId,
+} from "../runtime-application-context";
+import {
+  businessActionName,
+  businessObjectTitle,
+  businessObjectTypeName,
+} from "../../lib/business-display";
 import { useRuntimeDispatch, useRuntimeState } from "../../lib/runtime-state";
 import { actionsForObject } from "../../lib/ontology-context";
 import { RuntimeActionForm } from "../RuntimeActionForm";
@@ -52,15 +66,29 @@ export function ActionFormWidget(props: WidgetRuntimeProps) {
 
   if (!objectApiName) return MISSING_OBJECT;
 
-  const object = selectedObjectFrom(allObjects, state.selectedObjectId);
+  const object = selectedObjectFrom(
+    allObjects,
+    activeIdFor(state, objectApiName),
+  );
 
   return (
     <WidgetFrame
-      title={widget.config.title || (actionView ? businessActionName(actionView.apiName, actionView, definition.presentation) : "업무 처리")}
+      title={
+        widget.config.title ||
+        (actionView
+          ? businessActionName(
+              actionView.apiName,
+              actionView,
+              definition.presentation,
+            )
+          : "업무 처리")
+      }
       className="min-h-[200px]"
       bodyClassName="p-3"
     >
-      {!actionView ? (
+      {!actionView ||
+      actionView.targetObjectApiName !== objectApiName ||
+      !actionView.isEnabled ? (
         <WidgetPlaceholder
           label="실행할 업무가 정해지지 않았습니다"
           hint="누가 어떤 일을 할 수 있어야 하는지 AI FDE에게 알려주세요."
@@ -75,115 +103,256 @@ export function ActionFormWidget(props: WidgetRuntimeProps) {
           key={`${actionView.apiName}:${object.objectId}`}
           actionView={actionView}
           targetObject={object}
+          targetView={objectViewFor(props, objectApiName)}
           onApplied={() => dispatch({ type: "bumpData" })}
           onCancel={() => dispatch({ type: "selectObject", objectId: null })}
-          requiresHumanConfirmation={widget.config.humanApprovalActionApiNames?.includes(actionView.apiName) === true}
+          requiresHumanConfirmation={humanActions(definition).has(
+            actionView.apiName,
+          )}
         />
       )}
     </WidgetFrame>
   );
 }
 
-/** 액션 이름으로 버튼 intent 색·아이콘을 추론 (Palantir 컬러 관례). */
-function actionButtonStyle(apiName: string): { bg: string; icon: LucideIcon } {
-  const name = apiName.toLowerCase();
-  if (/approve|resolve|confirm|complete|activate|accept|assign/.test(name))
-    return { bg: "bg-[#238551] hover:bg-[#1c7048]", icon: Check };
-  if (/reject|delete|cancel|remove|deactivate|purge|discard/.test(name))
-    return { bg: "bg-[#cd4246] hover:bg-[#b83a3e]", icon: X };
-  if (/adjust|edit|modify|update|change|revise/.test(name))
-    return { bg: "bg-[#c87619] hover:bg-[#ad6614]", icon: Pencil };
-  return { bg: "bg-[#2d72d2] hover:bg-[#215db0]", icon: Play };
+type Launch = {
+  action: Action;
+  rows: GenericObject[];
+  view: View;
+  version?: string;
+  batch: boolean;
+  confirmation: boolean;
+};
+
+function useTargets({ widget }: WidgetRuntimeProps) {
+  const { config } = widget;
+  const definition = useWorkshopRuntimeDefinition();
+  const state = useRuntimeState();
+  const type = config.objectApiName ?? null;
+  const source = config.actionSource;
+  const table = sourceTable(definition, widget);
+  const { objects, allObjects } = useWidgetObjects(
+    type,
+    table?.config.variableFilters,
+  );
+  const output = table ? state.tables.get(table.id) : null;
+  const mounted = !!output && output.objectType === type;
+  const batch = source?.output === "selected";
+  const id = source ? (output?.active ?? null) : activeIdFor(state, type);
+  const rows = source
+    ? mounted
+      ? objects.filter((row) =>
+          batch ? output.checked.has(row.objectId) : row.objectId === id,
+        )
+      : []
+    : allObjects.filter((row) => row.objectId === id);
+  const count = batch ? (output?.checked.size ?? 0) : id ? 1 : 0;
+  let reason: string | null = null;
+  if (source && !table) reason = "처리할 대상과 표의 연결을 확인하세요.";
+  else if (source && !mounted) reason = "연결된 표를 먼저 여세요.";
+  else if (count !== rows.length)
+    reason = "표의 대상이 변경되었습니다. 다시 선택하세요.";
+  else if (!rows.length)
+    reason = batch ? "표에서 처리할 항목을 체크하세요." : "처리할 행을 여세요.";
+  else if (count > 500)
+    reason = "한 번에 500건까지 처리할 수 있습니다. 체크한 항목을 줄여 주세요.";
+  return { rows, reason, batch, table };
 }
 
-/** 버튼 그룹: 선택 객체에 실행 가능한 액션 버튼들. 클릭 시 인라인 폼 전개. */
+function SingleAction({
+  launch,
+  close,
+}: {
+  launch: Launch;
+  close: (refresh: boolean, applied: boolean) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const { action, rows, confirmation } = launch;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) close(false, false);
+      }}
+    >
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[520px]">
+        <DialogHeader>
+          <DialogTitle>{action.displayName}</DialogTitle>
+          <DialogDescription>
+            현재 행 한 건에 적용합니다. 제출 전에 대상과 값을 확인하세요.
+          </DialogDescription>
+        </DialogHeader>
+        <RuntimeActionForm
+          actionView={action}
+          targetObject={rows[0]}
+          targetView={launch.view}
+          onApplied={() => close(true, true)}
+          onCancel={() => close(false, false)}
+          onBusyChange={setBusy}
+          requiresHumanConfirmation={confirmation}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ButtonForm({
+  launch,
+  close,
+}: {
+  launch: Launch;
+  close: (refresh: boolean, applied: boolean) => void;
+}) {
+  if (!launch.batch) return <SingleAction launch={launch} close={close} />;
+  return (
+    <GroupActionForm
+      action={launch.action}
+      view={launch.view}
+      rows={launch.rows}
+      version={launch.version}
+      selected
+      close={close}
+    />
+  );
+}
+
+function configuredActions(props: WidgetRuntimeProps, objectType: string) {
+  const { actionApiNames } = props.widget.config;
+  // Only older definitions with no list opt in to discovery. An explicit empty list means no buttons.
+  const names =
+    actionApiNames ?? actionsForObject(props.actionViews, objectType);
+  return Array.from(new Set(names))
+    .map((name) => actionViewFor(props, name))
+    .filter((view): view is Action => view?.targetObjectApiName === objectType);
+}
+
+function batchBlock(batch: boolean, preview: boolean, managed: boolean) {
+  if (!batch) return null;
+  if (preview) return "편집 미리보기에서는 일괄 처리를 실행할 수 없습니다.";
+  if (managed) return "이 업무 앱에서는 승인 절차에 따라 한 건씩 처리하세요.";
+  return null;
+}
+
+/** A form holds the exact visible row versions that the user clicked. A fresh query must not silently replace them. */
 export function ButtonGroupWidget(props: WidgetRuntimeProps) {
-  const { widget } = props;
-  const objectApiName = widget.config.objectApiName ?? null;
-  const { allObjects } = useWidgetObjects(objectApiName);
-  const objectView = objectViewFor(props, objectApiName);
-  const state = useRuntimeState();
-  const dispatch = useRuntimeDispatch();
+  const { widget, ontologyVersion: version } = props;
+  const { config } = widget;
+  const objectType = config.objectApiName ?? null;
+  const view = objectViewFor(props, objectType);
   const definition = useWorkshopRuntimeDefinition();
-  const [activeAction, setActiveAction] = useState<string | null>(null);
+  const dispatch = useRuntimeDispatch();
+  const preview = useWorkshopPreview();
+  const managed = !!useWorkshopRuntimeApplicationId();
+  const access = useWorkshopActionAccess();
+  const [launch, setLaunch] = useState<Launch | null>(null);
+  const { rows, reason, batch, table } = useTargets(props);
 
-  if (!objectApiName) return MISSING_OBJECT;
-
-  const configured =
-    widget.config.actionApiNames && widget.config.actionApiNames.length > 0
-      ? widget.config.actionApiNames
-      : actionsForObject(props.actionViews, objectApiName);
-  const actionViews = configured
-    .map((apiName) => actionViewFor(props, apiName))
-    .filter((view): view is NonNullable<typeof view> => view !== null);
-
-  const object = selectedObjectFrom(allObjects, state.selectedObjectId);
-  const activeView = actionViews.find((view) => view.apiName === activeAction);
-
+  if (!objectType || !view) return MISSING_OBJECT;
+  const confirm = humanActions(definition);
+  const stale = access.data?.stale;
+  const status = stale
+    ? "작업 설정이 바뀌었습니다. 앱을 다시 여세요."
+    : access.error
+      ? "실행 권한을 확인할 수 없습니다."
+      : access.isLoading || access.isRefreshing
+        ? "실행 권한 확인 중…"
+        : null;
+  const block = reason || batchBlock(batch, preview, managed) || status;
+  const options: ButtonOption[] = configuredActions(props, objectType).map(
+    (action) => {
+      const denied =
+        !action.isEnabled ||
+        (!managed && !preview && !access.data?.allowed.has(action.apiName));
+      const restriction = batch
+        ? confirm.has(action.apiName)
+          ? "사람의 확인이 필요한 작업은 한 건씩 처리하세요."
+          : groupActionReason(action)
+        : null;
+      return {
+        action,
+        name: businessActionName(
+          action.apiName,
+          action,
+          definition.presentation,
+        ),
+        reason:
+          block || (denied ? "이 작업을 실행할 권한이 없습니다." : restriction),
+      };
+    },
+  );
+  const visible = options.filter(
+    (item) => !item.reason || config.invalidActionDisplay !== "hidden",
+  );
+  const hint =
+    block ||
+    (options.length && options.every((item) => item.reason)
+      ? options[0].reason
+      : null);
+  function open(action: Action) {
+    if (
+      !view ||
+      !options.some((item) => item.action === action && !item.reason)
+    )
+      return;
+    setLaunch({
+      action,
+      rows,
+      view,
+      version,
+      batch,
+      confirmation: confirm.has(action.apiName),
+    });
+  }
+  function close(refresh: boolean, applied: boolean) {
+    setLaunch(null);
+    if (refresh) dispatch({ type: "bumpData" });
+    if (applied && config.successOverlayId)
+      dispatch({ type: "openOverlay", overlayId: config.successOverlayId });
+  }
+  const label =
+    table?.config.title ||
+    businessObjectTypeName(objectType, view, definition.presentation);
   return (
     <WidgetFrame
-      title={widget.config.title || "다음 업무"}
-      subtitle={objectView ? businessObjectTypeName(objectView.apiName, objectView, definition.presentation) : undefined}
-      className="min-h-[120px]"
-      bodyClassName="p-3 space-y-3"
+      title={config.title || "다음 업무"}
+      bodyClassName="p-3 space-y-2.5"
     >
-      {actionViews.length === 0 ? (
+      <div
+        role="status"
+        className="flex flex-wrap items-center gap-1.5 text-xs"
+      >
+        <span className="truncate font-medium text-slate-600">{label}</span>
+        <span className="rounded bg-blue-50 px-2 py-1 font-semibold text-blue-900">
+          {batch
+            ? "체크한 항목 " + rows.length + "건"
+            : rows[0]
+              ? "현재 행 · " +
+                businessObjectTitle(rows[0], view, definition.presentation)
+              : "현재 행 없음"}
+        </span>
+      </div>
+      {!options.length ? (
         <WidgetPlaceholder label="지금 실행할 수 있는 업무가 없습니다" />
       ) : (
-        <div className="flex flex-wrap gap-2">
-          {actionViews.map((view) => {
-            const isActive = view.apiName === activeAction;
-            const style = actionButtonStyle(view.apiName);
-            const Icon = style.icon;
-            return (
-              <button
-                key={view.apiName}
-                type="button"
-                disabled={!object}
-                onClick={() =>
-                  setActiveAction((current) =>
-                    current === view.apiName ? null : view.apiName,
-                  )
-                }
-                className={cn(
-                  "flex min-h-10 items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-bold text-white shadow-sm",
-                  style.bg,
-                  isActive && "ring-2 ring-[#1c2127]/25 ring-offset-1",
-                  !object && "cursor-not-allowed opacity-40",
-                )}
-              >
-                <Icon className="size-3.5" strokeWidth={2.5} />
-                {businessActionName(view.apiName, view, definition.presentation)}
-                <ChevronDown
-                  className={cn(
-                    "size-3 transition-transform",
-                    isActive && "rotate-180",
-                  )}
-                />
-              </button>
-            );
-          })}
-        </div>
+        <ActionControls
+          options={visible}
+          layout={config.actionLayout}
+          onClick={open}
+        />
       )}
-      {!object ? (
-        <p className="text-[12px] leading-5 text-muted-foreground">
-          목록에서 처리할 업무를 선택하면 가능한 다음 행동이 활성화됩니다.
-        </p>
-      ) : activeView ? (
-        <div className="rounded-xl bg-[var(--workshop-subtle)] p-3.5">
-          <RuntimeActionForm
-            key={`${activeView.apiName}:${object.objectId}`}
-            actionView={activeView}
-            targetObject={object}
-            onApplied={() => {
-              dispatch({ type: "bumpData" });
-              setActiveAction(null);
-            }}
-            onCancel={() => setActiveAction(null)}
-            requiresHumanConfirmation={widget.config.humanApprovalActionApiNames?.includes(activeView.apiName) === true}
-          />
-        </div>
-      ) : null}
+      {hint && (
+        <p className="text-xs leading-5 text-muted-foreground">{hint}</p>
+      )}
+      {access.error && (
+        <button
+          type="button"
+          className="text-xs font-semibold text-blue-700"
+          onClick={() => void access.reload()}
+        >
+          권한 다시 확인
+        </button>
+      )}
+      {launch && <ButtonForm launch={launch} close={close} />}
     </WidgetFrame>
   );
 }

@@ -1,3 +1,4 @@
+import { activeIdFor } from "../../lib/table-selection";
 import type { GenericObject } from "@foundry-lite/sdk";
 import type { FoundryLiteOntologyObjectView } from "@foundry-lite/sdk/react";
 
@@ -374,9 +375,9 @@ export function TimelineWidget(props: WidgetRuntimeProps) {
             object={object}
             objectView={objectView}
             dateProp={dateProp}
-            isSelected={state.selectedObjectId === object.objectId}
+            isSelected={activeIdFor(state,objectApiName) === object.objectId}
             onSelect={() =>
-              dispatch({ type: "selectObject", objectId: object.objectId })
+              dispatch({ type: "selectObject", objectType: object.objectType, objectId: object.objectId })
             }
           />
         ))}
