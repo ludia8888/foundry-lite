@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 from foundry_lite.application.foundry import FoundryLite
@@ -9,9 +11,9 @@ from foundry_lite.domain.context import demo_admin_context
 from foundry_lite.infrastructure import schema as db
 from foundry_lite_api import runtime
 from foundry_lite_api.main import app
-from sqlalchemy import select
+from sqlalchemy import Connection, select
 
-from tests.conftest import prepare_indexed_demo
+from tests.conftest import DEMO_ROOT, prepare_indexed_demo
 from tests.integration.test_code_repositories import AUTHOR, BASE, FILE, MAIN, REVIEWER, branch, commit, post, propose
 
 SECOND = {
@@ -75,6 +77,7 @@ def test_branch_only_chain_builds_exactly_once_and_explores_without_serving_writ
     assert api.get(path, headers={"X-Roles": "viewer"}).status_code == 403
     assert api.get(path.replace(url, BASE + "/wrong")).status_code == 404
     with foundry.engine.begin() as conn:
+        assert isinstance(conn, Connection)
         for table in (db.audit_events, db.outbox_events):
             events = conn.execute(select(table).where(table.c.event_type == "code.built")).mappings().all()
             assert len(events) == 1
@@ -197,3 +200,44 @@ def test_a_sample_cannot_override_a_failed_full_build(api: TestClient) -> None:
     assert post(api, url + "/builds", head)["status"] == "failed"
     post(api, url + "/checks", head, status=409)
     assert api.get(url).json()["checks"][0]["status"] == "failed"
+
+
+def test_compare_only_complete_authorized_pairs_and_their_pinned_inputs(
+    api: TestClient, foundry: FoundryLite, tmp_path: Path
+) -> None:
+    url, base = branch(api)
+    original = api.get(MAIN).json()
+    proposed = {k: original[k] for k in ("apiName", "inputs", "outputDatasetRef", "mode", "checks")}
+    sql = original["sql"].replace("order_id,", "order_id, 1 as marker,") + "\nwhere order_id <> 'O-1001'"
+    head = commit(api, url, base, {**proposed, "sql": sql, "message": "Filter one order and add a column"})
+    receipt = post(api, url + "/builds", head)
+    path = url + "/builds/" + receipt["resourceId"]
+    query = {"source": "output", "name": "clean_orders", "key": "order_id"}
+    response = api.get(path + "/compare", params=query, headers=REVIEWER)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["counts"] == {"added": 0, "removed": 1, "modified": 2, "same": 0}
+    assert body["changes"][0]["key"] == "O-1001"
+    assert body["changes"][1]["after"] == {"marker": 1}
+    assert body["changes"][1]["before"] == {}
+    assert "manifestUri" not in response.text
+    assert api.get(path + "/compare", params=query, headers={"X-Roles": "data_engineer"}).status_code == 403
+    assert api.get(path + "/compare", params=query, headers={"X-Tenant-ID": "elsewhere"}).status_code == 404
+    assert api.get(path + "/compare", params={**query, "key": "marker"}).status_code == 400
+    assert api.get(path + "/compare", params={**query, "key": "customer_id"}).status_code == 400
+    source = {"source": "input", "name": "raw.erp_orders", "key": "order_id"}
+    assert api.get(path + "/compare", params={**source, "name": "clean.customers"}).status_code == 404
+    now = api.get(path + "/compare", params=source).json()
+    assert now["counts"]["same"] == 3 and not now["changes"]
+    assert now["beforeVersion"] == now["afterVersion"]
+    assert api.get(MAIN).json() == original
+
+    updated = tmp_path / "orders.csv"
+    updated.write_text((DEMO_ROOT / "data" / "orders.csv").read_text().replace("1200.0", "1500.0"))
+    foundry.datasets.upload_csv("raw.erp_orders", updated, ctx=demo_admin_context())
+    assert api.get(path).json()["changedInputs"] == ["raw.erp_orders"]
+    changed = api.get(path + "/compare", params=source).json()
+    assert changed["beforeVersion"] == now["beforeVersion"] != changed["afterVersion"]
+    assert changed["changes"][0]["columns"] == ["amount"]
+    assert changed["counts"]["modified"] == 1
+    assert api.get(path + "/compare", params=query).json() == body

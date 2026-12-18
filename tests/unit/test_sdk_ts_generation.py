@@ -559,6 +559,7 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
         "impact",
         "build",
         "getBuild",
+        "compareRows",
         "exploreOutput",
         "createBranch",
         "commit",

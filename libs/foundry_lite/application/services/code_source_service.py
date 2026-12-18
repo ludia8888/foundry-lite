@@ -114,12 +114,7 @@ class CodeSourceService(CoreService):
             if not tree or self.dataset_registry_service.find_dataset(ref, ctx=ctx):
                 self.dataset_registry_service.get_serving_version(ref, ctx=ctx)
                 continue
-            local = [f for f in tree.values() if f["row"]["output_dataset_ref"] == ref]
-            if len(local) != 1:
-                raise NotFound("input has no unique branch producer")
-            if ref in trail or len(trail) >= 30:
-                raise ValidationFailed("branch dependencies are cyclic or too deep")
-            self._accessible_source(ctx, local[0], tree, (*trail, ref), checked)
+            self._accessible_source(ctx, _producer(tree, ref, trail), tree, (*trail, ref), checked)
             checked.add(ref)
 
     def _prepare_file(self, session: CodeSession, head: CodeCommitRow, change: FileChange) -> CodeFileSnapshot:
@@ -206,3 +201,12 @@ def _validate_definition(change: FileChange) -> None:
         raise ValidationFailed("output cannot also be an input")
     _dataset_ref_parts(change.output_dataset_ref)
     validate_sql_transform_uses_declared_inputs(change.sql)
+
+
+def _producer(tree: SourceTree, ref: str, trail: tuple[str, ...]) -> CodeFileSnapshot:
+    local = [f for f in tree.values() if f["row"]["output_dataset_ref"] == ref]
+    if len(local) != 1:
+        raise NotFound("input has no unique branch producer")
+    if ref in trail or len(trail) >= 30:
+        raise ValidationFailed("branch dependencies are cyclic or too deep")
+    return local[0]

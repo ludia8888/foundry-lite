@@ -6,6 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Header, Query, Request
 from foundry_lite.application.ports.compute_adapter import DatasetExplorationResult
+from foundry_lite.application.services.code_build_comparison import Comparison
 from foundry_lite.application.services.code_build_plans import BuildChoice
 from foundry_lite.application.services.code_commands import (
     BranchStart,
@@ -125,6 +126,21 @@ def explore_branch_build(
         return runtime.foundry.code.query_output(
             branch_id, build_id, payload.version, payload.as_query(), ctx=_ctx(request)
         )
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.get("/api/code/branches/{branch_id}/builds/{build_id}/compare")
+def compare_branch_rows(
+    request: Request,
+    branch_id: str,
+    build_id: str,
+    source: Literal["input", "output"],
+    name: str = Query(min_length=1, max_length=200),
+    key: str = Query(min_length=1, max_length=256),
+) -> Payload:
+    try:
+        return runtime.foundry.code.compare_rows(branch_id, build_id, Comparison(source, name, key), ctx=_ctx(request))
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
 

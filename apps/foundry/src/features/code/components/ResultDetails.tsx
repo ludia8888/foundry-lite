@@ -5,6 +5,7 @@ import {
   Table2,
   FileCode2,
   Columns3,
+  Rows3,
   Database,
   CheckCircle2,
 } from "lucide-react";
@@ -12,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { datasetPreviewHref } from "../code-model";
 import { schemaDelta, type ImpactRow } from "../impact-model";
 import { shortId } from "../use-review-workspace";
+import { RowComparison } from "./RowComparison";
 import { BuildPreview } from "./BuildPreview";
 import { FileReview } from "./FileReview";
 import type { RepoProps } from "./RepositoryNavigation";
@@ -127,6 +129,7 @@ export function ResultDetails({
   const checks = head?.checks;
   const sections = [
     { id: "schema", name: "열 비교", icon: Columns3 },
+    { id: "rows", name: "행 비교", icon: Rows3, disabled: !head && !base },
     { id: "head", name: "변경 후 데이터", icon: Table2, disabled: !head },
     { id: "base", name: "분기 기준 데이터", icon: Table2, disabled: !base },
     { id: "code", name: "코드", icon: FileCode2 },
@@ -152,6 +155,7 @@ export function ResultDetails({
         ))}
       </nav>
       {tab === "schema" && <SchemaComparison row={row} />}
+      {tab === "rows" && build && <RowComparison row={row} build={build} />}
       {output && build && (
         <BuildPreview key={output.versionId} output={output} build={build} />
       )}

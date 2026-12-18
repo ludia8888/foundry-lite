@@ -1215,6 +1215,18 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "code.compareRows",
+      "route": "GET /api/code/branches/{branch_id}/builds/{build_id}/compare",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.compareRows",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Compare keyed rows from both outputs of one build or a pinned input and its current version.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "code.exploreOutput",
       "route": "POST /api/code/branches/{branch_id}/builds/{build_id}/explore",
       "productArea": "pipeline-builder",

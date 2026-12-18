@@ -56,15 +56,18 @@ class CodeReviewService(CoreService):
 
     def _validate_line(self, s: CodeSession, review: CodeReview, head: CodeCommitRow, names: list[str]) -> None:
         if review.kind in {"approve_file", "reject_file"}:
-            if not review.api_name or review.api_name not in names or review.line_number is not None:
+            if review.api_name not in names or review.line_number is not None:
                 raise ValidationFailed("select one changed file for review")
             return
         if review.api_name is None and review.line_number is None:
             return
-        if review.kind != "comment" or review.api_name not in names or not review.api_name:
+        if review.kind != "comment" or review.api_name not in names or review.api_name is None:
             raise ValidationFailed("only changed files accept a line comment")
-        source = self.code_source_service._accessible_source(s.ctx, head["files"][review.api_name], head["files"])
-        if review.line_number is None or not 1 <= review.line_number <= len(source.split("\n")):
+        self._validate_comment_line(s, head, review.api_name, review.line_number)
+
+    def _validate_comment_line(self, s: CodeSession, head: CodeCommitRow, name: str, line: int | None) -> None:
+        source = self.code_source_service._accessible_source(s.ctx, head["files"][name], head["files"])
+        if line is None or not 1 <= line <= len(source.split("\n")):
             raise ValidationFailed("review line does not exist")
 
     def _require_checks(self, s: CodeSession, head: CodeCommitRow, names: list[str]) -> None:

@@ -18,6 +18,7 @@ from sqlglot.errors import SqlglotError
 from sqlglot.optimizer.scope import traverse_scope
 
 from foundry_lite.application.ports.compute_adapter import (
+    InputFilePaths,
     SqlPreviewColumn,
     SqlPreviewPage,
     SqlPreviewPlan,
@@ -143,15 +144,20 @@ def execute_projected_sql(plan: SqlTransformPlan) -> None:
             if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
                 raise ValidationFailed("a build requires a single SELECT query")
             for ref, paths in plan.input_paths_by_ref.items():
-                columns = plan.projected_columns[ref]
-                if not columns or len(columns) > _MAX_COLUMNS:
-                    raise ValidationFailed("invalid projected SQL input")
-                files = [str(paths)] if isinstance(paths, Path) else [str(p) for p in paths]
-                source = ds.dataset(files, format="parquet")
-                con.register(views[ref], source.scanner(columns=list(columns), use_threads=False, batch_size=8192))
+                _register_projection(con, views[ref], paths, plan.projected_columns[ref])
             _write_projected(con, sql, plan.target_path)
     except (SqlglotError, duckdb.Error, pa.ArrowException, RecursionError, ValueError, OverflowError, TypeError) as exc:
         raise ValidationFailed("could not build this SQL definition", details={"stage": "execute"}) from exc
+
+
+def _register_projection(
+    con: duckdb.DuckDBPyConnection, view: str, paths: InputFilePaths, columns: tuple[str, ...]
+) -> None:
+    if not columns or len(columns) > _MAX_COLUMNS:
+        raise ValidationFailed("invalid projected SQL input")
+    files = [str(paths)] if isinstance(paths, Path) else [str(p) for p in paths]
+    source = ds.dataset(files, format="parquet")
+    con.register(view, source.scanner(columns=list(columns), use_threads=False, batch_size=8192))
 
 
 def _write_projected(con: duckdb.DuckDBPyConnection, sql: str, path: Path) -> None:

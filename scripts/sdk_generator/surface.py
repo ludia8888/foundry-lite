@@ -245,6 +245,7 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
             "impact",
             "build",
             "getBuild",
+            "compareRows",
             "exploreOutput",
             "createBranch",
             "commit",

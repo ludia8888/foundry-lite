@@ -4,11 +4,17 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 
+from foundry_lite.application.ports import DatasetExplorationQuery, DatasetExplorationResult
 from foundry_lite.application.ports.code_repository import CodeBuildRow, CodeCheckRow, CodeCommitRow, CodeFileSnapshot
-from foundry_lite.application.ports.compute_adapter import DatasetExplorationQuery, DatasetExplorationResult
 from foundry_lite.application.primitives import _new_id, _now
 from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.code_build_artifacts import ArtifactWriter, read_output
+from foundry_lite.application.services.code_build_comparison import (
+    MAX_ROWS,
+    Comparison,
+    compare_rows,
+    require_comparable,
+)
 from foundry_lite.application.services.code_build_plans import (
     BoundInput,
     BuildChoice,
@@ -226,6 +232,52 @@ class CodeBuildService(CoreService):
             s = CodeSession(self.code_repository, conn, ctx)
             row = self._read_build(s, branch_id, build_id)
             return build_view(row, s.branch(branch_id), self._validate_outputs(s, row))
+
+    def compare_code_rows(
+        self, branch_id: str, build_id: str, comparison: Comparison, *, ctx: RequestContext
+    ) -> Payload:
+        """Only compare the authorized artifacts and fallback inputs recorded on this build."""
+        self.transform_workspace_service._access(ctx)
+        with self.engine.begin() as conn:
+            session = CodeSession(self.code_repository, conn, ctx)
+            row = self._read_build(session, branch_id, build_id)
+            self._validate_outputs(session, row)
+        if row["status"] != "passed":
+            raise NotFound("no results for this build")
+        if comparison.source == "input":
+            return self._compare_input(ctx, row, comparison)
+        pair = {o["side"]: o for o in row["outputs"] if o["apiName"] == comparison.name}
+        if comparison.source != "output" or set(pair) != {"base", "head"}:
+            raise NotFound("select a file with both results in this build")
+        pages = []
+        for side in ("base", "head"):
+            output = pair[side]
+            require_comparable(comparison.key, list(output["columns"]), output["rowCount"])
+            pages.append(
+                explore_build_output(
+                    self.dataset_storage,
+                    self.compute_adapter,
+                    row,
+                    output["versionId"],
+                    DatasetExplorationQuery(limit=MAX_ROWS),
+                )
+            )
+        return compare_rows(pages[0], pages[1], comparison.key)
+
+    def _compare_input(self, ctx: RequestContext, row: CodeBuildRow, comparison: Comparison) -> Payload:
+        ref = comparison.name
+        pinned = row["inputs"].get(ref)
+        if not pinned:
+            raise NotFound("select a fallback input used by this build")
+        current = self._input(ctx, ref, include_paths=False).metadata
+        pages = []
+        for version in (pinned, current):
+            require_comparable(comparison.key, version["columns"], version["rowCount"])
+            page = self.dataset_registry_service.query_dataset_preview(
+                ref, DatasetExplorationQuery(limit=MAX_ROWS), ctx=ctx, version=version["versionId"]
+            )
+            pages.append(page)
+        return compare_rows(pages[0], pages[1], comparison.key)
 
     def query_code_output(
         self, branch_id: str, build_id: str, version_id: str, query: DatasetExplorationQuery, *, ctx: RequestContext

@@ -50,6 +50,8 @@ from foundry_lite.application.ports.backup_artifact_store import (
 from foundry_lite.application.ports.compute_adapter import (
     BoundedParquetRead,
     ComputeAdapter,
+    DatasetExplorationQuery,
+    DatasetExplorationResult,
     InputFilePaths,
     ParquetFieldType,
     PythonTransformPlan,

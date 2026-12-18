@@ -106,6 +106,15 @@ test("pinned full outputs, pipeline navigation and each reviewer's own decision"
   await expect(button(page, "파일 승인")).toHaveCount(0);
   await button(page, "품질 검사").click();
   await expect(page.getByText("PASS", { exact: true })).toBeVisible();
+  await button(page, "행 비교").click();
+  await expect(page.getByText("차이 3행")).toBeVisible();
+  await expect(page.getByRole("table", { name: "행 변경 내역" })).toContainText(
+    "HIGH",
+  );
+  await page
+    .getByLabel("비교 대상")
+    .selectOption({ label: "입력 · raw.erp_orders" });
+  await expect(page.getByText("두 버전의 행이 모두 같습니다.")).toBeVisible();
   await button(page, "변경 후 데이터").click();
   const table = page.getByRole("table", { name: "브랜치 빌드 결과" });
   await expect(table).toContainText("HIGH");

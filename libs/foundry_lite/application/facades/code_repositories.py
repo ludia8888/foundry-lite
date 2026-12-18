@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from foundry_lite.application.ports.compute_adapter import DatasetExplorationQuery, DatasetExplorationResult
+from foundry_lite.application.services.code_build_comparison import Comparison
 from foundry_lite.application.services.code_build_plans import BuildChoice
 from foundry_lite.application.services.code_build_service import CodeBuildService
 from foundry_lite.application.services.code_command_service import CodeCommandService
@@ -38,6 +39,9 @@ class CodeRepositories:
 
     def get_build(self, branch_id: str, build_id: str, *, ctx: RequestContext) -> Payload:
         return self._builds.get_code_build(branch_id, build_id, ctx=ctx)
+
+    def compare_rows(self, branch_id: str, build_id: str, comparison: Comparison, *, ctx: RequestContext) -> Payload:
+        return self._builds.compare_code_rows(branch_id, build_id, comparison, ctx=ctx)
 
     def query_output(
         self, branch_id: str, build_id: str, version_id: str, query: DatasetExplorationQuery, *, ctx: RequestContext
