@@ -106,9 +106,15 @@ class FakeTransformRepository:
                 return cast(TransformRow, dict(row))
         return None
 
-    def list_transforms(self, *, transaction: Any, tenant_id: str) -> list[TransformRow]:
+    def list_transforms(
+        self, *, transaction: Any, tenant_id: str, api_names: list[str] | None = None
+    ) -> list[TransformRow]:
         del transaction
-        return [cast(TransformRow, dict(row)) for row in self.transforms if row["tenant_id"] == tenant_id]
+        return [
+            cast(TransformRow, dict(row))
+            for row in self.transforms
+            if row["tenant_id"] == tenant_id and (api_names is None or row["api_name"] in api_names)
+        ]
 
     def recent_transform_runs(
         self, *, transaction: Any, tenant_id: str, transform_id: str, limit: int
@@ -398,6 +404,13 @@ def test_list_transforms_is_tenant_scoped(harness: TransformHarness) -> None:
         harness.repository.insert_transform(transaction=txn, record=record)
         harness.repository.insert_transform(transaction=txn, record=other)
         rows = harness.repository.list_transforms(transaction=txn, tenant_id="tenant-test")
+        assert not harness.repository.list_transforms(transaction=txn, tenant_id="tenant-test", api_names=[])
+        assert not harness.repository.list_transforms(
+            transaction=txn, tenant_id="tenant-test", api_names=["other_transform"]
+        )
+        assert rows == harness.repository.list_transforms(
+            transaction=txn, tenant_id="tenant-test", api_names=["clean_orders", "other_transform"]
+        )
 
     assert [row["api_name"] for row in rows] == ["clean_orders"]
 

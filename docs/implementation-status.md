@@ -137,6 +137,12 @@ Object Explorer의 **SQL로 분석**은 위쪽에 탐색을 유지하고 아래�
 - 선택한 대상은 필터와 함께 서버에서 다시 읽습니다. 일부 항목이 사라지거나 권한이 없으면 이전 값도 표시하지 않습니다. 비교할 때 가려진 값은 차이 계산에서 제외합니다. 카드의 작업 메뉴는 해당 한 건만 대상으로 권한과 버전을 다시 확인합니다. 미리보기 자체는 데이터를 저장하지 않습니다.
 - `tests/e2e-foundry/object-selection-preview-flow.spec.ts`에서 두 건 비교, 연결 고객, 접기, 휴대폰 확대, 재시도와 늦게 도착한 응답을 검증합니다. 20건 한도 시험은 브라우저에서 별도로 만든 23건을 사용합니다. 이외에는 격리된 API에서 주문을 조회합니다. 카드 선택은 공유 가능한 영구 상태가 아니며 사용자 정의 상세 화면과 시계열 표시는 남아 있습니다.
 
+### Code Repositories 검토 화면의 권한 확인과 응답 시간 (부분 구현)
+
+- [공식 영향 분석](https://www.palantir.com/docs/foundry/code-repositories/analyze-impact)과 [브랜치 안내](https://www.palantir.com/docs/foundry/data-integration/branching)를 기준으로 파일 목록, 연결된 결과, 최근 검사와 기준 변경 표시를 확인했습니다. `code_tree_access.py`는 한 요청에서만 최대 400개씩 현재 데이터 등급과 최신 버전의 접근 조건을 조회합니다. 파일마다 SQL 무결성과 가려야 하는 열을 검사합니다. 이전 커밋의 증거는 해당 커밋 기준으로 다시 확인합니다.
+- `tests/integration/test_code_tree_access.py`가 조회 횟수, 800개를 넘는 참조, 접근 권한의 변경, 불완전한 근거, 오래된 검사와 다른 요청에서의 재사용을 검사합니다. 저장소 계약 시험은 SQLite와 PostgreSQL을 포함합니다. `tests/e2e-foundry/code-build-flow.spec.ts`에서 파일 승인과 수정 요청을 실제 브라우저로 확인합니다.
+- 한 Cloud 개발 환경에서 같은 SQL 파일 62개로 세 권한에 대해 목록, 상세, 영향 분석의 응답 9개가 변경 전후 모두 같았습니다. 열람 가능한 검토자의 상세 조회는 528회에서 6회, 영향 분석은 765회에서 7회로 줄었습니다. Chromium에서 첫 로딩을 제외한 5회 동안 연결선과 승인 버튼이 표시될 때까지의 중앙값은 5.17초에서 1.80초로 줄었습니다. 이 수치는 해당 예제에서만 측정했습니다. 외부 저장소, 서로 다른 환경의 성능, 비공개 구현의 일치 여부는 검증 범위 밖입니다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

@@ -134,8 +134,10 @@ class TransformRepository(Protocol):
         """Return a transform row by id, or None."""
         ...
 
-    def list_transforms(self, *, transaction: TransactionContext, tenant_id: str) -> list[TransformRow]:
-        """Return all transform definitions visible to a tenant."""
+    def list_transforms(
+        self, *, transaction: TransactionContext, tenant_id: str, api_names: list[str] | None = None
+    ) -> list[TransformRow]:
+        """Read a tenant's definitions, optionally limited to the requested API names."""
         ...
 
     def recent_transform_runs(

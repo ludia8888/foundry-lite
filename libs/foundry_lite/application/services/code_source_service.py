@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from foundry_lite.application.ports.code_repository import CodeCommitRow, CodeFileSnapshot
 from foundry_lite.application.ports.transform_repository import TransformRow
@@ -11,9 +11,13 @@ from foundry_lite.application.ports.transform_source_store import TransformSourc
 from foundry_lite.application.primitives import INPUT_PATTERN, _dataset_ref_parts, _json_hash, _new_id
 from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.code_commands import CodeSession, FileChange, changed_names
+from foundry_lite.application.services.code_tree_access import TreeAccess, tree_access
 from foundry_lite.application.services.dataset.registry import DatasetRegistryService
 from foundry_lite.application.services.transform_revisions import read_sql, sql_revision
-from foundry_lite.application.services.transform_sql_guards import validate_sql_transform_uses_declared_inputs
+from foundry_lite.application.services.transform_sql_guards import (
+    require_visible_sql,
+    validate_sql_transform_uses_declared_inputs,
+)
 from foundry_lite.application.services.transform_workspace_service import SqlFile, TransformWorkspaceService
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import (
@@ -31,7 +35,7 @@ type SourceTree = Mapping[str, CodeFileSnapshot]
 class CodeSourceService(CoreService):
     """Freeze SQL definitions by content and recheck read access for every checkout."""
 
-    required_dependencies = ("transform_repository", "transform_source_store", "policy")
+    required_dependencies = ("transform_repository", "transform_source_store", "policy", "dataset_repository")
     required_collaborators = ("transform_workspace_service", "dataset_registry_service")
     transform_workspace_service: TransformWorkspaceService
     dataset_registry_service: DatasetRegistryService
@@ -64,13 +68,14 @@ class CodeSourceService(CoreService):
     def _main_tree(self, session: CodeSession, *, should_freeze: bool = False) -> dict[str, CodeFileSnapshot]:
         rows = self.transform_repository.list_transforms(transaction=session.conn, tenant_id=session.ctx.tenant_id)
         files: dict[str, CodeFileSnapshot] = {}
+        access = self._read_access(session, rows)
         for row in rows:
             if row["language"] != "sql":
                 continue
             try:
-                self.transform_workspace_service._require_visible(session.ctx, row)
+                access.require_published(session.ctx, row)
                 sql = read_sql(row, self.transform_source_store)
-                self.transform_workspace_service._check_source(session.ctx, sql)
+                require_visible_sql(sql, access.masked)
             except (PermissionDenied, NotFound):
                 continue
             if len(files) >= 500:
@@ -80,6 +85,36 @@ class CodeSourceService(CoreService):
             )
         return files
 
+    def _tree_access(self, session: CodeSession, *trees: SourceTree) -> TreeAccess:
+        rows = (snapshot["row"] for tree in trees for snapshot in tree.values())
+        return self._read_access(session, rows)
+
+    def _read_access(self, session: CodeSession, rows: Iterable[TransformRow]) -> TreeAccess:
+        self.policy.require(session.ctx, "dataset:read")
+        return tree_access(
+            self.dataset_repository,
+            session.conn,
+            session.ctx,
+            self.policy,
+            rows,
+            frozenset(self.policy.masked_column_names(session.ctx)),
+        )
+
+    def _visible_tree(
+        self, session: CodeSession, head: CodeCommitRow, access: TreeAccess | None = None
+    ) -> dict[str, CodeFileSnapshot]:
+        """Share dataset lookups within this tree only. Verify each file's own contents."""
+        files = head["files"]
+        access = access or self._tree_access(session, files)
+        visible: dict[str, CodeFileSnapshot] = {}
+        for name, snapshot in files.items():
+            try:
+                self._accessible_source(session.ctx, snapshot, files, access=access)
+            except (PermissionDenied, NotFound):
+                continue
+            visible[name] = snapshot
+        return visible
+
     def _accessible_source(
         self,
         ctx: RequestContext,
@@ -87,20 +122,30 @@ class CodeSourceService(CoreService):
         tree: SourceTree | None = None,
         trail: tuple[str, ...] = (),
         seen: set[str] | None = None,
+        access: TreeAccess | None = None,
     ) -> str:
         """Validate current data access and source integrity, even for historical commits."""
         row = snapshot["row"]
         if row["tenant_id"] != ctx.tenant_id or row["language"] != "sql":
             raise NotFound("SQL file not found")
-        self._require_inputs(ctx, row["inputs"], tree, trail, seen)
-        target = self.dataset_registry_service.find_dataset(row["output_dataset_ref"], ctx=ctx)
-        if target:
-            self.dataset_registry_service.get_serving_version(row["output_dataset_ref"], ctx=ctx)
+        self._require_inputs(ctx, row["inputs"], tree, trail, seen, access)
+        self._active_dataset(ctx, row["output_dataset_ref"], access)
         sql = read_sql(row, self.transform_source_store)
         if sql_revision(row, sql) != snapshot["revision"]:
             raise InvariantViolation("SQL artifact integrity check failed")
-        self.transform_workspace_service._check_source(ctx, sql)
+        if access:
+            require_visible_sql(sql, access.masked)
+        else:
+            self.transform_workspace_service._check_source(ctx, sql)
         return sql
+
+    def _active_dataset(self, ctx: RequestContext, ref: str, access: TreeAccess | None) -> bool:
+        if access is not None:
+            return access.active(ctx, ref)
+        if self.dataset_registry_service.find_dataset(ref, ctx=ctx) is None:
+            return False
+        self.dataset_registry_service.get_serving_version(ref, ctx=ctx)
+        return True
 
     def _require_inputs(
         self,
@@ -109,6 +154,7 @@ class CodeSourceService(CoreService):
         tree: SourceTree | None = None,
         trail: tuple[str, ...] = (),
         seen: set[str] | None = None,
+        access: TreeAccess | None = None,
     ) -> None:
         if len(inputs) > 100:
             raise ValidationFailed("too many SQL input dependencies")
@@ -116,10 +162,12 @@ class CodeSourceService(CoreService):
         for ref in set(inputs.values()):
             if ref in checked:
                 continue
-            if not tree or self.dataset_registry_service.find_dataset(ref, ctx=ctx):
+            if not tree:
                 self.dataset_registry_service.get_serving_version(ref, ctx=ctx)
                 continue
-            self._accessible_source(ctx, _producer(tree, ref, trail), tree, (*trail, ref), checked)
+            if self._active_dataset(ctx, ref, access):
+                continue
+            self._accessible_source(ctx, _producer(tree, ref, trail), tree, (*trail, ref), checked, access)
             checked.add(ref)
 
     def _prepare_file(self, session: CodeSession, head: CodeCommitRow, change: FileChange) -> CodeFileSnapshot:
@@ -164,8 +212,35 @@ class CodeSourceService(CoreService):
         self.transform_workspace_service._require_visible(session.ctx, current)
         return sql_revision(current, read_sql(current, self.transform_source_store)) == snapshot["revision"]
 
+    def _stale_sources(self, session: CodeSession, base: CodeCommitRow, names: list[str]) -> list[str]:
+        """Read current definitions together. Publication still locks and checks each current file."""
+        rows = self.transform_repository.list_transforms(
+            transaction=session.conn, tenant_id=session.ctx.tenant_id, api_names=names
+        )
+        by_name = {r["api_name"]: r for r in rows}
+        access = self._read_access(session, rows)
+        stale = []
+        for name in names:
+            snapshot = base["files"].get(name)
+            row = by_name.get(name)
+            if row is None and snapshot is None:
+                continue
+            if row is None or snapshot is None or row["language"] != "sql":
+                stale.append(name)
+                continue
+            access.require_published(session.ctx, row)
+            if sql_revision(row, read_sql(row, self.transform_source_store)) != snapshot["revision"]:
+                stale.append(name)
+        return stale
+
     def _validated_changes(
-        self, session: CodeSession, base: CodeCommitRow, head: CodeCommitRow, *, allow_empty: bool = False
+        self,
+        session: CodeSession,
+        base: CodeCommitRow,
+        head: CodeCommitRow,
+        *,
+        allow_empty: bool = False,
+        access: TreeAccess | None = None,
     ) -> list[str]:
         """Authorize both sides of the bounded diff before showing or applying it."""
         names = changed_names(base, head)
@@ -173,8 +248,8 @@ class CodeSourceService(CoreService):
             raise ValidationFailed("choose between 1 and 20 changed SQL files")
         for name in names:
             if name in base["files"]:
-                self._accessible_source(session.ctx, base["files"][name], base["files"])
-            self._accessible_source(session.ctx, head["files"][name], head["files"])
+                self._accessible_source(session.ctx, base["files"][name], base["files"], access=access)
+            self._accessible_source(session.ctx, head["files"][name], head["files"], access=access)
         return names
 
     def _file(self, ctx: RequestContext, snapshot: CodeFileSnapshot, tree: SourceTree) -> SqlFile:

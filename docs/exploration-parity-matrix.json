@@ -1645,6 +1645,40 @@
         "Preview values are re-read under the current result filter and access policy. Masks carry no difference indicator. The existing checked set remains available across cursor pages and in-app detail tabs. The title tab and choice of comparison cards have no standalone share link. The two views need not be from a single historical snapshot.",
         "Uses a local summary and property grid rather than arbitrary configured Object Views. The first-twenty boundary uses synthetic objects in the browser test. Standard selection, pagination, comparison, links and role-sensitive action checks use the real API. These checks do not establish time series support, infinite scrolling or matching administrative layouts."
       ]
+    },
+    {
+      "id": "code-branch-review-visibility",
+      "publicBehavior": "Open a review with the latest checks and the visible files on that branch. Follow the downstream graph, distinguish changes on the target branch, and refresh to apply current access to a historical review.",
+      "sourceIds": [
+        "codeRepositoryImpact",
+        "codeRepositoryBranches",
+        "branching"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/code_tree_access.py",
+        "libs/foundry_lite/infrastructure/repositories/dataset_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/code_repository.py",
+        "libs/foundry_lite/application/services/code_source_service.py",
+        "libs/foundry_lite/application/services/code_build_service.py",
+        "libs/foundry_lite/application/services/code_reader.py",
+        "libs/foundry_lite/infrastructure/repositories/transform_repository.py",
+        "apps/foundry/src/features/code/components/ImpactWorkspace.tsx"
+      ],
+      "proofTests": [
+        "tests/integration/test_code_tree_access.py",
+        "tests/integration/test_code_branch_builds.py",
+        "tests/integration/test_code_repositories.py",
+        "tests/contracts/test_code_repository_contract.py",
+        "tests/contracts/test_transform_repository_contract.py",
+        "tests/contracts/test_dataset_repository_contract.py",
+        "tests/e2e-foundry/code-build-flow.spec.ts",
+        "tests/e2e-foundry/code-review-flow.spec.ts"
+      ],
+      "gaps": [
+        "This local implementation groups access checks for one request. It makes no claim about Palantir storage, caching or response times.",
+        "Only SQL sources inside this repository are traversed. Current role and principal checks still omit inaccessible files. Older check details from another commit are validated separately."
+      ]
     }
   ]
 }

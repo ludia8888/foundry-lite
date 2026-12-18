@@ -16,7 +16,10 @@ from foundry_lite.application.services.dataset.serving_projection import serving
 from foundry_lite.application.services.sql_studio_results import PreviewInput, sample_info
 from foundry_lite.application.services.transform_revisions import read_sql, sql_revision, verified_sql
 from foundry_lite.application.services.transform_runs import transform_from_run_snapshot
-from foundry_lite.application.services.transform_sql_guards import validate_sql_transform_uses_declared_inputs
+from foundry_lite.application.services.transform_sql_guards import (
+    require_visible_sql,
+    validate_sql_transform_uses_declared_inputs,
+)
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import NotFound, PermissionDenied, ValidationFailed
 
@@ -104,9 +107,7 @@ class TransformWorkspaceService(CoreService):
         )
 
     def _check_source(self, ctx: RequestContext, sql: str) -> None:
-        masked = self.policy.masked_column_names(ctx)
-        if any(field.casefold() in sql.casefold() for field in masked):
-            raise PermissionDenied("SQL source contains restricted columns")
+        require_visible_sql(sql, self.policy.masked_column_names(ctx))
 
     def get_sql_file(self, api_name: str, *, ctx: RequestContext, run_id: str | None = None) -> SqlFile:
         self._access(ctx)

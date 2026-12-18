@@ -5,12 +5,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, cast
 
-from sqlalchemy import and_, insert, select
+from sqlalchemy import and_, insert, select, tuple_
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
 from foundry_lite.application.ports import DatasetAlreadyExistsError, DatasetRow
 from foundry_lite.application.ports.dataset_repository import (
+    DatasetAccessRow,
     DatasetHeadSelection,
     DatasetLineageInput,
     DatasetSearchRow,
@@ -140,6 +141,40 @@ class SqlAlchemyDatasetRepository:
                 .all()
             )
             return [cast(DatasetRow, dict(row)) for row in rows]
+
+    def list_access_rows(
+        self, *, transaction: Any, tenant_id: str, refs: Sequence[tuple[str, str]]
+    ) -> list[DatasetAccessRow]:
+        """Bind the serving evidence to both the latest version and the same tenant's dataset."""
+        if not refs:
+            return []
+        datasets, versions, tx = db.datasets, db.dataset_versions, db.dataset_transactions
+        statement = (
+            select(
+                datasets.c.namespace,
+                datasets.c.name,
+                datasets.c.classification,
+                versions.c.id.label("version_id"),
+                tx.c.id.label("transaction_id"),
+                tx.c.metadata["securityContract"].label("security_contract"),
+            )
+            .select_from(datasets)
+            .outerjoin(versions, versions.c.id == selected_version_id(tenant_id, None))
+            .outerjoin(
+                tx,
+                and_(
+                    tx.c.id == versions.c.transaction_id,
+                    tx.c.dataset_id == datasets.c.id,
+                    tx.c.tenant_id == tenant_id,
+                ),
+            )
+            .where(
+                datasets.c.tenant_id == tenant_id,
+                datasets.c.status == "active",
+                tuple_(datasets.c.namespace, datasets.c.name).in_(refs),
+            )
+        )
+        return [cast(DatasetAccessRow, dict(row)) for row in transaction.execute(statement).mappings()]
 
     def list_dataset_search_rows(
         self, *, tenant_id: str, limit: int, selection: DatasetHeadSelection | None = None

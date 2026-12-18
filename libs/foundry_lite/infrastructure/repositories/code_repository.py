@@ -189,6 +189,27 @@ class SqlAlchemyCodeRepository:
             )
         )
 
+    def latest_checks(self, *, transaction: Any, tenant_id: str, branch_ids: list[str]) -> list[CodeCheckRow]:
+        if not branch_ids:
+            return []
+        table = db.code_branch_checks
+        latest = (
+            select(
+                table.c.id,
+                func.row_number()
+                .over(partition_by=table.c.branch_id, order_by=(table.c.created_at.desc(), table.c.id.desc()))
+                .label("position"),
+            )
+            .where(table.c.tenant_id == tenant_id, table.c.branch_id.in_(branch_ids))
+            .subquery()
+        )
+        statement = (
+            select(table)
+            .join(latest, table.c.id == latest.c.id)
+            .where(table.c.tenant_id == tenant_id, latest.c.position == 1)
+        )
+        return [cast(CodeCheckRow, dict(row)) for row in transaction.execute(statement).mappings()]
+
     def list_branch_checks(self, *, transaction: Any, tenant_id: str, branch_id: str, limit: int) -> list[CodeCheckRow]:
         table = db.code_branch_checks
         rows = transaction.execute(

@@ -92,10 +92,15 @@ class SqlAlchemyTransformRepository:
         row = transaction.execute(select(db.transforms).where(db.transforms.c.id == transform_id)).mappings().first()
         return cast(TransformRow, dict(row)) if row else None
 
-    def list_transforms(self, *, transaction: Any, tenant_id: str) -> list[TransformRow]:
-        rows = transaction.execute(
-            select(db.transforms).where(db.transforms.c.tenant_id == tenant_id).order_by(db.transforms.c.api_name)
-        ).mappings()
+    def list_transforms(
+        self, *, transaction: Any, tenant_id: str, api_names: list[str] | None = None
+    ) -> list[TransformRow]:
+        if api_names == []:
+            return []
+        statement = select(db.transforms).where(db.transforms.c.tenant_id == tenant_id)
+        if api_names is not None:
+            statement = statement.where(db.transforms.c.api_name.in_(api_names))
+        rows = transaction.execute(statement.order_by(db.transforms.c.api_name)).mappings()
         return [cast(TransformRow, dict(row)) for row in rows]
 
     def recent_transform_runs(

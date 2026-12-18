@@ -98,13 +98,19 @@ class CodeReader(CoreService):
             branches = repo.list_branches(transaction=conn, tenant_id=ctx.tenant_id, limit=201)
             pulls = repo.list_pull_requests(transaction=conn, tenant_id=ctx.tenant_id, limit=201)
             tags = repo.list_tags(transaction=conn, tenant_id=ctx.tenant_id, limit=201)
+            checks = {
+                row["branch_id"]: row
+                for row in repo.latest_checks(
+                    transaction=conn, tenant_id=ctx.tenant_id, branch_ids=[b["id"] for b in branches[:200]]
+                )
+            }
             return {
                 "actor": ctx.actor_user_id,
                 "canBuild": self.policy.decide(ctx, "dataset:write").allowed,
                 "canReview": self.policy.decide(ctx, "pipeline:review").allowed,
                 "canMerge": self.policy.decide(ctx, "pipeline:deploy").allowed,
                 "canEdit": self.policy.decide(ctx, "pipeline:write").allowed,
-                "branches": [self._summary(CodeSession(repo, conn, ctx), branch) for branch in branches[:200]],
+                "branches": [self._summary(branch, checks.get(branch["id"])) for branch in branches[:200]],
                 "pullRequests": [pull_payload(p) for p in pulls[:200]],
                 "tags": [
                     {
@@ -121,12 +127,10 @@ class CodeReader(CoreService):
                 "isLimited": max(len(branches), len(pulls), len(tags)) > 200,
             }
 
-    def _summary(self, session: CodeSession, branch: CodeBranchRow) -> Payload:
+    def _summary(self, branch: CodeBranchRow, latest: CodeCheckRow | None) -> Payload:
         """Ignore obsolete checks when reporting readiness of a branch."""
-        checks = self.code_repository.list_branch_checks(
-            transaction=session.conn, tenant_id=session.ctx.tenant_id, branch_id=branch["id"], limit=1
-        )
-        latest = checks[0] if checks and checks[0]["commit_id"] == branch["head_commit_id"] else None
+        if latest and latest["commit_id"] != branch["head_commit_id"]:
+            latest = None
         return {**branch_payload(branch), "check": check_payload(latest) if latest else None}
 
     def get_code_branch(
@@ -145,7 +149,7 @@ class CodeReader(CoreService):
             checks = session.repo.list_branch_checks(
                 transaction=conn, tenant_id=ctx.tenant_id, branch_id=branch_id, limit=30
             )
-            files = self._files(ctx, selected)
+            files = self._files(session, selected)
             visible = {str(f["apiName"]) for f in files}
             return {
                 "sync": self._sync_preview(session, base, selected) if include_sync else None,
@@ -153,7 +157,7 @@ class CodeReader(CoreService):
                 "commit": commit_payload(selected),
                 "files": files,
                 "changed": [n for n in changed_names(base, selected) if n in visible],
-                "checks": [self._check(session, c) for c in checks],
+                "checks": [self._check(session, c, selected["id"], visible) for c in checks],
                 "commits": [commit_payload(c) for c in history],
                 "canEdit": not commit_id and self._can_edit_branch(ctx, branch),
             }
@@ -190,34 +194,34 @@ class CodeReader(CoreService):
             ],
         }
 
-    def _files(self, ctx: RequestContext, commit: CodeCommitRow) -> list[Payload]:
+    def _files(self, session: CodeSession, commit: CodeCommitRow) -> list[Payload]:
         """Hide inaccessible SQL files without exposing their names or counts."""
-        visible: list[Payload] = []
-        for name, snapshot in sorted(commit["files"].items()):
-            try:
-                self.code_source_service._accessible_source(ctx, snapshot, commit["files"])
-            except (NotFound, PermissionDenied):
-                continue
-            visible.append(
-                {
-                    "apiName": name,
-                    "revision": snapshot["revision"],
-                    "outputDatasetRef": snapshot["row"]["output_dataset_ref"],
-                }
-            )
-        return visible
+        tree = self.code_source_service._visible_tree(session, commit)
+        return [
+            {
+                "apiName": name,
+                "revision": snapshot["revision"],
+                "outputDatasetRef": snapshot["row"]["output_dataset_ref"],
+            }
+            for name, snapshot in sorted(tree.items())
+        ]
 
-    def _check(self, session: CodeSession, row: CodeCheckRow) -> Payload:
-        """Filter historical evidence using the current reader's data permissions."""
-        commit = session.read_commit(row["branch_id"], row["commit_id"])
+    def _check(self, session: CodeSession, row: CodeCheckRow, selected_id: str, visible: set[str]) -> Payload:
+        """Never infer visibility of a historical version from a different commit."""
+        commit = None if row["commit_id"] == selected_id else session.read_commit(row["branch_id"], row["commit_id"])
+        scope = self.code_source_service._evidence_scope(session.ctx)
         evidence = []
         for item in row["evidence"]:
             name = str(item["apiName"])
-            try:
-                self.code_source_service._accessible_source(session.ctx, commit["files"][name], commit["files"])
-            except (NotFound, PermissionDenied):
-                continue
-            if item.get("visibility") == self.code_source_service._evidence_scope(session.ctx):
+            if commit is None:
+                if name not in visible:
+                    continue
+            else:
+                try:
+                    self.code_source_service._accessible_source(session.ctx, commit["files"][name], commit["files"])
+                except (NotFound, PermissionDenied):
+                    continue
+            if item.get("visibility") == scope:
                 evidence.append({k: v for k, v in item.items() if k != "visibility"})
             else:
                 evidence.append({k: item[k] for k in ("apiName", "outputDatasetRef", "revision", "status")})
@@ -244,6 +248,9 @@ class CodeReader(CoreService):
             session = CodeSession(self.code_repository, conn, ctx)
             pull = session.pull(pull_id)
             branch = session.branch(pull["branch_id"])
+            checks = session.repo.list_branch_checks(
+                transaction=conn, tenant_id=ctx.tenant_id, branch_id=branch["id"], limit=1
+            )
             base = session.read_commit(branch["id"], branch["base_commit_id"])
             head = session.read_commit(branch["id"], pull["head_commit_id"])
             names = self.code_source_service._validated_changes(session, base, head, allow_empty=True)
@@ -262,7 +269,7 @@ class CodeReader(CoreService):
             ]
             return {
                 "pullRequest": pull_payload(pull),
-                "branch": self._summary(session, branch),
+                "branch": self._summary(branch, checks[0] if checks else None),
                 "files": files,
                 "events": [event_payload(e) for e in events],
             }

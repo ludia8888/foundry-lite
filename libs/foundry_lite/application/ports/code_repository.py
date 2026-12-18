@@ -172,6 +172,12 @@ class CodeRepository(Protocol):
 
     def insert_check(self, *, transaction: TransactionContext, record: CodeCheckRow) -> None: ...
 
+    def latest_checks(
+        self, *, transaction: TransactionContext, tenant_id: str, branch_ids: list[str]
+    ) -> list[CodeCheckRow]:
+        """Return at most one latest check for each requested branch of the tenant."""
+        ...
+
     def list_branch_checks(
         self, *, transaction: TransactionContext, tenant_id: str, branch_id: str, limit: int
     ) -> list[CodeCheckRow]: ...

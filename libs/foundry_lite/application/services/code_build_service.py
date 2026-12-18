@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import ExitStack
 
 from foundry_lite.application.ports import DatasetExplorationQuery, DatasetExplorationResult
-from foundry_lite.application.ports.code_repository import CodeBuildRow, CodeCheckRow, CodeCommitRow, CodeFileSnapshot
+from foundry_lite.application.ports.code_repository import CodeBuildRow, CodeCheckRow, CodeCommitRow
 from foundry_lite.application.primitives import _new_id, _now
 from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.code_build_artifacts import ArtifactWriter, read_output
@@ -63,26 +63,13 @@ class CodeBuildService(CoreService):
             branch = s.branch(branch_id)
             current = s.read_commit(branch_id, commit_id or branch["head_commit_id"])
             base = s.read_commit(branch_id, branch["base_commit_id"])
-            names = self.code_source_service._validated_changes(s, base, current, allow_empty=True)
-            tree = self._visible_tree(ctx, current)
+            access = self.code_source_service._tree_access(s, base["files"], current["files"])
+            names = self.code_source_service._validated_changes(s, base, current, allow_empty=True, access=access)
+            tree = self.code_source_service._visible_tree(s, current, access)
             plan = impact_plan(tree, names, ())
             history = s.repo.list_builds(transaction=conn, tenant_id=ctx.tenant_id, branch_id=branch_id, limit=30)
-            stale = [
-                n
-                for n in (*plan.direct, *plan.derived)
-                if not self.code_source_service._main_matches(s, n, base["files"].get(n))
-            ]
+            stale = self.code_source_service._stale_sources(s, base, [*plan.direct, *plan.derived])
             return impact_view(current, base, plan, stale, history)
-
-    def _visible_tree(self, ctx: RequestContext, head: CodeCommitRow) -> dict[str, CodeFileSnapshot]:
-        visible: dict[str, CodeFileSnapshot] = {}
-        for name, snapshot in head["files"].items():
-            try:
-                self.code_source_service._accessible_source(ctx, snapshot, head["files"])
-            except (PermissionDenied, NotFound):
-                continue
-            visible[name] = snapshot
-        return visible
 
     def _input(
         self, ctx: RequestContext, ref: str, version_id: str | None = None, *, include_paths: bool = True
@@ -97,8 +84,9 @@ class CodeBuildService(CoreService):
         return bind_version(info, metadata, self.policy.masked_column_names(ctx), paths)
 
     def _steps(self, s: CodeSession, base: CodeCommitRow, head: CodeCommitRow, choice: BuildChoice) -> list[BuildStep]:
-        names = self.code_source_service._validated_changes(s, base, head)
-        plan = impact_plan(self._visible_tree(s.ctx, head), names, choice.targets)
+        access = self.code_source_service._tree_access(s, base["files"], head["files"])
+        names = self.code_source_service._validated_changes(s, base, head, access=access)
+        plan = impact_plan(self.code_source_service._visible_tree(s, head, access), names, choice.targets)
         steps = []
         for side, commit, enabled in (("base", base, choice.include_base), ("head", head, choice.include_head)):
             if not enabled:
@@ -106,7 +94,7 @@ class CodeBuildService(CoreService):
             tree = commit["files"]
             for name in execution_order(tree, plan.selected):
                 file = tree[name]
-                sql = self.code_source_service._accessible_source(s.ctx, file, tree)
+                sql = self.code_source_service._accessible_source(s.ctx, file, tree, access=access)
                 steps.append(BuildStep(name, side, file, sql))
         if not steps:
             raise ValidationFailed("select a build side with at least one transform")

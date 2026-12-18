@@ -77,6 +77,21 @@ class FakeDatasetRepository:
                 return dict(dataset)
         return None
 
+    def list_access_rows(
+        self, *, transaction: Any, tenant_id: str, refs: Sequence[tuple[str, str]]
+    ) -> list[dict[str, Any]]:
+        del transaction
+        return [
+            {
+                **{k: row[k] for k in ("namespace", "name", "classification")},
+                "version_id": None,
+                "transaction_id": None,
+                "security_contract": None,
+            }
+            for row in self.list_active_datasets(tenant_id=tenant_id)
+            if (row["namespace"], row["name"]) in refs and row["status"] == "active"
+        ]
+
     def list_lineage_inputs(self, *, tenant_id: str, version_ids: Sequence[str], limit: int) -> list[dict[str, Any]]:
         return []
 
@@ -229,3 +244,29 @@ def test_dataset_repository_contract_lists_active_datasets_by_tenant(
     assert "storage_uri" not in hits[0]
     assert harness.repository.list_lineage_inputs(tenant_id="tenant-demo", version_ids=["missing"], limit=5) == []
     assert harness.repository.list_dataset_search_rows(tenant_id="absent", limit=5) == []
+
+
+def test_access_rows_preserve_empty_outputs_and_match_pairs_in_one_tenant(harness: DatasetRepositoryHarness) -> None:
+    from contextlib import nullcontext
+
+    harness.create_dataset(**_dataset_payload("ds_orders"))
+    harness.create_dataset(**{**_dataset_payload("ds_cross"), "name": "customers"})
+    harness.create_dataset(**_dataset_payload("ds_other", tenant_id="tenant-other"))
+    session = harness.engine.begin() if isinstance(harness, SqlAlchemyDatasetRepositoryHarness) else nullcontext()
+    with session as conn:
+
+        def lookup(refs: list[tuple[str, str]], tenant: str = "tenant-demo") -> list[Any]:
+            return harness.repository.list_access_rows(transaction=conn, tenant_id=tenant, refs=refs)
+
+        assert not lookup([])
+        assert not lookup([("raw", "orders")], "absent")
+        assert lookup([("raw", "orders"), ("raw", "orders"), ("clean", "customers")]) == [
+            {
+                "namespace": "raw",
+                "name": "orders",
+                "classification": "internal",
+                "version_id": None,
+                "transaction_id": None,
+                "security_contract": None,
+            }
+        ]

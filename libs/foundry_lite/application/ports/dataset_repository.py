@@ -59,6 +59,17 @@ class DatasetLineageInput(TypedDict):
     created_at: str
 
 
+class DatasetAccessRow(TypedDict):
+    """Minimal evidence needed to authorize a current dataset on a read path."""
+
+    namespace: str
+    name: str
+    classification: str | None
+    version_id: str | None
+    transaction_id: str | None
+    security_contract: object
+
+
 class DatasetSearchRow(TypedDict):
     """Search metadata, excluding storage addresses and data rows."""
 
@@ -138,6 +149,12 @@ class DatasetRepository(Protocol):
 
     def list_active_datasets(self, *, tenant_id: str) -> list[DatasetRow]:
         """Return all active dataset rows for one tenant in stable order."""
+        ...
+
+    def list_access_rows(
+        self, *, transaction: TransactionContext, tenant_id: str, refs: Sequence[tuple[str, str]]
+    ) -> list[DatasetAccessRow]:
+        """Return only active requested refs, including targets with no published version."""
         ...
 
     def list_dataset_search_rows(

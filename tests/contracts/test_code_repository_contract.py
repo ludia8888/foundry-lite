@@ -131,6 +131,13 @@ def _check_contract(engine: Engine) -> None:
         assert repo.list_builds(transaction=conn, tenant_id=TENANT, branch_id="wrong", limit=1) == []
         assert repo.list_builds(transaction=conn, tenant_id="other", branch_id="cb_a", limit=1) == []
         assert repo.list_branch_checks(transaction=conn, tenant_id=TENANT, branch_id="cb_a", limit=1) == [check]
+        assert repo.latest_checks(transaction=conn, tenant_id=TENANT, branch_ids=[]) == []
+        assert repo.latest_checks(transaction=conn, tenant_id="other", branch_ids=["cb_a"]) == []
+        assert repo.latest_checks(transaction=conn, tenant_id=TENANT, branch_ids=["missing"]) == []
+        later: CodeCheckRow = {**check, "id": "run2", "status": "failed"}
+        repo.insert_check(transaction=conn, record=later)
+        assert repo.latest_checks(transaction=conn, tenant_id=TENANT, branch_ids=["cb_a", "absent"]) == [later]
+        assert repo.list_branch_checks(transaction=conn, tenant_id=TENANT, branch_id="cb_a", limit=1) == [later]
         assert repo.list_review_events(transaction=conn, tenant_id=TENANT, pull_id="pr1", limit=1) == [event]
         assert repo.list_tags(transaction=conn, tenant_id=TENANT, limit=1) == [tag]
         assert repo.list_pull_requests(transaction=conn, tenant_id=TENANT, limit=1) == [pull]
