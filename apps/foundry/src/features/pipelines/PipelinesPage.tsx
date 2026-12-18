@@ -1,6 +1,6 @@
 import type { PipelineRun } from "@foundry-lite/sdk";
 import { GitBranch } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -59,8 +59,7 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
 
   const actions = usePipelineActions({
     onGraphSaved: (branch) => {
-      workbench.handleGraphSaved(branch);
-      void workbench.graphQuery.reload();
+      if (workbench.handleGraphSaved(branch)) void workbench.graphQuery.reload();
     },
     onBranchCreated: (branch) => {
       void workbench.builder.reload();
@@ -77,10 +76,20 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
     },
   });
 
+  const [saveTarget, setSaveTarget] = useState<string | null>(null);
+  const activeSaveError = saveTarget === workbench.branchId && workbench.isDirty
+    ? actions.saveGraph.error
+    : null;
+  const refreshGraph = workbench.graphQuery.reload;
+  useEffect(() => {
+    if (activeSaveError?.status === 409) void refreshGraph();
+  }, [activeSaveError, refreshGraph]);
+
   const handleSave = useCallback(() => {
     const graph = workbench.buildGraphForSave();
-    const expectedFingerprint = asText(workbench.branch?.graphFingerprint);
-    if (!graph || !workbench.branchId || !expectedFingerprint) return;
+    const expectedFingerprint = workbench.syncedFingerprint;
+    if (!graph || !workbench.branchId || !expectedFingerprint || workbench.hasNewerGraph) return;
+    setSaveTarget(workbench.branchId);
     void actions.saveGraph.execute({
       branchId: workbench.branchId,
       graph,
@@ -200,6 +209,7 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
         activeView={activeView}
         isDirty={workbench.isDirty}
         isSaving={actions.saveGraph.isRunning}
+        isSaveStale={workbench.hasNewerGraph}
         isProposing={actions.propose.isRunning}
         isTesting={actions.runBranchTests.isRunning}
         testState={testState}
@@ -250,9 +260,18 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
         </div>
       ) : null}
 
-      {actions.saveGraph.error ? (
+      {workbench.hasNewerGraph ? (
+        <div role="alert" className="flex items-center gap-3 border-b border-amber-300 bg-amber-50 px-3 py-2 text-xs">
+          <span>서버에 다른 변경이 있습니다. 이 창의 초안은 보관되어 있으며 이전 내용으로 덮어쓸 수 없습니다.</span>
+          <a className="ml-auto underline" href={"/pipelines?branchId=" + encodeURIComponent(workbench.branchId ?? "")} target="_blank" rel="noopener noreferrer">최신 버전 보기</a>
+          <Button type="button" size="sm" variant="outline" onClick={() => {
+            if (window.confirm("이 창의 미저장 변경을 버리고 서버의 그래프를 열까요?")) workbench.discardDraft();
+          }}>초안 버리고 최신 버전 열기</Button>
+        </div>
+      ) : null}
+      {activeSaveError && !workbench.hasNewerGraph ? (
         <div className="border-b px-3 py-2">
-          <ErrorState error={actions.saveGraph.error} onRetry={handleSave} />
+          <ErrorState error={activeSaveError} onRetry={handleSave} />
         </div>
       ) : null}
       {actions.rebaseBranch.error ? (
@@ -285,15 +304,15 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
         <>
           {activeView === "edit" ? (
             <>
-              {workbench.graphQuery.isLoading || !workbench.doc ? (
-                <LoadingState rowCount={5} className="p-4" />
-              ) : workbench.graphQuery.error ? (
+              {workbench.graphQuery.error ? (
                 <div className="p-4">
                   <ErrorState
                     error={workbench.graphQuery.error}
                     onRetry={() => void workbench.graphQuery.reload()}
                   />
                 </div>
+              ) : workbench.graphQuery.isLoading || !workbench.doc ? (
+                <LoadingState rowCount={5} className="p-4" />
               ) : isCatalogOpen ? (
                 <PipelineCapabilityCatalog
                   hasOutputNode={workbench.doc.nodes.some(

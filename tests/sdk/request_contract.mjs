@@ -2680,13 +2680,18 @@ await expectSdkCall("pipelines.branches.list", () => client.pipelines.branches.l
 await expectSdkCall("pipelines.branches.get", () => client.pipelines.branches.get("branch/1"), {
   path: "/api/pipelines/branches/branch%2F1",
 });
-await expectSdkCall(
+assertMissingIdempotencyFailFast(
   "pipelines.branches.updateGraph",
   () => client.pipelines.branches.updateGraph("branch/1", { graph: pipelineGraph, expectedFingerprint: "fp-a" }),
+  "pipelines.branches.updateGraph",
+);
+await expectSdkCall(
+  "pipelines.branches.updateGraph",
+  () => client.pipelines.branches.updateGraph("branch/1", { graph: pipelineGraph, expectedFingerprint: "fp-a" }, { idempotencyKey: "save-graph" }),
   {
     path: "/api/pipelines/branches/branch%2F1/graph",
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "save-graph" },
     body: { graph: pipelineGraph, expectedFingerprint: "fp-a" },
   },
 );

@@ -829,7 +829,10 @@ def _client_type_lines(surface: SdkClientSurface) -> list[str]:
             ),
             "      list(filters?: { status?: string; limit?: number }): Promise<PipelineListResult<PipelineBranch>>;",
             "      get(branchId: string): Promise<PipelineBranch>;",
-            "      updateGraph(branchId: string, payload: PipelineGraphUpdateRequest): Promise<PipelineBranch>;",
+            (
+                "      updateGraph(branchId: string, payload: PipelineGraphUpdateRequest, "
+                "options: { idempotencyKey: string }): Promise<PipelineBranch>;"
+            ),
             "      diff(branchId: string): Promise<Record<string, unknown>>;",
             "      rebase(branchId: string, payload: PipelineBranchRebaseRequest): Promise<PipelineBranch>;",
             (
@@ -4498,10 +4501,19 @@ def _client_runtime_lines(surface: SdkClientSurface) -> list[str]:
         "        },",
         "        get: (branchId: string) =>",
         "          request<PipelineBranch>(`/api/pipelines/branches/${encodeURIComponent(branchId)}`),",
-        "        updateGraph: (branchId: string, payload: PipelineGraphUpdateRequest) =>",
+        (
+            "        updateGraph: (branchId: string, payload: PipelineGraphUpdateRequest, "
+            "options: { idempotencyKey: string }) =>"
+        ),
         "          request<PipelineBranch>(`/api/pipelines/branches/${encodeURIComponent(branchId)}/graph`, {",
         '            method: "POST",',
-        '            headers: { "Content-Type": "application/json" },',
+        "            headers: {",
+        '              "Content-Type": "application/json",',
+        (
+            '              "Idempotency-Key": requireIdempotencyKey('
+            'options?.idempotencyKey, "pipelines.branches.updateGraph"),'
+        ),
+        "            },",
         "            body: JSON.stringify(payload),",
         "          }),",
         "        diff: (branchId: string) =>",

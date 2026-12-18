@@ -64,6 +64,7 @@ interface BuilderToolbarProps {
   activeView: BuilderView;
   isDirty: boolean;
   isSaving: boolean;
+  isSaveStale: boolean;
   isProposing: boolean;
   isTesting: boolean;
   testState: "missing" | "passed" | "failed" | "stale";
@@ -100,6 +101,7 @@ export function BuilderToolbar({
   activeView,
   isDirty,
   isSaving,
+  isSaveStale,
   isProposing,
   isTesting,
   testState,
@@ -188,6 +190,7 @@ export function BuilderToolbar({
           <BuilderHeaderMenus
             isDirty={isDirty}
             isSaving={isSaving}
+            isSaveStale={isSaveStale}
             onSave={onSave}
             onCreateBranch={onCreateBranch}
             onViewChange={onViewChange}
@@ -308,8 +311,8 @@ export function BuilderToolbar({
         <Button
           size="sm"
           className="h-7 rounded-[2px] border border-[#238551] bg-white px-2.5 text-[12px] text-[#1C6B42] hover:bg-[#F1FAF5] disabled:opacity-60"
-          disabled={!isDirty || isSaving || !branchId}
-          title={isDirty ? "변경 사항 저장" : "저장할 변경이 없습니다"}
+          disabled={!isDirty || isSaving || isSaveStale || !branchId}
+          title={isSaveStale ? "서버에 다른 변경이 있습니다" : isDirty ? "변경 사항 저장" : "저장할 변경이 없습니다"}
           onClick={onSave}
         >
           <CircleArrowUp className="size-3.5" />
@@ -457,12 +460,14 @@ export function BuilderToolbar({
 function BuilderHeaderMenus({
   isDirty,
   isSaving,
+  isSaveStale,
   onSave,
   onCreateBranch,
   onViewChange,
 }: {
   isDirty: boolean;
   isSaving: boolean;
+  isSaveStale: boolean;
   onSave: () => void;
   onCreateBranch: () => void;
   onViewChange: (view: BuilderView) => void;
@@ -475,7 +480,7 @@ function BuilderHeaderMenus({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-44">
           <DropdownMenuItem
-            disabled={!isDirty || isSaving}
+            disabled={!isDirty || isSaving || isSaveStale}
             onSelect={onSave}
           >
             변경 사항 저장

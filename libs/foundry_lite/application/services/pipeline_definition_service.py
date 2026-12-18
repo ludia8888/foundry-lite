@@ -13,6 +13,7 @@ from foundry_lite.application.ports.pipeline_repository import (
 from foundry_lite.application.primitives import _now
 from foundry_lite.application.runtime_profile import RuntimeProfile
 from foundry_lite.application.services.base import CoreService
+from foundry_lite.application.services.pipeline_branch_receipts import branch_receipt, require_current_receipt
 from foundry_lite.application.services.pipeline_graph_model import (
     pipeline_graph_fingerprint,
 )
@@ -62,7 +63,11 @@ class PipelineDefinitionService(CoreService):
         required_text(idempotency_key, "Idempotency-Key")
         clean_pipeline_id = required_text(pipeline_id, "pipelineId")
         clean_name = required_text(name, "name")
+        receipt = branch_receipt(ctx, "created", idempotency_key, {"pipelineId": clean_pipeline_id, "name": clean_name})
         with self.engine.begin() as conn:
+            previous = receipt.lookup(self.runtime_service, conn, ctx)
+            if previous is not None:
+                return self._branch_payload(self._require_branch(conn, ctx, str(previous["branchId"])))
             latest = self.pipeline_repository.latest_version(
                 transaction=conn,
                 tenant_id=ctx.tenant_id,
@@ -76,9 +81,11 @@ class PipelineDefinitionService(CoreService):
                 now=_now(),
             )
             row = self.pipeline_repository.insert_branch_if_name_free(transaction=conn, record=record)
+            event = "created" if row is not None else "reused"
             if row is None:
-                return self._replay_or_reject_create(conn, ctx, clean_pipeline_id, clean_name)
-            self._audit(conn, ctx, "created", row)
+                row = self._replay_or_reject_create(conn, ctx, clean_pipeline_id, clean_name)
+            self._audit(conn, ctx, event, row)
+            receipt.record(self.runtime_service, conn, ctx, row, event=event)
             return self._branch_payload(row)
 
     def get_branch(self, branch_id: str, *, ctx: RequestContext | None = None) -> dict[str, object]:
@@ -111,6 +118,7 @@ class PipelineDefinitionService(CoreService):
         *,
         graph: Mapping[str, object],
         expected_fingerprint: str,
+        idempotency_key: str | None = None,
         ctx: RequestContext | None = None,
     ) -> dict[str, object]:
         ctx = ctx or RequestContext()
@@ -118,15 +126,22 @@ class PipelineDefinitionService(CoreService):
         self._require_write_open(ctx, "update_pipeline_graph", branch_id)
         required_text(expected_fingerprint, "expectedFingerprint")
         canonical_graph = dict(normalize_pipeline_graph(graph))
+        fingerprint = pipeline_graph_fingerprint(canonical_graph)
+        intent = {"branchId": branch_id, "before": expected_fingerprint, "after": fingerprint}
+        receipt = branch_receipt(ctx, "graph.updated", idempotency_key, intent)
         with self.engine.begin() as conn:
             before = self._require_branch(conn, ctx, branch_id)
+            previous = receipt.lookup(self.runtime_service, conn, ctx)
+            if previous is not None:
+                require_current_receipt(previous, before)
+                return self._branch_payload(before)
             after = self.pipeline_repository.update_branch_graph(
                 transaction=conn,
                 tenant_id=ctx.tenant_id,
                 branch_id=branch_id,
                 expected_fingerprint=expected_fingerprint,
                 graph=canonical_graph,
-                graph_fingerprint=pipeline_graph_fingerprint(canonical_graph),
+                graph_fingerprint=fingerprint,
                 graph_schema_version=2,
                 updated_at=_now(),
             )
@@ -134,6 +149,7 @@ class PipelineDefinitionService(CoreService):
                 self._raise_graph_update_conflict(before, expected_fingerprint)
             assert after is not None
             self._audit(conn, ctx, "graph.updated", after, before=before)
+            receipt.record(self.runtime_service, conn, ctx, after)
             return self._branch_payload(after)
 
     def diff_branch(self, branch_id: str, *, ctx: RequestContext | None = None) -> dict[str, object]:
@@ -259,7 +275,7 @@ class PipelineDefinitionService(CoreService):
         ctx: RequestContext,
         pipeline_id: str,
         name: str,
-    ) -> dict[str, object]:
+    ) -> PipelineBranchRow:
         rows = self.pipeline_repository.list_branches(
             transaction=conn,
             tenant_id=ctx.tenant_id,
@@ -268,7 +284,7 @@ class PipelineDefinitionService(CoreService):
         )
         for row in rows:
             if row["pipeline_id"] == pipeline_id and row["name"] == name:
-                return self._branch_payload(row)
+                return row
         raise ConflictDetected(
             "open pipeline branch name already exists",
             details={"pipeline_id": pipeline_id, "name": name},

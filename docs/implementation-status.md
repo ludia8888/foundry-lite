@@ -27,6 +27,12 @@ ChatGPT Pilot 생성의 현재 경계: `project:<id>`를 선택한 Builder MCP �
 
 [공식 데이터 추가 흐름](https://www.palantir.com/docs/foundry/pipeline-builder/datasets-add)에 맞춰 읽을 수 있는 등록 데이터셋을 검색한다. 열과 최대 12개 예시 행을 같은 버전에서 확인한 뒤 여러 입력을 한 번에 추가하거나 되돌린다. 권한 확인 실패, 관찰한 버전의 변경 또는 취소가 있으면 일부 입력만 추가하지 않는다. 저장한 초안은 데이터셋 참조와 스키마를 보존한다. 이 화면에서의 파일 업로드, 직접 표 입력과 프로젝트 트리 탐색은 남아 있다.
 
+### Pipeline Builder 초안 저장과 복구
+
+같은 편집 화면에서 브랜치를 전환하면 저장하지 않은 초안을 메모리에 보관한다. 서버에서 최신 버전을 다시 확인하기 전에는 해당 브랜치 초안을 복원하지 않는다. 새로고침하거나 편집 화면을 떠날 때는 먼저 저장해야 한다. 다른 창이 먼저 저장하면 현재 초안을 유지하고 최신 그래프를 따로 열 수 있다. 응답을 기다리는 중에 이어서 편집한 내용도 지운 뒤 이전 저장본으로 바꾸지 않는다.
+
+브라우저 SDK의 `pipelines.branches.updateGraph`는 `expectedFingerprint`와 `Idempotency-Key`를 요구한다. 이전 HTTP 클라이언트는 키 없이도 기존 버전 검사로 저장할 수 있다. 키가 있으면 서버는 권한을 다시 확인하고 사용자와 요청 내용이 같은지 검사한다. 브랜치 생성과 그래프 저장은 감사·변경 이벤트와 함께 확정되며, 변경 이벤트에는 SQL 원문이나 표본을 넣지 않는다. `tests/integration/test_pipeline_branch_receipts.py`와 `tests/e2e-foundry/pipeline-draft-flow.spec.ts`가 동시 요청, 응답 유실, 오래된 초안, 권한 변경 및 롤백을 확인한다. 전역 브랜치와 노드별 충돌 병합은 남아 있다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

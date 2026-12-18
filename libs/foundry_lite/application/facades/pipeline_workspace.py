@@ -46,12 +46,14 @@ class PipelineWorkspace:
         *,
         graph: Mapping[str, object],
         expected_fingerprint: str,
+        idempotency_key: str | None = None,
         ctx: RequestContext | None = None,
     ) -> dict[str, object]:
         return self._pipeline.update_graph(
             branch_id,
             graph=graph,
             expected_fingerprint=expected_fingerprint,
+            idempotency_key=idempotency_key,
             ctx=ctx,
         )
 

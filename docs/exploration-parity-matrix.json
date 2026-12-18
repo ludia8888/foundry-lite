@@ -148,6 +148,21 @@
       "id": "pipelineAddData",
       "url": "https://www.palantir.com/docs/foundry/pipeline-builder/datasets-add",
       "contract": "Search the accessible dataset list, inspect information, columns and preview, select multiple datasets and add them to the graph."
+    },
+    {
+      "id": "pipelineBranching",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/branches-overview",
+      "contract": "Keep active work separate from the production branch while creating, switching and saving pipeline branches."
+    },
+    {
+      "id": "pipelineBranchCreate",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/branches-create-a-branch",
+      "contract": "Create and name a branch from the toolbar, edit its graph and switch between branches."
+    },
+    {
+      "id": "pipelineMedia",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-transform-media",
+      "contract": "Use media processing transforms and configure document extraction as part of an editable pipeline."
     }
   ],
   "capabilities": [
@@ -765,6 +780,37 @@
       "gaps": [
         "Input browsing uses registered datasets visible to the current user. Project trees, source creation, file upload and manual table entry are separate or incomplete.",
         "Browser selection checks the observed versions before adding sources. A graph stores dataset references and schemas. It does not freeze these versions for subsequent preview or execution."
+      ]
+    },
+    {
+      "id": "pipeline-branch-drafts",
+      "publicBehavior": "Create a branch, switch between drafts and save isolated edits to a graph. Use the same graph-saving path for document extraction settings.",
+      "sourceIds": [
+        "pipelineBranching",
+        "pipelineBranchCreate",
+        "pipelineMedia"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/pipeline_definition_service.py",
+        "libs/foundry_lite/application/services/pipeline_branch_receipts.py",
+        "apps/api/foundry_lite_api/routers/pipelines.py",
+        "packages/sdk-ts/src/screen-recipes.ts",
+        "apps/foundry/src/features/pipelines/use-pipeline-actions.ts",
+        "apps/foundry/src/features/pipelines/use-pipeline-workbench.ts",
+        "apps/foundry/src/features/pipelines/PipelinesPage.tsx",
+        "apps/foundry/src/features/document-intelligence/DocumentIntelligencePage.tsx"
+      ],
+      "proofTests": [
+        "tests/integration/test_pipeline_branch_receipts.py",
+        "tests/integration/test_pipeline_builder_graph.py",
+        "tests/e2e-foundry/pipeline-draft-flow.spec.ts",
+        "tests/e2e-foundry/document-intelligence-flow.spec.ts",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "Unsaved work is kept in this mounted editor only. Reloading or leaving the page requires a saved draft. A stale draft can be compared by opening the latest branch in another tab. There is no interactive node-level conflict merge yet.",
+        "Content-bound receipts are a Foundry-lite safety feature. Idempotent graph retries require the browser SDK key and an unchanged open head. Legacy HTTP callers without keys retain compare-and-set checks. This does not implement Global Branches, fallback input resolution or the hosted collaboration model."
       ]
     }
   ]

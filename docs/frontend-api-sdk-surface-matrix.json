@@ -1529,7 +1529,8 @@
       "productArea": "pipeline-builder",
       "sdkSurface": "pipelines.branches.updateGraph",
       "rawRequestPolicy": "named-sdk-only",
-      "operatorEvidence": "Graph updates store nodes, edges, layout, tests, schedule, and output contract through CAS fingerprint.",
+      "requiresIdempotencyKey": true,
+      "operatorEvidence": "The browser SDK requires an Idempotency-Key and an expected fingerprint. The graph, audit and receipt commit together. Legacy HTTP requests without a key retain the fingerprint guard.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],

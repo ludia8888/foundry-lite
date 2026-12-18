@@ -77,10 +77,17 @@ export function usePipelineActions(callbacks: ActionCallbacks = {}) {
 
   const saveGraph = useFoundryLiteMutation(
     (payload: SaveGraphPayload) =>
-      recipe.updateGraph(payload.branchId, {
-        graph: payload.graph,
-        expectedFingerprint: payload.expectedFingerprint,
-      }),
+      runRetainedPipelineMutation(
+        idempotencyRegistry,
+        "pipeline-graph-save",
+        payload,
+        setLastIdempotencyKey,
+        (key) => recipe.updateGraph(
+          payload.branchId,
+          { graph: payload.graph, expectedFingerprint: payload.expectedFingerprint },
+          { idempotencyKey: key },
+        ),
+      ),
     {
       lockKey: (payload) => `pipelines:save:${payload.branchId}`,
       onSuccess: callbacks.onGraphSaved,

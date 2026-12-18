@@ -1021,8 +1021,8 @@ export function createPipelineBuilderRecipe(
     listBranches: (filters: { status?: string; limit?: number } = {}) =>
       client.pipelines.branches.list(filters),
     getBranch: (branchId: string) => client.pipelines.branches.get(branchId),
-    updateGraph: (branchId: string, payload: PipelineGraphUpdateRequest) =>
-      client.pipelines.branches.updateGraph(branchId, payload),
+    updateGraph: (branchId: string, payload: PipelineGraphUpdateRequest, options: { idempotencyKey: string }) =>
+      client.pipelines.branches.updateGraph(branchId, payload, options),
     diff: (branchId: string) => client.pipelines.branches.diff(branchId),
     rebase: (branchId: string, payload: PipelineBranchRebaseRequest) =>
       client.pipelines.branches.rebase(branchId, payload),

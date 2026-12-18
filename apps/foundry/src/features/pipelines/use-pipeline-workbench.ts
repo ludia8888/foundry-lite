@@ -34,6 +34,7 @@ import {
   withSqlInputTemplate,
   withoutImportedTrainedModel,
 } from "./pipeline-model";
+import { useScreenQuery } from "@/lib/use-screen-query";
 import { datasetRef, type DatasetInput } from "./pipeline-inputs";
 import { useSafeQuery } from "./use-safe-query";
 
@@ -41,6 +42,12 @@ type PipelineGraphQueryData = {
   branch: PipelineBranch | null;
   validation: Record<string, unknown> | null;
   diff: Record<string, unknown> | null;
+};
+
+type BranchDraft = {
+  current: GraphSnapshot;
+  saved: GraphSnapshot;
+  fingerprint: string;
 };
 
 type GraphSnapshot = {
@@ -98,7 +105,7 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
     ]);
     return { branch, validation, diff };
   }, [branchId, client]);
-  const graphQuery = useSafeQuery(["pipelines", "graph", branchId], loadGraph, {
+  const graphQuery = useScreenQuery(["pipelines", "graph", branchId], loadGraph, {
     enabled: Boolean(branchId),
   });
   const branch = graphQuery.data?.branch ?? null;
@@ -118,6 +125,10 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
   );
 
   // 로컬 undo/redo: 구조 변경(노드/엣지/데이터) 직전 doc+positions 스냅샷을 쌓는다 (서버 왕복 없음).
+  // In-memory drafts are scoped to this client and are restored only after an authorized read.
+  const drafts = useMemo(() => new Map<string, BranchDraft>(), [client]);
+  const activeBranch = useRef(branchId);
+  useEffect(() => { activeBranch.current = branchId; }, [branchId]);
   const docRef = useRef<PipelineCanvasGraph | null>(null);
   const positionsRef = useRef<PositionsByNodeId>({});
   const syncedSnapshotRef = useRef<GraphSnapshot | null>(null);
@@ -205,7 +216,18 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
 
   useEffect(() => {
     if (!branch) return;
-    if (isDirty && syncedFingerprint === branch.graphFingerprint) return;
+    if (isDirty && syncedSnapshotRef.current) return;
+    const draft = drafts.get(branch.id);
+    if (draft) {
+      drafts.delete(branch.id);
+      syncedSnapshotRef.current = draft.saved;
+      setSyncedFingerprint(draft.fingerprint);
+      setDoc(draft.current.doc);
+      setPositions(draft.current.positions);
+      setIsDirty(!snapshotsEqual(draft.current, draft.saved));
+      clearHistory();
+      return;
+    }
     const normalized = normalizeGraphDoc(
       asGraph(branch.graph),
       nodeDescriptors,
@@ -220,7 +242,7 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
     setSyncedFingerprint(branch.graphFingerprint);
     clearHistory();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [branch?.id, branch?.graphFingerprint, nodeDescriptors]);
+  }, [branch?.id, branch?.graphFingerprint, nodeDescriptors, drafts]);
 
   const applyDoc = useCallback(
     (updater: (current: PipelineCanvasGraph) => PipelineCanvasGraph) => {
@@ -236,14 +258,27 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
 
   const handleSelectBranch = useCallback(
     (nextBranchId: string) => {
+      if (branchId === nextBranchId) return;
+      const saved = syncedSnapshotRef.current;
+      if (branchId && saved && syncedFingerprint && isDirty && docRef.current) {
+        drafts.set(branchId, {
+          saved,
+          current: { doc: docRef.current, positions: positionsRef.current },
+          fingerprint: syncedFingerprint,
+        });
+      }
+      activeBranch.current = nextBranchId;
       setSelectedBranchId(nextBranchId);
+      setDoc(null);
+      setPositions({});
+      setConnectionIssue(null);
       setSelectedNodeIds([]);
       setIsDirty(false);
       setSyncedFingerprint(null);
       syncedSnapshotRef.current = null;
       clearHistory();
     },
-    [clearHistory],
+    [branchId, clearHistory, drafts, isDirty, syncedFingerprint],
   );
 
   const appendNode = useCallback(
@@ -593,21 +628,56 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
   }, [doc, positions]);
 
   const handleGraphSaved = useCallback((saved: PipelineBranch) => {
-    const normalized = normalizeGraphDoc(
-      asGraph(saved.graph),
-      nodeDescriptors,
-    );
+    // The callback belongs to the render that started this request. Only replace that snapshot.
+    if (!doc || saved.id !== branchId) return false;
+    const normalized = normalizeGraphDoc(asGraph(saved.graph), nodeDescriptors);
     const savedPositions = graphPositions(normalized);
-    const nextPositions =
-      Object.keys(savedPositions).length > 0
-        ? savedPositions
-        : positionsRef.current;
-    setDoc(normalized);
-    setPositions(nextPositions);
-    syncedSnapshotRef.current = { doc: normalized, positions: nextPositions };
-    setIsDirty(false);
+    const baseline = {
+      doc: normalized,
+      positions: Object.keys(savedPositions).length > 0 ? savedPositions : positions,
+    };
+    const submitted = { doc, positions };
+    if (activeBranch.current !== saved.id) {
+      const parked = drafts.get(saved.id);
+      if (parked && snapshotsEqual(parked.current, submitted)) drafts.delete(saved.id);
+      else if (parked) drafts.set(saved.id, {
+        current: parked.current,
+        saved: baseline,
+        fingerprint: saved.graphFingerprint,
+      });
+      return false;
+    }
+    const current = docRef.current;
+    const latest = current ? { doc: current, positions: positionsRef.current } : null;
+    syncedSnapshotRef.current = baseline;
     setSyncedFingerprint(saved.graphFingerprint);
-  }, [nodeDescriptors]);
+    if (!latest || snapshotsEqual(latest, submitted)) {
+      setDoc(baseline.doc);
+      setPositions(baseline.positions);
+      setIsDirty(false);
+    } else {
+      setIsDirty(!snapshotsEqual(latest, baseline));
+    }
+    return true;
+  }, [branchId, doc, drafts, nodeDescriptors, positions]);
+
+  const hasNewerGraph = Boolean(
+    isDirty && branch && syncedFingerprint && syncedFingerprint !== branch.graphFingerprint,
+  );
+
+  const discardDraft = useCallback(() => {
+    if (!branch) return;
+    const next = normalizeGraphDoc(asGraph(branch.graph), nodeDescriptors);
+    const saved = graphPositions(next);
+    const layout = Object.keys(saved).length > 0 ? saved : autoLayoutPositions(next);
+    syncedSnapshotRef.current = { doc: next, positions: layout };
+    setSyncedFingerprint(branch.graphFingerprint);
+    setDoc(next);
+    setPositions(layout);
+    setSelectedNodeIds([]);
+    setIsDirty(false);
+    clearHistory();
+  }, [branch, clearHistory, nodeDescriptors]);
 
   const selectedNode: PipelineCanvasNode | null =
     doc?.nodes.find((node) => node.id === selectedNodeId) ?? null;
@@ -657,6 +727,9 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
     canRedo,
     buildGraphForSave,
     handleGraphSaved,
+    syncedFingerprint,
+    hasNewerGraph,
+    discardDraft,
   };
 }
 
