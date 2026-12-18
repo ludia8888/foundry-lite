@@ -137,3 +137,15 @@ def test_null_safety_is_explicitly_selectable_for_each_key() -> None:
     for invalid in ["true", None, 1]:
         with pytest.raises(ValidationFailed, match="boolean"):
             join_options({**config, "nullSafe": invalid})
+
+
+def test_join_validation_redacts_embedded_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    def invalid(_config: object) -> None:
+        raise ValidationFailed("invalid option password=redaction-fixture")
+
+    monkeypatch.setattr("foundry_lite.application.services.pipeline_join_options.join_options", invalid)
+    for graph in [_graph(_CONFIG), normalize_pipeline_graph(_graph(_CONFIG))]:
+        validation = validate_pipeline_graph(graph)
+        [issue] = [entry for entry in validation["errors"] if entry["code"] == "join_config_invalid"]
+        assert issue["message"] == "***MASKED***"
+        assert "redaction-fixture" not in issue["message"]

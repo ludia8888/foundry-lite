@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from foundry_lite.application.primitives import SQL_IDENTIFIER_PATTERN, _sql_identifier
+from foundry_lite.domain.error_redaction import scrub_error_text
 from foundry_lite.domain.errors import ValidationFailed
 
 MAX_JOIN_KEYS = 16
@@ -109,5 +110,5 @@ def checked_join_options(
     try:
         return join_options(config)
     except ValidationFailed as exc:
-        errors.append({"code": "join_config_invalid", "nodeId": node_id, "message": str(exc)})
+        errors.append({"code": "join_config_invalid", "nodeId": node_id, "message": scrub_error_text(str(exc))})
         return None
