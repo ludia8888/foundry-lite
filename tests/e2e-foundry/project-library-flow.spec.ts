@@ -227,6 +227,8 @@ test("a project file reference survives reload and detects a trashed origin", as
   const dst = await workspace(page);
   await page.goto(dst.projectUrl);
   await page.getByRole("button", { name: /^참조 \d+/ }).click();
+  // Both panels offer the same trigger. Wait for the references panel to own it.
+  await expect(page.getByRole("heading", { name: "참조", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "참조 추가" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "다른 프로젝트의 파일" }).click();
