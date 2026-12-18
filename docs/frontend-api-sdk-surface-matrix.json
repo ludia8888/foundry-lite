@@ -1741,6 +1741,44 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "operations.lineage.createFile",
+      "route": "POST /api/operations/lineage/files",
+      "productArea": "data-lineage",
+      "sdkSurface": "operations.lineage.createFile",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Save a permission-checked lineage view in a writable project folder. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "operations.lineage.getFile",
+      "route": "GET /api/operations/lineage/files/{rid}",
+      "productArea": "data-lineage",
+      "sdkSurface": "operations.lineage.getFile",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Open an active lineage graph as a project viewer. Filter nodes by current dataset and run access.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "operations.lineage.updateFile",
+      "route": "PUT /api/operations/lineage/files/{rid}",
+      "productArea": "data-lineage",
+      "sdkSurface": "operations.lineage.updateFile",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Check edit access, unchanged version and full graph visibility before replacement. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "operations.lineage.graph",
       "route": "GET /api/operations/lineage/graph",
       "productArea": "dataset-explorer",

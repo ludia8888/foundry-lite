@@ -115,11 +115,8 @@ export function openTarget(row: ResourceRow) {
   if (row.kind === "object_set") return "/objects?objectSet=" + ref;
   if (row.kind === "ontology" || row.kind === "link_type") return "/ontology";
   if (row.kind === "osdk_app") return "/developer";
-  if (
-    row.sourceSurface === "data_lineage" &&
-    row.operationsPath?.startsWith("/lineage?")
-  )
-    return row.operationsPath;
+  if (row.sourceSurface === "data_lineage" && row.kind === "data_lineage")
+    return "/lineage?graphRid=" + encodeURIComponent(row.rid);
   return null;
 }
 export function folderPath(id: string | null, folders: ProjectFolder[]) {

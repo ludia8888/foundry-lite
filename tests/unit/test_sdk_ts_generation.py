@@ -578,7 +578,7 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
         "deadLetterRecords": ["list", "get", "retry", "retryTransform", "bulkRetry", "discard"],
         "icebergMaintenance": ["planReadOnly", "plan", "run"],
         "index": ["replayObjectType", "replayFailedRun", "replayOntologyReindex"],
-        "lineage": ["get", "graph", "logic"],
+        "lineage": ["get", "graph", "logic", "createFile", "getFile", "updateFile"],
         "observability": ["detect", "detectAndRecord", "listIncidents", "acknowledgeIncident", "resolveIncident"],
         "outbox": ["publishPending"],
         "reconciliation": ["list", "resolve", "approveRecovery"],

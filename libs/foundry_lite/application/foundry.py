@@ -279,6 +279,7 @@ class FoundryLite:
             services.prompt_artifact,
             services.outbox_publisher,
             services.dataset_lineage,
+            services.lineage_files,
         )
 
     def _bind_local_workflow_drivers(self, dependencies: CoreDependencies, services: CoreServices) -> None:

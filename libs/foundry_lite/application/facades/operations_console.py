@@ -47,6 +47,8 @@ from foundry_lite.application.services.iceberg_maintenance_service import (
     DEFAULT_SMALL_FILE_THRESHOLD_BYTES,
     IcebergMaintenanceService,
 )
+from foundry_lite.application.services.lineage_file_document import LineageDocument
+from foundry_lite.application.services.lineage_file_service import GraphDestination, LineageFileService
 from foundry_lite.application.services.materialization_service import MaterializationService
 from foundry_lite.application.services.outbox_publisher_service import OutboxPublishBatchResult
 from foundry_lite.application.services.record_dlq_service import RecordDlqService
@@ -72,6 +74,7 @@ class OperationsConsole(OperationsConsoleBackupMixin):
         prompt_artifact: PromptArtifactReader,
         outbox_publisher: OutboxPublisher,
         dataset_lineage: DatasetLineageService,
+        lineage_files: LineageFileService,
     ) -> None:
         self._action = action
         self._runtime = runtime
@@ -83,6 +86,28 @@ class OperationsConsole(OperationsConsoleBackupMixin):
         self._prompt_artifact = prompt_artifact
         self._outbox_publisher = outbox_publisher
         self._dataset_lineage = dataset_lineage
+        self._lineage_files = lineage_files
+
+    def create_lineage_file(
+        self, destination: GraphDestination, document: LineageDocument, *, ctx: RequestContext, idempotency_key: str
+    ) -> dict[str, object]:
+        return self._lineage_files.create_lineage_file(destination, document, ctx=ctx, idempotency_key=idempotency_key)
+
+    def update_lineage_file(
+        self,
+        rid: str,
+        document: LineageDocument,
+        *,
+        expected_updated_at: str,
+        ctx: RequestContext,
+        idempotency_key: str,
+    ) -> dict[str, object]:
+        return self._lineage_files.update_lineage_file(
+            rid, document, expected_updated_at=expected_updated_at, ctx=ctx, idempotency_key=idempotency_key
+        )
+
+    def get_lineage_file(self, rid: str, *, ctx: RequestContext) -> dict[str, object]:
+        return self._lineage_files.get_lineage_file(rid, ctx=ctx)
 
     def lineage_graph(
         self, *, ctx: RequestContext, branch: str = "main", version_id: str | None = None

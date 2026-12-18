@@ -12,6 +12,7 @@ import type {
 /** Project members and separately labeled workspace search results. */
 export type ResourceKind =
   | "dataset"
+  | "data_lineage"
   | "dataset_link"
   | "file_reference"
   | "source"
@@ -69,6 +70,11 @@ export const RESOURCE_KIND_META: Record<ResourceKind, ResourceKindMeta> = {
     label: "온톨로지 버전",
     sourceSurface: "Ontology Manager",
     surfaceRoute: "/ontology",
+  },
+  data_lineage: {
+    label: "데이터 리니지",
+    sourceSurface: "계보 그래프",
+    surfaceRoute: "/lineage",
   },
   dataset_link: {
     label: "데이터셋 링크",
@@ -132,6 +138,7 @@ const SURFACE_ROW_DEFAULTS = {
 
 const KIND_BY_RESOURCE_TYPE: Record<string, ResourceKind> = {
   dataset: "dataset",
+  data_lineage: "data_lineage",
   dataset_link: "dataset_link",
   file_reference: "file_reference",
   source: "source",

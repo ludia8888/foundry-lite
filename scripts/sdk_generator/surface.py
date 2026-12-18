@@ -276,7 +276,7 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
             OperationClientSurface("deadLetterEvents", ("retry",)),
             OperationClientSurface("icebergMaintenance", ("planReadOnly", "plan", "run")),
             OperationClientSurface("index", ("replayObjectType", "replayFailedRun", "replayOntologyReindex")),
-            OperationClientSurface("lineage", ("get", "graph", "logic")),
+            OperationClientSurface("lineage", ("get", "graph", "logic", "createFile", "getFile", "updateFile")),
             OperationClientSurface(
                 "observability",
                 ("detect", "detectAndRecord", "listIncidents", "acknowledgeIncident", "resolveIncident"),

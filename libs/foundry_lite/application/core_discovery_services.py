@@ -1,4 +1,4 @@
-"""Construct independently permissioned workspace discovery readers for the composition root."""
+"""Construct independently permissioned workspace discovery and lineage services for the composition root."""
 
 from __future__ import annotations
 
@@ -7,16 +7,24 @@ from typing import TypedDict
 from foundry_lite.application.dependencies import CoreDependencies
 from foundry_lite.application.services.base import build_service
 from foundry_lite.application.services.dataset_lineage import DatasetLineageService
+from foundry_lite.application.services.lineage_file_service import LineageFileService
 from foundry_lite.application.services.ontology_search import OntologySearchService
 from foundry_lite.application.services.quicksearch import QuicksearchService
 
-__all__ = ["OntologySearchService", "QuicksearchService", "DatasetLineageService", "create_discovery_services"]
+__all__ = [
+    "OntologySearchService",
+    "QuicksearchService",
+    "DatasetLineageService",
+    "LineageFileService",
+    "create_discovery_services",
+]
 
 
 class DiscoveryServices(TypedDict):
     ontology_search: OntologySearchService
     quicksearch: QuicksearchService
     dataset_lineage: DatasetLineageService
+    lineage_files: LineageFileService
 
 
 def create_discovery_services(dependencies: CoreDependencies) -> DiscoveryServices:
@@ -24,4 +32,5 @@ def create_discovery_services(dependencies: CoreDependencies) -> DiscoveryServic
         "ontology_search": build_service(OntologySearchService, dependencies),
         "quicksearch": build_service(QuicksearchService, dependencies),
         "dataset_lineage": build_service(DatasetLineageService, dependencies),
+        "lineage_files": build_service(LineageFileService, dependencies),
     }

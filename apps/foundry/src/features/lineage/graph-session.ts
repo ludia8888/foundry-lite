@@ -88,9 +88,14 @@ export function useGraphView(
   model: LineageGraphModel,
   focus: string | null,
   fragment: string,
+  document?: ViewState,
 ) {
   const [history, setHistory] = useState(() =>
-    historyOf(openFragment(fragment, model) ?? initialView(model, focus)),
+    historyOf(
+      document
+        ? (graphState(document, model) ?? emptyView())
+        : (openFragment(fragment, model) ?? initialView(model, focus)),
+    ),
   );
   const [gesture, setGesture] = useState<"pan" | "select">("pan");
   const [isLegendVisible, setLegend] = useState(true);

@@ -1,4 +1,8 @@
-import type { DatasetLineageGraph } from "@foundry-lite/sdk";
+import type {
+  DatasetLineageGraph,
+  LineageGraphFile,
+  LineageGraphDocument,
+} from "@foundry-lite/sdk";
 import {
   ChevronDown,
   GitBranch,
@@ -25,7 +29,8 @@ type TopProps = {
   onReload: () => void;
   refreshing: boolean;
   onSelect: (ids: string[]) => void;
-  tab: string | null;
+  tab: LineageGraphDocument["tab"];
+  file?: LineageGraphFile;
 };
 function BranchChoice({
   source,
@@ -114,6 +119,7 @@ function BranchChoice({
   );
 }
 export function LineageTopBar({
+  file,
   view,
   source,
   onReload,
@@ -127,8 +133,25 @@ export function LineageTopBar({
     <div className="flex h-11 shrink-0 items-center gap-1.5 overflow-x-auto border-b bg-card px-2.5 whitespace-nowrap">
       <Waypoints className="mr-1 size-4 shrink-0 text-primary" />
       <h1 className="mr-1.5 shrink-0 text-[13px] font-semibold">
-        데이터 리니지
+        {file ? (
+          <span
+            title={file.resource.displayName}
+            className="block max-w-52 truncate"
+          >
+            {file.resource.displayName}
+          </span>
+        ) : (
+          "데이터 리니지"
+        )}
       </h1>
+      {file && !file.canEdit && (
+        <span className="rounded-sm bg-amber-50 px-1.5 py-1 text-[11px] text-amber-900">
+          {file.hiddenNodeCount
+            ? "숨겨진 항목 " + file.hiddenNodeCount + "개 · "
+            : ""}
+          읽기 전용
+        </span>
+      )}
       <select
         aria-label="데이터셋 찾아가기"
         className="h-7 w-32 shrink-0 rounded-[3px] border px-2 text-xs lg:w-48"
@@ -202,7 +225,7 @@ export function LineageTopBar({
           className={refreshing ? "size-3.5 animate-spin" : "size-3.5"}
         />
       </Button>
-      <SavedGraph source={source} view={view} tab={tab} />
+      <SavedGraph file={file} source={source} view={view} tab={tab} />
     </div>
   );
 }

@@ -29,6 +29,9 @@ import { useLineageDatasetExplorer } from "@/features/lineage/use-lineage-datase
 import { useLineageGraphSource } from "@/features/lineage/use-lineage-graph";
 import { useLineageRunList } from "@/features/lineage/use-lineage-runs";
 
+import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
+import type { LineageGraphFile } from "@foundry-lite/sdk";
+import { useScreenQuery } from "@/lib/use-screen-query";
 import { useGraphView } from "./graph-session";
 
 const tabs = new Set<string>([
@@ -44,9 +47,51 @@ function requestedTab(value: string | null): BottomDockTab | null {
 
 export default function LineagePage() {
   const [params] = useSearchParams();
+  const location = useLocation();
+  const rid = params.get("graphRid");
+  return rid ? (
+    <OpenFile key={JSON.stringify([rid, location.key])} rid={rid} />
+  ) : (
+    <ExplorePage />
+  );
+}
+function OpenFile({ rid }: { rid: string }) {
+  const client = useFoundryLiteClient();
+  const query = useScreenQuery(["lineage", "file", rid], () =>
+    client.operations.lineage.getFile(rid),
+  );
+  if (query.error)
+    return (
+      <div className="space-y-3 p-6 text-sm">
+        <h1 className="font-semibold">이 그래프를 열 수 없습니다</h1>
+        <p className="text-xs text-slate-600">
+          파일이 휴지통에 있거나 프로젝트 또는 원본 데이터에 접근할 수 없습니다.
+        </p>
+        <div className="flex items-center gap-3">
+          <Button size="sm" onClick={() => void query.reload()}>
+            다시 확인
+          </Button>
+          <Link to="/projects" className="text-xs text-primary underline">
+            파일 목록으로 돌아가기
+          </Link>
+        </div>
+      </div>
+    );
+  if (!query.data)
+    return (
+      <div className="p-6">
+        <LoadingState rowCount={6} />
+      </div>
+    );
+  return <ExplorePage file={query.data} />;
+}
+function ExplorePage({ file }: { file?: LineageGraphFile }) {
+  const [params] = useSearchParams();
   const { hash } = useLocation();
-  const branch = params.get("branch") || "main";
-  const version = params.get("versionId") || undefined;
+  const branch = file ? file.document.branch : params.get("branch") || "main";
+  const version = file
+    ? (file.document.pinnedVersionId ?? undefined)
+    : params.get("versionId") || undefined;
   const source = useLineageGraphSource(branch, version);
   const runs = useLineageRunList(100);
   const model = useMemo(
@@ -54,7 +99,7 @@ export default function LineagePage() {
       source.data ? buildLineageGraphModel(source.data, runs.runRows) : null,
     [source.data, runs.runRows],
   );
-  const ref = params.get("ref");
+  const ref = file ? null : params.get("ref");
   if (source.error)
     return (
       <div className="p-6">
@@ -96,13 +141,15 @@ export default function LineagePage() {
       graphSource={source}
       runList={runs}
       focus={ref ? datasetNodeId(ref) : null}
-      fragment={hash}
-      tab={requestedTab(params.get("tab"))}
+      file={file}
+      fragment={file ? "" : hash}
+      tab={file ? file.document.tab : requestedTab(params.get("tab"))}
     />
   );
 }
 
 type WorkspaceProps = {
+  file?: LineageGraphFile;
   model: LineageGraphModel;
   source: LineageGraphSource;
   graphSource: ReturnType<typeof useLineageGraphSource>;
@@ -112,6 +159,7 @@ type WorkspaceProps = {
   tab: BottomDockTab | null;
 };
 function GraphWorkspace({
+  file,
   model,
   source,
   graphSource,
@@ -120,7 +168,7 @@ function GraphWorkspace({
   fragment,
   tab,
 }: WorkspaceProps) {
-  const view = useGraphView(model, focus, fragment);
+  const view = useGraphView(model, focus, fragment, file?.document.state);
   const [selectedRun, setSelectedRun] = useState<SelectedRunRef | null>(null);
   const [rightTab, setRightTab] = useState<RightPanelTab>("detail");
   const [isRightPanelOpen, setIsRightPanelOpen] = useState(
@@ -181,6 +229,7 @@ function GraphWorkspace({
   return (
     <div className="flex h-full min-w-0 flex-col">
       <LineageTopBar
+        file={file}
         view={view}
         source={source}
         refreshing={graphSource.isRefreshing || runList.isRefreshing}

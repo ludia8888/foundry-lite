@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from foundry_lite.application.core_discovery_services import (
     DatasetLineageService,
+    LineageFileService,
     OntologySearchService,
     QuicksearchService,
     create_discovery_services,
@@ -199,6 +200,7 @@ class CoreServices:
     record_dlq: RecordDlqService
     quicksearch: QuicksearchService
     dataset_lineage: DatasetLineageService
+    lineage_files: LineageFileService
     resources: ResourceCatalogService
     runtime_evidence: RuntimeEvidenceService
     runtime: RuntimeService
@@ -317,6 +319,7 @@ def _core_service_items(services: CoreServices) -> list[CoreService]:
         services.record_dlq,
         services.quicksearch,
         services.dataset_lineage,
+        services.lineage_files,
         services.resources,
         services.runtime_evidence,
         services.runtime,
@@ -448,6 +451,7 @@ def _data_collaborator_map(services: CoreServices) -> dict[str, CoreService]:
         "pipeline_run_service": services.pipelines.run,
         "pipeline_scheduler_service": services.pipelines.scheduler,
         "resource_catalog_service": services.resources,
+        "dataset_lineage_service": services.dataset_lineage,
     }
 
 

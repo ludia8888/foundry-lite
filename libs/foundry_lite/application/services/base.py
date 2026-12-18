@@ -208,6 +208,7 @@ SERVICE_COLLABORATORS: Mapping[str, str] = {
     "pipeline_scheduler_service": "PipelineSchedulerService",
     "record_dlq_service": "RecordDlqService",
     "resource_catalog_service": "ResourceCatalogService",
+    "dataset_lineage_service": "DatasetLineageService",
     "runtime_service": "RuntimeService",
     "source_connection_test_service": "SourceConnectionTestService",
     "tool_broker_service": "ToolBrokerService",

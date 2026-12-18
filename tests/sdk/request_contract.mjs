@@ -3081,6 +3081,27 @@ await expectSdkCall(
     path: "/api/operations/runs/ai/ai%2Frun-1/prompt-artifacts/ai%2Frun-1-compiled-prompt",
   },
 );
+const graphDoc = {schemaVersion:1,branch:"main",pinnedVersionId:null,tab:"logic",state:{
+  ids:["dataset:clean.orders"],selected:[],layout:"flow",mode:"build",colors:{},positions:{},
+}};
+const graphCreate = {projectId:"project_1",displayName:"Orders",document:graphDoc};
+const graphUpdate = {expectedUpdatedAt:"2026-12-01",document:graphDoc};
+await expectSdkCall("operations.lineage.createFile", () =>
+  client.operations.lineage.createFile(graphCreate,{idempotencyKey:"new-graph"}), {
+    path:"/api/operations/lineage/files",method:"POST",body:graphCreate,
+    headers:{"Content-Type":"application/json","Idempotency-Key":"new-graph"},
+  });
+await expectSdkCall("operations.lineage.getFile", () =>
+  client.operations.lineage.getFile("graph 1"),{path:"/api/operations/lineage/files/graph%201"});
+await expectSdkCall("operations.lineage.updateFile", () =>
+  client.operations.lineage.updateFile("graph 1",graphUpdate,{idempotencyKey:"edit-graph"}),{
+    path:"/api/operations/lineage/files/graph%201",method:"PUT",body:graphUpdate,
+    headers:{"Content-Type":"application/json","Idempotency-Key":"edit-graph"},
+  });
+assertMissingIdempotencyFailFast("operations.lineage.createFile", () =>
+  client.operations.lineage.createFile(graphCreate),"operations.lineage.createFile");
+assertMissingIdempotencyFailFast("operations.lineage.updateFile", () =>
+  client.operations.lineage.updateFile("graph 1",graphUpdate),"operations.lineage.updateFile");
 await expectSdkCall("operations.lineage.graph", () => client.operations.lineage.graph({
   branch: "review/b", versionId: "test version",
 }), { path: "/api/operations/lineage/graph?branch=review%2Fb&versionId=test+version" });

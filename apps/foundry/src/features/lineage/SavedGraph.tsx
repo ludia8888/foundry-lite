@@ -1,4 +1,9 @@
-import type { DatasetLineageGraph } from "@foundry-lite/sdk";
+import { useLineageLibrary } from "./use-lineage-library";
+import type {
+  DatasetLineageGraph,
+  LineageGraphFile,
+  LineageGraphDocument,
+} from "@foundry-lite/sdk";
 import {
   ChevronDown,
   Download,
@@ -29,7 +34,8 @@ type Bookmark = {
 type TopProps = {
   view: GraphView;
   source: DatasetLineageGraph;
-  tab: string | null;
+  tab: LineageGraphDocument["tab"];
+  file?: LineageGraphFile;
 };
 function readSaved(key: string): Bookmark[] {
   try {
@@ -99,11 +105,7 @@ function useHistoryKeys(view: GraphView, showSave: () => void) {
   }, [view, showSave]);
 }
 
-export function SavedGraph({
-  view,
-  source,
-  tab,
-}: Pick<TopProps, "view" | "source" | "tab">) {
+export function SavedGraph({ file, view, source, tab }: TopProps) {
   const { context } = useBrowserSession();
   const key =
     "foundry.lineage.v1:" +
@@ -122,7 +124,21 @@ export function SavedGraph({
     }
     setOpen(value);
   }
-  useHistoryKeys(view, () => show(true));
+  const project = useLineageLibrary({
+    view,
+    file,
+    close: () => show(false),
+    doc: {
+      schemaVersion: 1,
+      branch: source.branch,
+      pinnedVersionId: source.pinnedVersionId,
+      tab,
+      state: view.state,
+    },
+  });
+  useHistoryKeys(view, () =>
+    file && project.editable ? project.save() : show(true),
+  );
   const entry: Bookmark = {
     title: title.trim(),
     branch: source.branch,
@@ -155,6 +171,16 @@ export function SavedGraph({
     }
   }
   function activate(row: Bookmark, accept = false) {
+    if (file && row.branch === entry.branch && row.version === entry.version) {
+      const route = sharePath(row, tab);
+      if (!route) {
+        toast.error("이 그래프는 주소로 열 수 있는 크기를 초과합니다.");
+        return;
+      }
+      navigate(route);
+      show(false);
+      return;
+    }
     if (row.branch !== entry.branch || row.version !== entry.version) {
       if (!accept) {
         setPending(row);
@@ -219,8 +245,12 @@ export function SavedGraph({
             <ChevronDown className="ml-1 size-3" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-80 space-y-3 p-3 text-xs">
-          <p className="font-semibold">그래프 저장</p>
+        <PopoverContent
+          align="end"
+          className="max-h-[82dvh] w-80 space-y-3 overflow-y-auto p-3 text-xs"
+        >
+          {project.actions}
+          <p className="font-semibold">브라우저에 그래프 저장</p>
           <form
             className="flex gap-1.5"
             onSubmit={(e) => {
@@ -312,6 +342,7 @@ export function SavedGraph({
           </Button>
         </PopoverContent>
       </Popover>
+      {project.dialog}
     </>
   );
 }
