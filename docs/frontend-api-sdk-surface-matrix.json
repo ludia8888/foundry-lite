@@ -1466,12 +1466,37 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "transforms.sqlPermissions",
+      "route": "GET /api/sql/permissions",
+      "productArea": "sql-studio",
+      "sdkSurface": "transforms.sqlPermissions",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Read the current user’s separate SQL preview, extended query, worksheet and CSV permissions.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "transforms.downloadSqlPreview",
+      "route": "POST /api/sql/download",
+      "productArea": "sql-studio",
+      "sdkSurface": "transforms.downloadSqlPreview",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Recheck access, version bindings and the exact result hash before exporting up to 1,000 displayed rows as spreadsheet-safe CSV. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "transforms.queryDatasets",
       "route": "POST /api/sql/query",
       "productArea": "sql-studio",
       "sdkSurface": "transforms.queryDatasets",
       "rawRequestPolicy": "named-sdk-only",
-      "operatorEvidence": "Resolve named datasets in one read-only SQL statement and return bounded, projected and masked samples with exact versions. No transform execution privilege or materialization.",
+      "operatorEvidence": "Run one read-only SELECT over projected, masked committed inputs or explicit samples. Return exact versions, a checksum and a permission-limited page of up to 10,000 rows.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],

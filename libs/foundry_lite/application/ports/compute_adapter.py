@@ -170,10 +170,24 @@ class SqlSample:
 
 
 @dataclass(frozen=True)
+class SqlTableScan:
+    """Exact committed input restricted by the serving projection before SQL evaluation."""
+
+    dataset_ref: str
+    version_id: str
+    total_rows: int
+    paths: tuple[Path, ...]
+    columns: tuple[str, ...]
+    replacements: Mapping[str, str]
+
+
+@dataclass(frozen=True)
 class SqlPreviewPlan:
     sql: str
     samples: tuple[SqlSample, ...]
     limit: int
+    scans: tuple[SqlTableScan, ...] = ()
+    is_studio: bool = False
 
 
 class SqlPreviewColumn(TypedDict):

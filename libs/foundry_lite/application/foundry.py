@@ -205,7 +205,9 @@ class FoundryLite:
         self.code = CodeRepositories(
             services.transform.code.reader, services.transform.code.command, services.transform.code.build
         )
-        self.transforms = TransformPipeline(services.transform.entrypoint, services.transform.workspace)
+        self.transforms = TransformPipeline(
+            services.transform.entrypoint, services.transform.workspace, services.transform.studio
+        )
         self.worksheets = SqlWorksheets(services.sql_worksheets)
         self.pipelines = PipelineWorkspace(services.pipelines.entrypoint)
         self.resources = ResourceWorkspace(services.resources, services.quicksearch)

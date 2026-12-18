@@ -140,10 +140,15 @@ def validate_document(document: WorksheetDocument, *, is_draft: bool) -> None:
     sql = document["sql"]
     if (not is_draft and not sql.strip()) or len(sql) > 50000 or "\x00" in sql:
         raise ValidationFailed("a worksheet requires up to 50,000 characters of SQL")
-    for count in (document["limit"], document["sampleRows"]):
-        if isinstance(count, bool) or not 1 <= count <= 1000:
-            raise ValidationFailed("invalid worksheet row limit")
+    _validate_ranges(document["limit"], document["sampleRows"])
     _validate_pins(document["versions"])
+
+
+def _validate_ranges(limit: int, sample: int | None) -> None:
+    if isinstance(limit, bool) or not 1 <= limit <= 10_000:
+        raise ValidationFailed("invalid worksheet result limit")
+    if sample is not None and (isinstance(sample, bool) or not 1 <= sample <= 1000):
+        raise ValidationFailed("invalid worksheet sample size")
 
 
 def _validate_pins(versions: dict[str, str]) -> None:

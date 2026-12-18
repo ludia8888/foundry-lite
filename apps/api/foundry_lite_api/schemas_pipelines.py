@@ -28,9 +28,13 @@ class TransformSqlRegisterRequest(BaseModel):
 class DatasetSqlQueryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
     sql: str = Field(min_length=1, max_length=50000)
-    sample_rows: int = Field(default=1000, alias="sampleRows", ge=1, le=1000)
-    limit: int = Field(default=1000, ge=1, le=1000)
+    sample_rows: int | None = Field(default=None, alias="sampleRows", ge=1, le=1000, strict=True)
+    limit: int = Field(default=1000, ge=1, le=10000, strict=True)
     versions: dict[str, str] = Field(default_factory=dict, max_length=12)
+
+
+class SqlPreviewDownloadRequest(DatasetSqlQueryRequest):
+    expected_checksum: str = Field(alias="expectedChecksum", pattern=r"^[a-f0-9]{64}$")
 
 
 class TransformSqlPreviewRequest(BaseModel):

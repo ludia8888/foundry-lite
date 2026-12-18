@@ -13,6 +13,7 @@ from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.dataset.registry import DatasetRegistryService
 from foundry_lite.application.services.dataset.schema_evolution import schema_columns_by_name
 from foundry_lite.application.services.dataset.serving_projection import serving_fieldnames
+from foundry_lite.application.services.sql_studio_results import PreviewInput, sample_info
 from foundry_lite.application.services.transform_revisions import read_sql, sql_revision, verified_sql
 from foundry_lite.application.services.transform_runs import transform_from_run_snapshot
 from foundry_lite.application.services.transform_sql_guards import validate_sql_transform_uses_declared_inputs
@@ -43,13 +44,6 @@ class SqlFile(TypedDict):
     currentRevision: str
     runId: str | None
     history: list[SqlBuildRevision]
-
-
-class PreviewInput(TypedDict):
-    datasetRef: str
-    versionId: str
-    rowCount: int
-    sampledRows: int
 
 
 class TransformPreview(SqlPreviewPage):
@@ -84,15 +78,6 @@ def _file(row: TransformRow, sql: str, current: str, history: list[SqlBuildRevis
         currentRevision=current,
         runId=run_id,
         history=history,
-    )
-
-
-def _sample_info(sample: SqlSample) -> PreviewInput:
-    return PreviewInput(
-        datasetRef=sample.dataset_ref,
-        versionId=sample.version_id,
-        rowCount=sample.total_rows,
-        sampledRows=len(sample.rows),
     )
 
 
@@ -183,25 +168,6 @@ class TransformWorkspaceService(CoreService):
             )
         return history
 
-    def query_datasets(
-        self,
-        sql: str,
-        *,
-        ctx: RequestContext,
-        sample_rows: int = 1000,
-        limit: int = 1000,
-        versions: Mapping[str, str] | None = None,
-    ) -> TransformPreview:
-        """Read only this statement's inputs, using the viewer's own access and worksheet version pins."""
-        self.policy.require(ctx, "sql:query")
-        self.policy.require(ctx, "dataset:read")
-        if ctx.application_id is not None:
-            raise PermissionDenied("SQL Studio requires a user")
-        template = self.compute_adapter.prepare_dataset_query(sql)
-        refs = sorted(set(INPUT_PATTERN.findall(template)))
-        used = {ref: version for ref, version in (versions or {}).items() if ref in refs}
-        return self._read_samples(ctx, template, refs, sample_rows, limit, used)
-
     def preview_sql(
         self,
         sql: str,
@@ -234,7 +200,7 @@ class TransformWorkspaceService(CoreService):
             columns=page["columns"],
             rows=self.policy.mask_columns(ctx, page["rows"]),
             hasMore=page["hasMore"],
-            inputs=[_sample_info(sample) for sample in samples],
+            inputs=[sample_info(sample) for sample in samples],
             sampleRows=sample_rows,
             outputLimit=limit,
             durationMs=round((monotonic() - started) * 1000),
@@ -252,4 +218,4 @@ class TransformWorkspaceService(CoreService):
         visible = serving_fieldnames(metadata.get("servingColumns"), schema.get("columns"))
         rows = registry.preview_dataset(ref, ctx=ctx, version=version, limit=limit)
         kinds = {name: str(columns.get(name, {}).get("type", "string")) for name in visible}
-        return SqlSample(ref, version, selected["row_count"], kinds, rows)
+        return SqlSample(ref, version, info["version"]["row_count"], kinds, rows)

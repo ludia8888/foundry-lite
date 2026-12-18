@@ -2584,6 +2584,17 @@ await expectSdkCall("worksheets.updateDraft", () =>
   });
 assertMissingIdempotencyFailFast("worksheets.updateDraft", () =>
   client.worksheets.updateDraft("my/sheet", worksheetDraft), "worksheets.updateDraft");
+await expectSdkCall("transforms.sqlPermissions", () => client.transforms.sqlPermissions(), {
+  path: "/api/sql/permissions",
+});
+const sqlDownload = { ...datasetQuery, expectedChecksum: "7".repeat(64) };
+await expectSdkCall("transforms.downloadSqlPreview", () =>
+  client.transforms.downloadSqlPreview(sqlDownload, {idempotencyKey: "download-preview"}), {
+    path: "/api/sql/download", method: "POST", body: sqlDownload,
+    headers: {"Content-Type": "application/json", "Idempotency-Key": "download-preview"},
+  });
+assertMissingIdempotencyFailFast("transforms.downloadSqlPreview", () =>
+  client.transforms.downloadSqlPreview(sqlDownload), "transforms.downloadSqlPreview");
 await expectSdkCall("transforms.queryDatasets", () => client.transforms.queryDatasets(datasetQuery), {
   path: "/api/sql/query", method: "POST", headers: { "Content-Type": "application/json" },
   body: datasetQuery,

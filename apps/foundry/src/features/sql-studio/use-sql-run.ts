@@ -1,13 +1,13 @@
-import type { TransformSqlPreview } from "@foundry-lite/sdk";
+import type { DatasetSqlResult } from "@foundry-lite/sdk";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
 import { useEffect, useRef, useState } from "react";
 import { queriesToRun, type SqlDraft, type SqlSelection } from "./sql-model";
 
 type Page =
-  | { sql: string; result: TransformSqlPreview }
+  | { sql: string; result: DatasetSqlResult }
   | { sql: string; error: unknown };
 
-export function useSqlRun(draft: SqlDraft) {
+export function useSqlRun(draft: SqlDraft, maxRows: number) {
   const client = useFoundryLiteClient();
   const [pages, setPages] = useState<Page[]>([]);
   const [selected, setSelected] = useState(0);
@@ -23,6 +23,10 @@ export function useSqlRun(draft: SqlDraft) {
   );
   async function run(selection: SqlSelection, all = false) {
     if (active.current) return;
+    if (!maxRows) {
+      setIssue("SQL 조회 권한을 확인하세요.");
+      return;
+    }
     const queries = queriesToRun(draft.sql, selection, all);
     setIssue("");
     if (!queries.length || queries.length > 8) {
@@ -41,7 +45,11 @@ export function useSqlRun(draft: SqlDraft) {
     for (const [i, sql] of queries.entries()) {
       setProgress(i + 1 + " / " + queries.length);
       try {
-        const result = await client.transforms.queryDatasets({ ...draft, sql });
+        const result = await client.transforms.queryDatasets({
+          ...draft,
+          sql,
+          limit: Math.min(maxRows, draft.limit),
+        });
         if (active.current !== token) return;
         setPages((pages) => [...pages, { sql, result }]);
         setSelected(i);

@@ -24,8 +24,8 @@ router = APIRouter()
 class DocumentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     sql: str = Field(max_length=50000)
-    sample_rows: int = Field(alias="sampleRows", ge=1, le=1000)
-    limit: int = Field(ge=1, le=1000)
+    sample_rows: int | None = Field(alias="sampleRows", ge=1, le=1000)
+    limit: int = Field(ge=1, le=10_000)
     versions: dict[str, str] = Field(max_length=12)
 
     def document(self) -> WorksheetDocument:

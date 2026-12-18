@@ -1013,7 +1013,7 @@
     {
       "id": "sql-studio-data-query",
       "status": "partial",
-      "publicBehavior": "Open a dataset from the SQL Studio browser or start a contextual SQL console in Dataset Preview and Data Lineage. Expand the query with the selected version pinned. Complete table and column names, run a selection or the statement at the cursor, inspect version-specific results and switch from table to chart. Data access is checked as the querying user before expressions run.",
+      "publicBehavior": "Open a dataset from the SQL Studio browser or start a contextual SQL console in Dataset Preview and Data Lineage. Expand the query with the selected version pinned. Complete table and column names, run a selection or the statement at the cursor, inspect version-specific results and switch from table to chart. Data access is checked as the querying user before expressions run. Aggregate every authorized row by default, keep the default output to 1,000, extend results to 10,000 with query rights and separately authorize a download of up to 1,000 result rows.",
       "sourceIds": [
         "sqlStudio",
         "sqlConsole",
@@ -1034,7 +1034,11 @@
         "libs/foundry_lite/infrastructure/adapters/dataset_query.py",
         "libs/foundry_lite/infrastructure/adapters/sql_preview.py",
         "libs/foundry_lite/security/policy.py",
-        "packages/sdk-ts/src/generated.ts"
+        "packages/sdk-ts/src/generated.ts",
+        "libs/foundry_lite/application/services/sql_studio_service.py",
+        "libs/foundry_lite/application/services/sql_studio_results.py",
+        "apps/foundry/src/features/sql-studio/SqlDownload.tsx",
+        "apps/foundry/src/features/code/components/PreviewPanel.tsx"
       ],
       "proofTests": [
         "tests/contracts/test_compute_adapter_contract.py",
@@ -1042,11 +1046,14 @@
         "tests/integration/test_lineage_files.py",
         "tests/sdk/sql_studio_model.mjs",
         "tests/sdk/request_contract.mjs",
-        "tests/e2e-foundry/sql-studio-flow.spec.ts"
+        "tests/e2e-foundry/sql-studio-flow.spec.ts",
+        "tests/integration/test_sql_studio_results.py",
+        "tests/e2e-foundry/sql-results-flow.spec.ts"
       ],
       "gaps": [
-        "Local SQL uses DuckDB with namespace.dataset identifiers, only one SELECT or UNION per request and up to 12 named tables. No Spark path or RID dialect, Furnace, writes, Ontology SQL, export or AI assistant is claimed.",
-        "The local query runs on projected, masked samples of at most 1,000 rows per input, in contrast with an output-only preview limit. Larger aggregates are explicitly marked as partial. The preview returns at most 1,000 rows and the chart shows up to 100 numeric points.",
+        "Local data mode uses DuckDB with namespace.dataset identifiers, one SELECT or UNION per request and up to 12 named tables. Spark paths, Furnace, external SQL clients, writes and AI assistance remain outside this flow.",
+        "Optional sampling reads at most 1,000 rows per input. Results are limited to 4 MiB, with a five-second execution budget, a 100-point chart and up to 10,000 preview rows. The local role mapping separates preview, extended query and download while checking dataset read and classification gates on every input.",
+        "CSV download re-executes the pinned inputs under current permissions and requires an identical result checksum. Nondeterministic result order can require a new run. CSV follows SQL order before any local display sorting or filtering.",
         "Scratchpads exist only for the current browser session. A batch of up to eight reads is a local convenience without shared snapshot guarantees. Visual checks compare visible workflows and layout with the official SQL Studio results and Dataset Preview console screenshots, without asserting pixel or private implementation identity."
       ]
     },

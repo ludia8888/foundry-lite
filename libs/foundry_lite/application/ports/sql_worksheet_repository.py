@@ -10,7 +10,7 @@ from foundry_lite.application.ports.transaction_context import TransactionContex
 
 class WorksheetDocument(TypedDict):
     sql: str
-    sampleRows: int
+    sampleRows: int | None
     limit: int
     versions: dict[str, str]
 

@@ -4,6 +4,8 @@ import {
   useFoundryLiteQuery,
 } from "@foundry-lite/sdk/react";
 import {
+  ChevronLeft,
+  ChevronRight,
   ArrowDown,
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
@@ -263,14 +265,21 @@ export function PreviewTable({
   more,
   duration,
   versionId,
+  pageSize,
 }: {
   name: string;
   rows: TabularRow[];
   columns: TransformSqlPreview["columns"];
   more?: boolean;
   duration?: number;
+  pageSize?: number;
   versionId?: string;
 }) {
+  const [number, setNumber] = useState(0);
+  const size = Math.max(1, pageSize ?? rows.length);
+  const pages = Math.ceil(rows.length / size);
+  const current = Math.min(number, Math.max(0, pages - 1));
+  const offset = current * size;
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ name: string; dir: number }>();
   const filtered = columns.filter((c) =>
@@ -326,7 +335,53 @@ export function PreviewTable({
           />
         </label>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto">
+      {pages > 1 && (
+        <div className="flex h-7 shrink-0 items-center justify-end gap-1 border-b bg-muted/25 px-2 text-[11px] text-muted-foreground">
+          <span className="mr-auto" aria-live="polite">
+            {offset + 1}–{Math.min(offset + size, rows.length)}행
+          </span>
+          <button
+            className="ide-icon"
+            aria-label="이전 결과 페이지"
+            disabled={!current}
+            onClick={() => setNumber(current - 1)}
+          >
+            <ChevronLeft size={13} />
+          </button>
+          <label>
+            페이지{" "}
+            <input
+              type="number"
+              aria-label="결과 페이지"
+              value={current + 1}
+              min={1}
+              max={pages}
+              className="w-14 rounded-sm border bg-card px-1"
+              onChange={(event) =>
+                setNumber(
+                  Math.max(
+                    0,
+                    Math.min(
+                      pages - 1,
+                      Math.trunc(Number(event.target.value)) - 1,
+                    ),
+                  ),
+                )
+              }
+            />{" "}
+            / {pages}
+          </label>
+          <button
+            className="ide-icon"
+            aria-label="다음 결과 페이지"
+            disabled={current + 1 >= pages}
+            onClick={() => setNumber(current + 1)}
+          >
+            <ChevronRight size={13} />
+          </button>
+        </div>
+      )}
+      <div key={current} className="min-h-0 flex-1 overflow-auto">
         {filtered.length > 0 && (
           <table className="ide-table">
             <thead>
@@ -336,15 +391,16 @@ export function PreviewTable({
                   <th key={c.name}>
                     <button
                       className="flex w-full min-w-[90px] items-center gap-1 text-left"
-                      onClick={() =>
+                      onClick={() => {
+                        setNumber(0);
                         setSort(
                           sort?.name !== c.name
                             ? { name: c.name, dir: 1 }
                             : sort.dir > 0
                               ? { name: c.name, dir: -1 }
                               : undefined,
-                        )
-                      }
+                        );
+                      }}
                     >
                       <span className="truncate">
                         {c.name}
@@ -364,9 +420,9 @@ export function PreviewTable({
               </tr>
             </thead>
             <tbody>
-              {sorted.map((row, i) => (
+              {sorted.slice(offset, offset + size).map((row, i) => (
                 <tr key={i}>
-                  <td>{i + 1}</td>
+                  <td>{offset + i + 1}</td>
                   {filtered.map((c) => (
                     <td
                       key={c.name}

@@ -22,6 +22,7 @@ type Props = {
   columns: Array<{ name: string; type: string }>;
   insert: (text: string, start?: number) => void;
   embedded: boolean;
+  maxRows: number;
   readOnly: boolean;
 };
 
@@ -34,6 +35,7 @@ export function QueryEditor({
   columns,
   insert,
   embedded,
+  maxRows,
   readOnly,
 }: Props) {
   const [settings, setSettings] = useState(false);
@@ -112,7 +114,14 @@ export function QueryEditor({
           <span className="max-sm:hidden">
             {embedded ? "스크래치패드" : "데이터 조회"} ·
           </span>{" "}
-          입력별 {draft.sampleRows.toLocaleString()}행
+          {draft.sampleRows === null
+            ? "전체 입력"
+            : "입력별 " + draft.sampleRows.toLocaleString() + "행"}
+          {maxRows > 0 && draft.limit > maxRows && (
+            <span className="text-amber-700">
+              내 권한 최대 {maxRows.toLocaleString()}행
+            </span>
+          )}
           {pins.length > 0 && (
             <span className="inline-flex items-center gap-1 text-primary">
               <Pin size={11} />
@@ -140,7 +149,7 @@ export function QueryEditor({
         <div className="inline-flex shrink-0 items-stretch overflow-hidden rounded-sm bg-[#2169be] text-white">
           <button
             title="현재 문장 또는 선택 영역 실행 (Ctrl+Enter)"
-            disabled={!!run.progress}
+            disabled={!maxRows || !!run.progress}
             className="flex h-[26px] items-center gap-1.5 px-2.5 font-medium hover:bg-black/10"
             onClick={() => execute()}
           >
@@ -149,7 +158,7 @@ export function QueryEditor({
           </button>
           <button
             title="전체 문장 순서대로 실행 (Ctrl+Shift+Enter)"
-            disabled={!!run.progress}
+            disabled={!maxRows || !!run.progress}
             className="border-l border-white/30 px-1.5 hover:bg-black/10"
             onClick={() => execute(true)}
           >
@@ -165,14 +174,39 @@ export function QueryEditor({
               <select
                 disabled={readOnly}
                 className="rounded-sm border bg-card px-1 py-0.5"
-                value={draft[key]}
-                onChange={(e) => change({ [key]: Number(e.target.value) })}
+                value={draft[key] ?? "all"}
+                onChange={(e) =>
+                  change({
+                    [key]:
+                      e.target.value === "all" ? null : Number(e.target.value),
+                  })
+                }
               >
-                {[10, 50, 100, 500, 1000].map((n) => (
-                  <option value={n} key={n}>
-                    {n}
-                  </option>
-                ))}
+                {key === "sampleRows" && <option value="all">전체 입력</option>}
+                {Array.from(
+                  new Set([
+                    10,
+                    50,
+                    100,
+                    500,
+                    1000,
+                    ...(key === "limit" && maxRows > 1000
+                      ? [2500, 5000, 10000]
+                      : []),
+                    ...(draft[key] !== null ? [draft[key]] : []),
+                  ]),
+                )
+                  .sort((a, b) => a - b)
+                  .map((n) => (
+                    <option
+                      value={n}
+                      key={n}
+                      disabled={key === "limit" && n > maxRows}
+                    >
+                      {n.toLocaleString()}
+                      {key === "sampleRows" ? "행 표본" : "행"}
+                    </option>
+                  ))}
               </select>
             </label>
           ))}

@@ -15,8 +15,10 @@ from foundry_lite.application.ports.compute_adapter import (
     PreviewSort,
     PythonTransformPlan,
     SqlLineagePlan,
+    SqlPreviewPage,
     SqlPreviewPlan,
     SqlSample,
+    SqlTableScan,
     SqlTransformPlan,
     TransformExecutionResult,
 )
@@ -30,6 +32,36 @@ from foundry_lite.infrastructure.adapters import compute as compute_module
 def adapter(request: pytest.FixtureRequest) -> ComputeAdapter:
     adapter_type = request.param
     return adapter_type()
+
+
+def test_sql_full_scanner_projects_before_join_filter_and_limit(adapter: ComputeAdapter, tmp_path: Path) -> None:
+    parts = (tmp_path / "base.parquet", tmp_path / "append.parquet")
+    for i, path in enumerate(parts):
+        values = {"n": [1 + i * 2, 2 + i * 2], "hidden": [37, 38], "margin": [0.4, 0.2]}
+        if i:
+            values["extra"] = [4, 8]
+        pq.write_table(pa.table(values), path)
+    source = SqlTableScan("raw.a", "v2", 4, parts, ("n", "margin", "extra"), {"margin": "***MASKED***"})
+
+    def run(text: str, limit: int = 10) -> SqlPreviewPage:
+        return adapter.preview_sql_samples(SqlPreviewPlan(text, (), limit, scans=(source,), is_studio=True))
+
+    sql = "select a.n,a.margin,b.extra from {{input('raw.a')}} a join {{input('raw.a')}} b on a.n=b.n"
+    query = sql + " where a.margin='***MASKED***' order by a.n"
+    page = run(query, 3)
+    assert page["hasMore"] and page["rows"] == [
+        {"n": 1, "margin": "***MASKED***", "extra": None},
+        {"n": 2, "margin": "***MASKED***", "extra": None},
+        {"n": 3, "margin": "***MASKED***", "extra": 4},
+    ]
+    assert run("select sum(n) as total from {{input('raw.a')}}")["rows"] == [{"total": 10}]
+    for text in ("select hidden from {{input('raw.a')}}", "select * from other", "select 1; select 2"):
+        with pytest.raises(ValidationFailed):
+            run(text)
+    with pytest.raises(ValidationFailed):
+        adapter.preview_sql_samples(SqlPreviewPlan(query, (), 10, scans=(source,)))
+    with pytest.raises(ValidationFailed):
+        run(query, 10_001)
 
 
 def test_sql_preview_limits_rows_preserves_empty_schema_and_executes_ctes(adapter: ComputeAdapter) -> None:
@@ -799,7 +831,9 @@ def test_explicit_parquet_files_never_derive_columns_from_storage_paths(
     assert adapter.rows_from_parquet_bounded(source, max_rows=2, max_decoded_bytes=65536).rows == (row,)
     assert adapter.preview_parquet(source, limit=5) == [row]
     stats = adapter.inspect_parquet(source, [])
-    assert [column["name"] for column in stats.schema_json["columns"]] == list(row)
+    columns = stats.schema_json["columns"]
+    assert isinstance(columns, list)
+    assert [column["name"] for column in columns] == list(row)
     for files, count in ((source, 1), ((source, other), 2)):
         adapter.execute_transform(
             SqlTransformPlan("SELECT * FROM {{ input('raw.orders') }}", {"raw.orders": files}, dest)

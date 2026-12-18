@@ -8,15 +8,16 @@ import {
   Pin,
   Table2,
 } from "lucide-react";
-import type { TransformSqlPreview } from "@foundry-lite/sdk";
+import type { DatasetSqlResult } from "@foundry-lite/sdk";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { PreviewTable } from "@/features/code/components/PreviewPanel";
 import { datasetPreviewHref } from "@/features/code/code-model";
 import { cn } from "@/lib/utils";
 import { chartValues, type SqlDraft, usedVersions } from "./sql-model";
+import { SqlDownload } from "./SqlDownload";
 import type { SqlRun } from "./use-sql-run";
 
-function Chart({ page }: { page: TransformSqlPreview }) {
+function Chart({ page }: { page: DatasetSqlResult }) {
   const metrics = page.columns.filter((c) =>
     page.rows.some((r) => typeof r[c.name] === "number"),
   );
@@ -107,12 +108,16 @@ function Chart({ page }: { page: TransformSqlPreview }) {
 
 function Result({
   page,
+  sql,
+  stale,
   draft,
   change,
   readOnly,
 }: {
   readOnly: boolean;
-  page: TransformSqlPreview;
+  page: DatasetSqlResult;
+  sql: string;
+  stale: boolean;
   draft: SqlDraft;
   change: (update: Partial<SqlDraft>) => void;
 }) {
@@ -151,9 +156,11 @@ function Result({
             첫 {page.outputLimit}행 표시
           </span>
         )}
+        <span className="ml-auto" />
+        <SqlDownload sql={sql} result={page} stale={stale} />
         {page.inputs.length > 0 && (
           <button
-            className="ide-action ml-auto"
+            className="ide-action"
             disabled={readOnly || pinned || full}
             onClick={() => change({ versions })}
           >
@@ -171,6 +178,10 @@ function Result({
       ) : (
         <PreviewTable
           name="실행 결과"
+          pageSize={Math.max(
+            10,
+            Math.min(250, Math.floor(5000 / page.columns.length)),
+          )}
           rows={page.rows}
           columns={page.columns}
           duration={page.durationMs}
@@ -275,6 +286,8 @@ export function SqlResults({
             readOnly={readOnly}
             key={run.selected}
             page={page.result}
+            sql={page.sql}
+            stale={run.stale}
             draft={draft}
             change={change}
           />

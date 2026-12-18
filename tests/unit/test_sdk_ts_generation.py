@@ -588,6 +588,8 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
         "getSqlFile",
         "previewSql",
         "queryDatasets",
+        "sqlPermissions",
+        "downloadSqlPreview",
     ]
     assert ts_surface["pipelines"] == {
         "_self": ["deploy", "nodeTypes", "trainedModels"],

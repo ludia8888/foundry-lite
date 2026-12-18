@@ -1,9 +1,9 @@
-import type { Dataset, TransformSqlPreview } from "@foundry-lite/sdk";
+import type { Dataset, DatasetSqlResult } from "@foundry-lite/sdk";
 
 export type SqlDraft = {
   sql: string;
   versions: Record<string, string>;
-  sampleRows: number;
+  sampleRows: number | null;
   limit: number;
 };
 export type SqlSelection = { start: number; end: number };
@@ -30,7 +30,7 @@ export function scratch(ref = "", version = ""): SqlDraft {
   return {
     sql: valid ? "SELECT *\nFROM " + datasetName(ref) + ";" : "",
     versions: valid && version ? { [ref]: version } : {},
-    sampleRows: 1000,
+    sampleRows: null,
     limit: 1000,
   };
 }
@@ -145,14 +145,14 @@ export function suggestionsFor(
   return { start: cursor - token.length, items: found.slice(0, 40) };
 }
 
-export function usedVersions(result: TransformSqlPreview) {
+export function usedVersions(result: DatasetSqlResult) {
   return Object.fromEntries(
     result.inputs.map((input) => [input.datasetRef, input.versionId]),
   );
 }
 
 export function chartValues(
-  result: TransformSqlPreview,
+  result: DatasetSqlResult,
   category: string,
   metric: string,
 ) {

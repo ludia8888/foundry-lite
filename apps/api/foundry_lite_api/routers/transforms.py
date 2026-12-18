@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Header, Query, Request
 from foundry_lite.application.ports import TransformRow
 from foundry_lite.application.primitives import CommitResult
+from foundry_lite.application.services.sql_studio_results import (
+    DatasetSqlResult,
+    SqlCsvDownload,
+    SqlExport,
+    SqlPermissions,
+)
 from foundry_lite.application.services.transform_revisions import sql_revision
 from foundry_lite.application.services.transform_workspace_service import SqlFile, TransformPreview
 from foundry_lite.domain.errors import FoundryLiteError
@@ -13,7 +19,11 @@ from foundry_lite_api import runtime
 from foundry_lite_api.errors import _handle_error
 from foundry_lite_api.request_context import _ctx
 from foundry_lite_api.schemas import JsonObject, TransformSchedulerTickRequest, TransformSqlRegisterRequest
-from foundry_lite_api.schemas_pipelines import DatasetSqlQueryRequest, TransformSqlPreviewRequest
+from foundry_lite_api.schemas_pipelines import (
+    DatasetSqlQueryRequest,
+    SqlPreviewDownloadRequest,
+    TransformSqlPreviewRequest,
+)
 
 router = APIRouter()
 
@@ -34,8 +44,31 @@ def get_sql_file(
         raise _handle_error(exc, request) from exc
 
 
+@router.get("/api/sql/permissions")
+def get_sql_permissions(request: Request) -> SqlPermissions:
+    try:
+        return runtime.foundry.transforms.sql_permissions(ctx=_ctx(request))
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.post("/api/sql/download")
+def download_sql_preview(
+    request: Request,
+    payload: SqlPreviewDownloadRequest,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=200),
+) -> SqlCsvDownload:
+    try:
+        export = SqlExport(payload.sql, payload.versions, payload.sample_rows, payload.limit, payload.expected_checksum)
+        return runtime.foundry.transforms.download_sql_preview(
+            export, ctx=_ctx(request), idempotency_key=idempotency_key
+        )
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
 @router.post("/api/sql/query")
-def query_datasets(request: Request, payload: DatasetSqlQueryRequest) -> TransformPreview:
+def query_datasets(request: Request, payload: DatasetSqlQueryRequest) -> DatasetSqlResult:
     try:
         return runtime.foundry.transforms.query_datasets(
             payload.sql,

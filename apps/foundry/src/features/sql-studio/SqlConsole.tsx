@@ -15,8 +15,8 @@ export function SqlConsole({ source, version, onClose }: Props) {
   const { open } = useDrafts();
   const navigate = useNavigate();
   const client = useFoundryLiteClient();
-  const rights = useScreenQuery(["console-worksheets"], () =>
-    client.worksheets.list(),
+  const rights = useScreenQuery(["console-sql-permissions"], () =>
+    client.transforms.sqlPermissions(),
   );
   const [saving, show] = useState(false);
   function expand() {
@@ -33,7 +33,7 @@ export function SqlConsole({ source, version, onClose }: Props) {
         <span className="shrink-0 font-semibold">SQL 콘솔</span>
         <span className="truncate text-muted-foreground">{source}</span>
         <span className="ml-auto" />
-        {rights.data?.canCreate && (
+        {rights.data?.canSaveWorksheets && (
           <button
             className="ide-action"
             onClick={() => show(true)}
@@ -59,6 +59,7 @@ export function SqlConsole({ source, version, onClose }: Props) {
           draft={draft}
           source={source}
           embedded
+          permissions={rights.data ?? undefined}
           change={(update) => change((d) => ({ ...d, ...update }))}
         />
       </div>

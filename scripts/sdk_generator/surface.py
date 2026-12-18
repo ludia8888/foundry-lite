@@ -258,7 +258,17 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
             "merge",
         ),
         worksheets=("list", "get", "create", "save", "updateDraft"),
-        transforms=("registerSql", "run", "previewDue", "tick", "getSqlFile", "previewSql", "queryDatasets"),
+        transforms=(
+            "registerSql",
+            "run",
+            "previewDue",
+            "tick",
+            "getSqlFile",
+            "previewSql",
+            "queryDatasets",
+            "sqlPermissions",
+            "downloadSqlPreview",
+        ),
         pipelines=(
             OperationClientSurface(
                 "branches",

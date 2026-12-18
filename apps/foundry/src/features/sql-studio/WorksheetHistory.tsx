@@ -125,8 +125,11 @@ export function WorksheetHistory({ file, restore, close }: Props) {
           {doc ? (
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <div className="flex shrink-0 items-center gap-2 overflow-auto border-b px-3 py-2 text-[11px] whitespace-nowrap text-muted-foreground">
-                <strong className="text-foreground">v{selected}</strong>입력별{" "}
-                {doc.sampleRows}행 · 결과 최대 {doc.limit}행
+                <strong className="text-foreground">v{selected}</strong>
+                {doc.sampleRows === null
+                  ? "전체 입력"
+                  : "입력별 " + doc.sampleRows + "행"}{" "}
+                · 결과 최대 {doc.limit.toLocaleString()}행
                 {Object.entries(doc.versions).map(([ref, version]) => (
                   <span
                     className="inline-flex rounded-sm bg-muted px-1.5 py-0.5 font-mono"

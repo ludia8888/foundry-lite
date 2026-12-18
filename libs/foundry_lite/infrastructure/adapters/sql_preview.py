@@ -1,4 +1,4 @@
-"""Bounded SELECT preview on materialized, policy-filtered samples, with no filesystem access."""
+"""Bounded SELECT on projected Arrow inputs. The SQL engine itself has no filesystem access."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from typing import Any
 
 import duckdb
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 import sqlglot
@@ -23,6 +24,7 @@ from foundry_lite.application.ports.compute_adapter import (
     SqlPreviewPage,
     SqlPreviewPlan,
     SqlSample,
+    SqlTableScan,
     SqlTransformPlan,
     TabularRow,
 )
@@ -114,8 +116,29 @@ def _arrow(sample: SqlSample) -> pa.Table:
     return pa.table(arrays)
 
 
+def _register_scan(con: duckdb.DuckDBPyConnection, name: str, source: SqlTableScan) -> None:
+    """The SQL binder only sees Arrow's projected schema, never a raw dataset or path."""
+    columns = source.columns
+    if not source.paths or not 1 <= len(columns) <= _MAX_COLUMNS:
+        raise ValidationFailed("SQL requires a committed input with 1 to 500 visible columns")
+    if len({key.casefold() for key in columns}) != len(columns) or not set(source.replacements).issubset(columns):
+        raise ValidationFailed("ambiguous input columns or invalid projection")
+    files = [str(path) for path in source.paths]
+    schema = pa.unify_schemas([pq.read_schema(path) for path in files], promote_options="permissive")
+    data = ds.dataset(files, format="parquet", schema=schema)
+    fields = {
+        column: pc.scalar(source.replacements[column]) if column in source.replacements else pc.field(column)
+        for column in columns
+    }
+    scan = data.scanner(columns=fields, use_threads=False, batch_size=8192, batch_readahead=1, fragment_readahead=1)
+    con.register(name, scan)
+
+
 def _prepare(con: duckdb.DuckDBPyConnection, plan: SqlPreviewPlan) -> str:
-    views = {sample.dataset_ref: f"input_{index}" for index, sample in enumerate(plan.samples)}
+    sources = [sample.dataset_ref for sample in plan.samples] + [scan.dataset_ref for scan in plan.scans]
+    if len(sources) != len(set(sources)):
+        raise ValidationFailed("ambiguous SQL inputs")
+    views = {ref: f"input_{index}" for index, ref in enumerate(sources)}
     sql = _sql(plan.sql, views)
     statements = con.extract_statements(sql)
     if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
@@ -127,6 +150,8 @@ def _prepare(con: duckdb.DuckDBPyConnection, plan: SqlPreviewPlan) -> str:
         if size > _MAX_SAMPLE_BYTES:
             raise ValidationFailed("input sample exceeds 16 MiB, reduce the sample size")
         con.register(views[sample.dataset_ref], table)
+    for source in plan.scans:
+        _register_scan(con, views[source.dataset_ref], source)
     return sql
 
 
@@ -189,6 +214,23 @@ def _cell(value: object) -> object:
     return normalized
 
 
+def _result_rows(query: duckdb.DuckDBPyRelation, columns: list[SqlPreviewColumn], limit: int) -> SqlPreviewPage:
+    """Bound memory while collecting a result. Only the extra row decides truncation."""
+    names = [field["name"] for field in columns]
+    size = len(json.dumps(columns, ensure_ascii=False).encode()) + 64
+    rows: list[TabularRow] = []
+    while batch := query.fetchmany(128):
+        for record in batch:
+            if len(rows) == limit:
+                return SqlPreviewPage(columns=columns, rows=rows, hasMore=True)
+            row = dict(zip(names, map(_cell, record), strict=True))
+            size += len(json.dumps(row, allow_nan=False, ensure_ascii=False).encode()) + 2
+            if size > _MAX_RESULT_BYTES:
+                raise ValidationFailed("preview output exceeds 4 MiB, reduce the result size")
+            rows.append(row)
+    return SqlPreviewPage(columns=columns, rows=rows, hasMore=False)
+
+
 def _execute(con: duckdb.DuckDBPyConnection, sql: str, limit: int) -> SqlPreviewPage:
     timer = Timer(5.0, con.interrupt)
     timer.start()
@@ -198,21 +240,23 @@ def _execute(con: duckdb.DuckDBPyConnection, sql: str, limit: int) -> SqlPreview
         names = [field["name"] for field in columns]
         if len(names) > _MAX_COLUMNS or len(set(names)) != len(names):
             raise ValidationFailed("choose unique names for at most 500 output columns")
-        results = query.fetchall()
+        return _result_rows(query, columns, limit)
     finally:
         timer.cancel()
         timer.join()
-    rows: list[TabularRow] = [dict(zip(names, map(_cell, row), strict=True)) for row in results[:limit]]
-    page = SqlPreviewPage(columns=columns, rows=rows, hasMore=len(results) > limit)
-    if len(json.dumps(page, allow_nan=False, ensure_ascii=False).encode()) > _MAX_RESULT_BYTES:
-        raise ValidationFailed("preview output exceeds 4 MiB, reduce the sample size")
-    return page
+
+
+def _validate_preview_plan(plan: SqlPreviewPlan) -> None:
+    maximum = 10_000 if plan.is_studio else 1000
+    if plan.scans and (plan.samples or not plan.is_studio):
+        raise ValidationFailed("full inputs are restricted to SQL Studio queries")
+    if not 1 <= plan.limit <= maximum or not 0 < len(plan.sql) <= 50_000 or len(plan.samples) + len(plan.scans) > 12:
+        raise ValidationFailed("invalid SQL preview size")
 
 
 def preview_sql_samples(plan: SqlPreviewPlan) -> SqlPreviewPage:
-    """Return a short-lived sample. DuckDB may only see registered in-memory Arrow tables."""
-    if not 1 <= plan.limit <= 1000 or not 0 < len(plan.sql) <= 50_000 or len(plan.samples) > 12:
-        raise ValidationFailed("invalid SQL preview size")
+    """Apply the output limit after the statement over the authorized input."""
+    _validate_preview_plan(plan)
     try:
         with duckdb.connect(config=_DB_CONFIG) as con:
             sql = _prepare(con, plan)
@@ -223,5 +267,5 @@ def preview_sql_samples(plan: SqlPreviewPlan) -> SqlPreviewPage:
         raise ValidationFailed("check input names, column names and types", details={"stage": "bind"}) from exc
     except (duckdb.InterruptException, duckdb.OutOfMemoryException) as exc:
         raise ValidationFailed("preview resource limit reached, reduce the sample", details={"stage": "limit"}) from exc
-    except (duckdb.Error, pa.ArrowException, TypeError, ValueError, OverflowError) as exc:
+    except (duckdb.Error, pa.ArrowException, OSError, TypeError, ValueError, OverflowError) as exc:
         raise ValidationFailed("cannot evaluate this preview", details={"stage": "execute"}) from exc

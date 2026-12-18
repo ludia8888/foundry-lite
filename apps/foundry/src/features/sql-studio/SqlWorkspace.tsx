@@ -8,6 +8,8 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
+import type { SqlPermissions } from "@foundry-lite/sdk";
+import { useScreenQuery } from "@/lib/use-screen-query";
 import { datasetRef } from "@/features/code/code-model";
 import { parseSchemaColumns } from "@/features/datasets/dataset-schema";
 import { DatasetBrowser } from "./DatasetBrowser";
@@ -23,6 +25,7 @@ type Props = {
   change: (update: Partial<SqlDraft>) => void;
   open?: (ref: string) => void;
   embedded?: boolean;
+  permissions?: SqlPermissions;
   readOnly?: boolean;
   sidebar?: ReactNode;
   hideBrowser?: boolean;
@@ -41,6 +44,7 @@ export function SqlWorkspace({
   change,
   open,
   embedded = false,
+  permissions,
   readOnly = false,
   sidebar,
   hideBrowser,
@@ -49,7 +53,13 @@ export function SqlWorkspace({
   const client = useFoundryLiteClient();
   const compact = useSyncExternalStore(onResize, () => narrow.matches);
   const editor = useRef<HTMLTextAreaElement>(null);
-  const run = useSqlRun(draft);
+  const rights = useScreenQuery(
+    ["sql-permissions"],
+    () => client.transforms.sqlPermissions(),
+    { enabled: !embedded },
+  );
+  const maxRows = (embedded ? permissions : rights.data)?.maxRows ?? 0;
+  const run = useSqlRun(draft, maxRows);
   const [selected, select] = useState(source);
   const catalog = useFoundryLiteQuery(["sql", "catalog"], () =>
     client.datasets.list(),
@@ -115,6 +125,7 @@ export function SqlWorkspace({
           insert={insert}
           readOnly={readOnly}
           embedded={embedded}
+          maxRows={maxRows}
         />
       </ResizablePanel>
       <ResizableHandle withHandle />
