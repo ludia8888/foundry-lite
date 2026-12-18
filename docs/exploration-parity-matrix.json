@@ -143,6 +143,11 @@
       "id": "pipelineDataPreview",
       "url": "https://www.palantir.com/docs/foundry/pipeline-builder/outputs-preview-pipeline",
       "contract": "Preview the pipeline through the selected node, explore returned columns, view statistics and render timestamps in a chosen time zone."
+    },
+    {
+      "id": "pipelineAddData",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/datasets-add",
+      "contract": "Search the accessible dataset list, inspect information, columns and preview, select multiple datasets and add them to the graph."
     }
   ],
   "capabilities": [
@@ -734,6 +739,32 @@
       "gaps": [
         "Statistics and row counts use the authorized bounded preview, after a single display filter. No exact full-source count or full-table profile is inferred. Type labels are inferred from sample values.",
         "The preview is explicitly started for the selected node. The grid supports one pinned column, one sort key and four named time zones for ISO timestamps with explicit offsets. Full transform suggestions, saved view presets and all date formats are incomplete."
+      ]
+    },
+    {
+      "id": "pipeline-multiple-inputs",
+      "publicBehavior": "Browse dataset details and columns, check preview rows from the inspected version, choose several inputs and add them in a single edit. Undo, redo, save and reopen the draft.",
+      "sourceIds": [
+        "pipelineAddData",
+        "pipelineDataPreview"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/pipelines/components/AddPipelineInputs.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineInputDetail.tsx",
+        "apps/foundry/src/features/pipelines/pipeline-inputs.ts",
+        "apps/foundry/src/features/pipelines/use-pipeline-workbench.ts",
+        "apps/foundry/src/features/pipelines/components/BuilderToolbar.tsx",
+        "libs/foundry_lite/application/services/pipeline_definition_service.py",
+        "libs/foundry_lite/infrastructure/repositories/pipeline_repository.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/pipeline-builder-flow.spec.ts",
+        "tests/integration/test_pipeline_builder_graph.py"
+      ],
+      "gaps": [
+        "Input browsing uses registered datasets visible to the current user. Project trees, source creation, file upload and manual table entry are separate or incomplete.",
+        "Browser selection checks the observed versions before adding sources. A graph stores dataset references and schemas. It does not freeze these versions for subsequent preview or execution."
       ]
     }
   ]

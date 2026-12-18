@@ -1,10 +1,8 @@
 import type {
-  Dataset,
   PipelineBranch,
   PipelineGraphV2,
   PipelineNodeDescriptorPayload,
   PipelineNodeType,
-  PipelineSchemaColumn,
 } from "@foundry-lite/sdk";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -36,6 +34,7 @@ import {
   withSqlInputTemplate,
   withoutImportedTrainedModel,
 } from "./pipeline-model";
+import { datasetRef, type DatasetInput } from "./pipeline-inputs";
 import { useSafeQuery } from "./use-safe-query";
 
 type PipelineGraphQueryData = {
@@ -273,35 +272,27 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
     });
   }, []);
 
-  const handleAddDatasetNode = useCallback(
-    async (dataset: Dataset) => {
-      if (!doc) return;
-      // 배포 컴파일러는 도트 형식(namespace.name)만 허용한다.
-      const datasetRef = `${dataset.namespace}.${dataset.name}`;
-      let schema: PipelineSchemaColumn[] = [];
-      try {
-        const inspection = await client.datasets.inspect(
-          dataset.namespace,
-          dataset.name,
-        );
-        schema = schemaColumnsOf(inspection.schema);
-      } catch {
-        schema = [];
-      }
-      const id = nextNodeId(
-        "dataset",
-        doc.nodes.map((node) => node.id),
-      );
-      appendNode(
-        createDatasetNode(
-          id,
-          datasetRef,
-          schema,
-          descriptorById.get("source.dataset"),
-        ),
-      );
+  const handleAddDatasetNodes = useCallback(
+    (inputs: readonly DatasetInput[]) => {
+      const current = docRef.current;
+      if (!current || !inputs.length) return;
+      const ids = current.nodes.map(node => node.id);
+      const placements = {...positionsRef.current};
+      const added = inputs.map(({dataset,fields}) => {
+        const id = nextNodeId("dataset",ids);
+        ids.push(id);
+        placements[id] = nextFreePosition(placements);
+        return createDatasetNode(id,datasetRef(dataset),fields,descriptorById.get("source.dataset"));
+      });
+      const next = {...current,nodes:[...current.nodes,...added]};
+      pushHistory();
+      setDoc(next);
+      setPositions(placements);
+      setConnectionIssue(null);
+      setSelectedNodeIds(added.map(node=>node.id));
+      markDirtyForSnapshot({doc:next,positions:placements});
     },
-    [appendNode, client, descriptorById, doc],
+    [descriptorById,markDirtyForSnapshot,pushHistory],
   );
 
   const handleAddTransformNode = useCallback(
@@ -648,7 +639,7 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
     setSelectedNodeIds,
     handleSelectAllNodes,
     handleSelectBranch,
-    handleAddDatasetNode,
+    handleAddDatasetNodes,
     handleAddTransformNode,
     handleAddDescriptorNode,
     handleImportTrainedModel,
@@ -671,23 +662,15 @@ export function usePipelineWorkbench(initialBranchId: string | null = null) {
 
 export type PipelineWorkbench = ReturnType<typeof usePipelineWorkbench>;
 
-function schemaColumnsOf(
-  schema: Record<string, unknown>,
-): PipelineSchemaColumn[] {
-  const columns = schema.columns;
-  if (!Array.isArray(columns)) return [];
-  return columns.filter(
-    (column): column is PipelineSchemaColumn =>
-      typeof column === "object" &&
-      column !== null &&
-      typeof (column as { name?: unknown }).name === "string" &&
-      typeof (column as { type?: unknown }).type === "string",
-  );
-}
-
 function nextFreePosition(positions: PositionsByNodeId): NodePosition {
-  const count = Object.keys(positions).length;
-  return { x: 60 + (count % 4) * 280, y: 60 + Math.floor(count / 4) * 140 };
+  const occupied = Object.values(positions);
+  for (let index = 0; ; index += 1) {
+    const x = 60 + (index % 4) * 280;
+    const y = 60 + Math.floor(index / 4) * 140;
+    if (occupied.every((point) => Math.abs(point.x - x) >= 230 || Math.abs(point.y - y) >= 112)) {
+      return { x, y };
+    }
+  }
 }
 
 function snapshotsEqual(

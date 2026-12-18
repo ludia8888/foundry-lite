@@ -147,7 +147,7 @@ export function BuilderToolbar({
   };
 
   return (
-    <header className="flex h-11 shrink-0 items-stretch border-b border-[#C5CBD3] bg-card">
+    <header className="flex min-h-11 shrink-0 flex-wrap items-stretch border-b min-[1200px]:flex-nowrap border-[#C5CBD3] bg-card">
       <Link
         to="/"
         aria-label="Foundry 홈으로 이동"
@@ -156,7 +156,7 @@ export function BuilderToolbar({
         <PipelineGlyph />
       </Link>
 
-      <div className="flex min-w-0 flex-col justify-center gap-0.5 border-r border-[#C5CBD3] pr-3 pl-3">
+      <div className="flex min-h-11 min-w-0 flex-col justify-center gap-0.5 border-r min-[1200px]:max-w-[calc(100vw-1000px)] border-[#C5CBD3] pr-3 pl-3">
         <div className="flex min-w-0 items-center gap-1 leading-none">
           <span className="hidden truncate text-[12px] text-muted-foreground lg:inline">
             Pipeline Builder
@@ -166,7 +166,7 @@ export function BuilderToolbar({
             {pipelineName}
           </span>
           <BreadcrumbCaret />
-          <span className="max-w-44 truncate text-[13px] font-bold">
+          <span className="max-w-44 truncate text-[13px] font-bold" title={branchName}>
             {branchName}
           </span>
           <button
@@ -241,9 +241,9 @@ export function BuilderToolbar({
         ))}
       </nav>
 
-      <div className="ml-auto flex items-center gap-1.5 overflow-x-auto pr-2">
+      <div className="ml-auto flex min-h-9 w-full min-w-0 items-center gap-1.5 overflow-x-auto px-2 *:shrink-0 min-[1200px]:w-auto">
         {/* undo/redo: 로컬 그래프 편집 스택 */}
-        <div className="flex overflow-hidden rounded-[2px] border border-[#AEB6C1]">
+        <div className="flex shrink-0 overflow-hidden rounded-[2px] border border-[#AEB6C1]">
           <button
             type="button"
             aria-label="실행 취소"

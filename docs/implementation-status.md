@@ -23,6 +23,10 @@ ChatGPT Pilot 생성의 현재 경계: `project:<id>`를 선택한 Builder MCP �
 
 선택한 노드까지 저장 전 그래프를 실행하면 허용된 표본 안에서 열 검색, 고정, 정렬, 필터와 열별 분포를 확인할 수 있다. 숫자는 최솟값·최댓값·평균·모집단 표준편차, 문자열은 값과 길이의 빈도, 대소문자와 공백을 집계한다. 시차가 포함된 시각은 원본, 서울, UTC, 뉴욕, 런던으로 표시한다. `tests/e2e-foundry/pipeline-builder-flow.spec.ts`와 `tests/e2e-foundry/pipeline-preview-sample.spec.ts`가 초안 실행과 미발행 상태, 실제 표본 정렬과 통계, 누락값 처리를 검사한다. 수동 실행과 단일 표본 필터를 지원한다. 전체 원본 개수 계산이나 전체 자료 통계는 이 범위에 포함되지 않는다.
 
+### Pipeline Builder 입력 선택
+
+[공식 데이터 추가 흐름](https://www.palantir.com/docs/foundry/pipeline-builder/datasets-add)에 맞춰 읽을 수 있는 등록 데이터셋을 검색한다. 열과 최대 12개 예시 행을 같은 버전에서 확인한 뒤 여러 입력을 한 번에 추가하거나 되돌린다. 권한 확인 실패, 관찰한 버전의 변경 또는 취소가 있으면 일부 입력만 추가하지 않는다. 저장한 초안은 데이터셋 참조와 스키마를 보존한다. 이 화면에서의 파일 업로드, 직접 표 입력과 프로젝트 트리 탐색은 남아 있다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

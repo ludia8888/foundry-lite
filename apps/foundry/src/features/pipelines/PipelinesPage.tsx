@@ -342,6 +342,7 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
               ) : (
                 <>
                   <CanvasToolbar
+                    key={workbench.branch?.id}
                     datasets={workbench.datasetsQuery.data ?? []}
                     isDatasetsLoading={workbench.datasetsQuery.isLoading}
                     hasSelection={workbench.selectedNodeIds.length > 0}
@@ -351,9 +352,9 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
                     onRemoveSelection={() =>
                       workbench.handleDeleteNodes(workbench.selectedNodeIds)
                     }
-                    onAddDataset={(dataset) =>
-                      void workbench.handleAddDatasetNode(dataset)
-                    }
+                    datasetError={workbench.datasetsQuery.error}
+                    reloadDatasets={() => void workbench.datasetsQuery.reload()}
+                    onAddDatasets={workbench.handleAddDatasetNodes}
                     onAddTransform={workbench.handleAddTransformNode}
                     onAutoLayout={workbench.handleAutoLayout}
                     onOpenCatalog={() => setIsCatalogOpen(true)}

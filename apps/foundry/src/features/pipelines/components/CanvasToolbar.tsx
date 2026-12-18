@@ -8,35 +8,21 @@ import {
   Columns3,
   Combine,
   Database,
-  Download,
   Eraser,
   LayoutGrid,
   Move,
   MousePointer2,
-  Table2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
 import { NODE_TYPE_META } from "../pipeline-model";
+import type { DatasetInput } from "../pipeline-inputs";
+import { AddPipelineInputs } from "./AddPipelineInputs";
 import { CanvasLegend } from "./CanvasLegend";
 import type { CanvasInteractionMode } from "./PipelineFlowCanvas";
 
@@ -48,7 +34,9 @@ interface CanvasToolbarProps {
   onChangeInteractionMode: (mode: CanvasInteractionMode) => void;
   onSelectAll: () => void;
   onRemoveSelection: () => void;
-  onAddDataset: (dataset: Dataset) => void;
+  onAddDatasets: (inputs: readonly DatasetInput[]) => void;
+  datasetError: unknown;
+  reloadDatasets: () => void;
   onAddTransform: (type: PipelineNodeType) => void;
   onAutoLayout: () => void;
   onOpenCatalog: () => void;
@@ -78,13 +66,13 @@ export function CanvasToolbar({
   onChangeInteractionMode,
   onSelectAll,
   onRemoveSelection,
-  onAddDataset,
+  onAddDatasets,
+  datasetError,
+  reloadDatasets,
   onAddTransform,
   onAutoLayout,
   onOpenCatalog,
 }: CanvasToolbarProps) {
-  const [isDatasetOpen, setIsDatasetOpen] = useState(false);
-
   return (
     <div className="flex shrink-0 items-start gap-2.5 bg-[#EEF1F4] px-3 pt-1.5 pb-1">
       <ToolCluster label="Tools">
@@ -148,51 +136,13 @@ export function CanvasToolbar({
       />
 
       <div className="flex items-center gap-1.5 pt-0.5">
-        <Popover open={isDatasetOpen} onOpenChange={setIsDatasetOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 border-[#C5CBD3] bg-white px-2.5 text-[12px]"
-            >
-              <Download className="size-3.5" />
-              데이터셋 추가
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-72 p-0">
-            <Command>
-              <CommandInput
-                placeholder="데이터셋 검색..."
-                className="h-8 text-[12px]"
-              />
-              <CommandList>
-                <CommandEmpty>
-                  {isDatasetsLoading
-                    ? "불러오는 중..."
-                    : "데이터셋이 없습니다."}
-                </CommandEmpty>
-                <CommandGroup heading="시드된 데이터셋">
-                  {datasets.map((dataset) => (
-                    <CommandItem
-                      key={dataset.id}
-                      value={`${dataset.namespace}.${dataset.name}`}
-                      className="text-[12px]"
-                      onSelect={() => {
-                        onAddDataset(dataset);
-                        setIsDatasetOpen(false);
-                      }}
-                    >
-                      <Table2 className="size-3.5 text-muted-foreground" />
-                      <span className="font-mono text-[11px]">
-                        {dataset.namespace}.{dataset.name}
-                      </span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
+        <AddPipelineInputs
+          datasets={datasets}
+          loading={isDatasetsLoading}
+          error={datasetError}
+          reload={reloadDatasets}
+          add={onAddDatasets}
+        />
 
         <Button
           type="button"
