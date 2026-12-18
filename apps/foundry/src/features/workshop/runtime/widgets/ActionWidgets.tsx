@@ -4,6 +4,7 @@ import type {
   FoundryLiteOntologyObjectView as View,
 } from "@foundry-lite/sdk/react";
 import { useState } from "react";
+import { themeVariables } from "../../lib/theme";
 import {
   Dialog,
   DialogContent,
@@ -168,6 +169,7 @@ function SingleAction({
 }) {
   const [busy, setBusy] = useState(false);
   const { action, rows, confirmation } = launch;
+  const definition = useWorkshopRuntimeDefinition();
   return (
     <Dialog
       open
@@ -175,9 +177,18 @@ function SingleAction({
         if (!open && !busy) close(false, false);
       }}
     >
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[520px]">
+      <DialogContent
+        style={themeVariables(definition.theme.preset)}
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-[520px]"
+      >
         <DialogHeader>
-          <DialogTitle>{action.displayName}</DialogTitle>
+          <DialogTitle>
+            {businessActionName(
+              action.apiName,
+              action,
+              definition.presentation,
+            )}
+          </DialogTitle>
           <DialogDescription>
             현재 행 한 건에 적용합니다. 제출 전에 대상과 값을 확인하세요.
           </DialogDescription>

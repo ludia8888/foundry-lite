@@ -700,3 +700,169 @@ test("drawer opens only for explicit activation, split menu preserves configured
   await expect(single(page)).toContainText("현재 행 · 주문 #1001");
   await expect(check(page, 1002)).not.toBeChecked();
 });
+
+test("Workshop displays the actual failed submission rule before approval, without writing or changing the order", async ({
+  page,
+}) => {
+  const screen = orderScreen();
+  screen.active.config.actionApiNames = ["ApproveOrder"];
+  const before = await orders(page);
+  const approved = before.find((item) => item.objectId === "O-1003")!;
+  expect(approved.properties.status).toBe("APPROVED");
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/apply"))
+      writes.push(request.url());
+  });
+  await show(page, screen);
+  await row(page, 1003).click();
+  await btn(single(page), "주문 승인").click();
+  const d = dialog(page);
+  await expect(d).toHaveAccessibleName("주문 승인");
+  const submit = btn(d, "주문 승인");
+  await expect(submit).toHaveCSS("background-color", "rgb(8, 127, 140)");
+  await expect(d).toContainText("주문 #1003");
+  await expect(submit).toBeDisabled();
+  await expect(d).toContainText("확인할 조건 1개");
+  const response = page.waitForResponse((r) =>
+    r.url().endsWith("/api/actions/ApproveOrder/validate"),
+  );
+  await d.getByRole("textbox", { name: "reason" }).fill("출고 전 점검");
+  const check = await response;
+  expect(check.request().postDataJSON()).toMatchObject({
+    target: { objectId: approved.objectId, objectType: "Order" },
+    expectedObjectVersion: approved.objectVersion,
+    params: { reason: "출고 전 점검" },
+  });
+  await expect(d).toContainText("Only pending/review orders can be approved");
+  await expect(submit).toBeDisabled();
+  await btn(d, "취소").click();
+  expect(writes).toEqual([]);
+  expect(await orders(page)).toEqual(before);
+});
+
+test("changing the note immediately disables submit and late results cannot validate a new value", async ({
+  page,
+}) => {
+  let release!: () => void;
+  let seen!: () => void;
+  let delivered!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    seen = resolve;
+  });
+  const delay = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const complete = new Promise<void>((resolve) => {
+    delivered = resolve;
+  });
+  let failures = 0;
+  const writes: string[] = [];
+  await page.route("**" + path + "validate", async (route) => {
+    const text = route.request().postDataJSON().params.note;
+    if (text === "일시적 오류" && failures++ === 0)
+      return route.fulfill({
+        status: 503,
+        json: { error: { code: "UNAVAILABLE", message: "retry" } },
+      });
+    const response = await route.fetch();
+    if (text === "먼저 입력") {
+      seen();
+      await delay;
+      await route.fulfill({ response });
+      delivered();
+      return;
+    }
+    const payload = await response.json();
+    if (text === "잘못된 값") {
+      payload.result = "INVALID";
+      payload.parameters.note.result = "INVALID";
+      payload.parameters.note.issues = [
+        {
+          code: "VALIDATION_FAILED",
+          message: "검토 메모를 다시 입력해 주세요.",
+        },
+      ];
+    }
+    if (text === "다른 대상") payload.target.objectId = "O-1003";
+    await route.fulfill({ response, json: payload });
+  });
+  page.on("request", (request) => {
+    if (request.url().endsWith(path + "apply")) writes.push(request.url());
+  });
+  await show(page);
+  await btn(single(page), buttonText).click();
+  const d = dialog(page);
+  const submit = btn(d, buttonText);
+  await field(page).fill("먼저 입력");
+  await ready;
+  await expect(submit).toBeDisabled();
+  await field(page).fill("잘못된 값");
+  await expect(d).toContainText("검토 메모를 다시 입력해 주세요.");
+  release();
+  await complete;
+  await expect(submit).toBeDisabled();
+  await expect(d).not.toContainText("실행 조건을 확인했습니다");
+  await field(page).fill("다른 대상");
+  await expect(d).toContainText("대상과 확인 결과가 일치하지 않습니다");
+  await expect(submit).toBeDisabled();
+  await field(page).fill("일시적 오류");
+  await expect(btn(d, "다시 확인")).toBeEnabled();
+  await expect(submit).toBeDisabled();
+  await btn(d, "다시 확인").click();
+  await expect(submit).toBeEnabled();
+  await expect(d).toContainText("실행 조건을 확인했습니다");
+  await field(page).clear();
+  await expect(submit).toBeDisabled();
+  await btn(d, "취소").click();
+  expect(writes).toEqual([]);
+});
+
+test("a catalog enum is rendered as options in an inline form and the selected value is the exact value checked", async ({
+  page,
+}) => {
+  const screen = orderScreen();
+  screen.definition.page.sections.push(
+    screen.section("", 12, [
+      screen.widget("inline", "actionForm", {
+        title: "기록",
+        actionApiName: noteApi,
+      }),
+    ]),
+  );
+  await page.route("**/api/ontology/catalog", async (route) => {
+    const response = await route.fetch();
+    const catalog = await response.json();
+    const type = catalog.objectTypes.find(
+      (item: { apiName: string }) => item.apiName === "Order",
+    );
+    const action = type.actions.find(
+      (item: { apiName: string }) => item.apiName === noteApi,
+    );
+    const note = action.parameterSchema.properties.note;
+    note.title = "검토 결과";
+    note["x-foundry-parameter-config"].constraints = {
+      enum: ["확인 완료", "재확인 필요"],
+    };
+    await route.fulfill({ response, json: catalog });
+  });
+  const before = await orders(page);
+  await show(page, screen);
+  const form = widget(page, "inline");
+  await expect(btn(form, buttonText)).toBeDisabled();
+  const check = page.waitForRequest((req) =>
+    req.url().endsWith(path + "validate"),
+  );
+  await form
+    .getByRole("combobox", { name: "검토 결과" })
+    .selectOption({ label: "재확인 필요" });
+  expect((await check).postDataJSON().params).toEqual({ note: "재확인 필요" });
+  await expect(btn(form, buttonText)).toBeEnabled();
+  await expect(form).toContainText("실행 조건을 확인했습니다");
+  await row(page, 1002).click();
+  await expect(form.getByRole("combobox", { name: "검토 결과" })).toHaveValue(
+    "",
+  );
+  await expect(btn(form, buttonText)).toBeDisabled();
+  expect(await orders(page)).toEqual(before);
+});

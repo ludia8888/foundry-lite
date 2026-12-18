@@ -19,7 +19,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -29,9 +29,9 @@ import {
   type AppOverlay,
   type AppPage,
   type AppSection,
-  type AppThemePreset,
   type AppWidget,
 } from "../lib/app-model";
+import { themeVariables } from "../lib/theme";
 import {
   RuntimeDispatchProvider,
   RuntimeStateProvider,
@@ -235,12 +235,6 @@ function RuntimeWidget({ widget, bindings }: { widget: AppWidget; bindings: Runt
 function RuntimeOverlay({ overlays, bindings }: { overlays: AppOverlay[]; bindings: RuntimeBindings }) {
   const state = useRuntimeState(); const dispatch = useRuntimeDispatch(); const overlay = overlays.find((item) => item.id === state.openOverlayId); if (!overlay) return null;
   return <div role="dialog" aria-modal="true" aria-label={overlay.name} className="fixed inset-0 z-50 flex justify-end bg-[#08111f]/55 p-3 backdrop-blur-sm"><div className={cn("h-full max-w-full overflow-auto rounded-2xl bg-[var(--workshop-canvas)] shadow-2xl", overlay.kind === "modal" && "m-auto max-h-[85vh]")} style={{ width: overlay.widthPx }}><div className="sticky top-0 z-10 flex items-center border-b border-[var(--workshop-line)] bg-white px-5 py-4"><h2 className="text-[15px] font-bold">{overlay.name}</h2><button type="button" className="ml-auto rounded-xl p-2 hover:bg-[var(--workshop-subtle)]" aria-label="닫기" onClick={() => dispatch({ type: "closeOverlay" })}><X className="size-5" /></button></div><RuntimeSections sections={overlay.sections} bindings={bindings} /></div></div>;
-}
-
-function themeVariables(preset: AppThemePreset): CSSProperties {
-  const palettes = { ocean: ["#087f8c", "#e7f6f7", "#102d35"], indigo: ["#4f46e5", "#efefff", "#202044"], emerald: ["#087f5b", "#e8f7f0", "#12352a"], amber: ["#b45309", "#fff4df", "#3f2615"], graphite: ["#475569", "#eef2f6", "#172033"] } as const;
-  const [accent, accentSoft, nav] = palettes[preset];
-  return { "--workshop-accent": accent, "--workshop-accent-soft": accentSoft, "--workshop-nav": nav, "--workshop-ink": "#162033", "--workshop-canvas": "#f3f5f7", "--workshop-subtle": "#f7f9fb", "--workshop-line": "#e1e6eb" } as CSSProperties;
 }
 
 function pageIcon(intent: AppPage["intent"]): LucideIcon { return { workbench: BriefcaseBusiness, overview: LayoutDashboard, records: Database, governance: CheckCircle2, evidence: ShieldCheck, relationships: GitBranch }[intent]; }

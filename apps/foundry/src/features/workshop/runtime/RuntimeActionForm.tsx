@@ -13,9 +13,8 @@ import {
   type FoundryLiteOntologyActionView,
   type FoundryLiteOntologyObjectView,
 } from "@foundry-lite/sdk/react";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { useActionCheck } from "./use-action-check";
+import { RuntimeActionFields, CheckSummary } from "./RuntimeActionFields";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { humanActions } from "../lib/action-bindings";
@@ -93,6 +92,12 @@ export function RuntimeActionForm({
   const [runEvidence, setRunEvidence] = useState<ActionRunResult | null>(null);
   const [successRequestId, setSuccessRequestId] = useState<string | null>(null);
   const [isConfirmationOpen, setIsConfirmationOpen] = useState(false);
+  const check = useActionCheck(
+    actionView,
+    targetObject,
+    form,
+    !applicationId && !isPreview && !pinnedRequest && !runEvidence,
+  );
 
   const issueIdempotencyKey = useCallback(
     () => createIdempotencyKey(actionView.apiName, targetObject.objectId),
@@ -182,7 +187,12 @@ export function RuntimeActionForm({
   const succeeded =
     runEvidence?.status === "succeeded" || runEvidence?.status === "reconciled";
   const handleSubmit = () => {
-    if (isPreview || applyMutation.isRunning || (runEvidence && !isWaiting))
+    if (
+      isPreview ||
+      applyMutation.isRunning ||
+      (!pinnedRequest && check.blocked) ||
+      (runEvidence && !isWaiting)
+    )
       return;
     if (requiresHumanConfirmation && !isConfirmationOpen) {
       setIsConfirmationOpen(true);
@@ -214,80 +224,13 @@ export function RuntimeActionForm({
         </div>
       </div>
 
-      <fieldset
-        className="space-y-3"
-        disabled={!!pinnedRequest || applyMutation.isRunning}
-        onChange={() => setIsConfirmationOpen(false)}
-      >
-        {form.parameterFields.length > 0 ? (
-          form.parameterFields
-            .filter((field) => field.isVisible)
-            .map((field) => (
-              <div key={field.name} className="space-y-1">
-                <label className="flex items-center gap-1 text-xs font-medium">
-                  {field.label}
-                  {field.isRequired ? (
-                    <span className="text-destructive">*</span>
-                  ) : null}
-                </label>
-                {field.inputKind === "checkbox" ? (
-                  <Checkbox
-                    aria-label={field.label}
-                    disabled={!!pinnedRequest}
-                    checked={field.value === true}
-                    onCheckedChange={(checked) => {
-                      setIsConfirmationOpen(false);
-                      form.setParam(field.name, checked === true);
-                    }}
-                  />
-                ) : field.inputKind === "number" ? (
-                  <Input
-                    type="number"
-                    aria-label={field.label}
-                    className="h-8 text-xs"
-                    value={field.hasValue ? String(field.value) : ""}
-                    onChange={(event) =>
-                      form.setParam(
-                        field.name,
-                        event.target.value === ""
-                          ? undefined
-                          : Number(event.target.value),
-                      )
-                    }
-                  />
-                ) : field.inputKind === "json" ? (
-                  <Textarea
-                    aria-label={field.label}
-                    className="min-h-16 text-[11px]"
-                    value={
-                      typeof field.value === "string"
-                        ? field.value
-                        : JSON.stringify(field.value ?? "")
-                    }
-                    onChange={(event) =>
-                      form.setParam(field.name, event.target.value)
-                    }
-                    placeholder="필요한 정보를 입력해 주세요"
-                  />
-                ) : (
-                  <Input
-                    aria-label={field.label}
-                    className="h-8 text-xs"
-                    value={typeof field.value === "string" ? field.value : ""}
-                    onChange={(event) =>
-                      form.setParam(field.name, event.target.value)
-                    }
-                    placeholder={field.label}
-                  />
-                )}
-              </div>
-            ))
-        ) : (
-          <p className="text-[11px] text-muted-foreground">
-            추가로 입력할 정보가 없습니다.
-          </p>
-        )}
-      </fieldset>
+      <RuntimeActionFields
+        form={form}
+        check={check}
+        locked={!!pinnedRequest || applyMutation.isRunning}
+        onEdit={() => setIsConfirmationOpen(false)}
+      />
+      {!pinnedRequest && !runEvidence && <CheckSummary check={check} />}
       {applyMutation.error ? <ErrorState error={applyMutation.error} /> : null}
 
       {requiresHumanConfirmation && isConfirmationOpen ? (
@@ -343,9 +286,6 @@ export function RuntimeActionForm({
       ) : null}
 
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {form.hasRequiredParameters && !form.hasAllRequiredParameters ? (
-          <StatusPill intent="warning">필수 정보가 남아 있습니다</StatusPill>
-        ) : null}
         <button
           type="button"
           className="h-10 rounded-xl border px-4 text-[13px] font-semibold text-foreground hover:bg-muted/60"
@@ -360,7 +300,7 @@ export function RuntimeActionForm({
           disabled={
             isPreview ||
             (!!runEvidence && !isWaiting) ||
-            (pinnedRequest === null && !form.canSubmitAction) ||
+            (pinnedRequest === null && check.blocked) ||
             applyMutation.isRunning
           }
           onClick={handleSubmit}
