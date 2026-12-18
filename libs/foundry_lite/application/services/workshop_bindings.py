@@ -21,25 +21,28 @@ def _identifier(value: object) -> str:
     return value
 
 
-def _widgets(layout: Row) -> Iterator[tuple[int, Row]]:
+def _sections(layout: Row) -> Iterator[tuple[int, Row]]:
     for index, page in enumerate(_items(layout.get("pages"))):
         for section in _items(page.get("sections")):
-            for widget in _items(section.get("widgets")):
-                yield index, widget
+            yield index, section
     for overlay in _items(layout.get("overlays")):
         for section in _items(overlay.get("sections")):
-            for widget in _items(section.get("widgets")):
-                yield -1, widget
+            yield -1, section
     header = layout.get("header")
     slots = header.get("slots") if isinstance(header, dict) else None
     if isinstance(slots, dict):
         for section in slots.values():
             if isinstance(section, dict):
-                for widget in _items(section.get("widgets")):
-                    yield -1, widget
+                yield -1, section
 
 
-def _check_config(kind: object, config: Row) -> None:
+def _widgets(layout: Row) -> Iterator[tuple[int, Row]]:
+    for index, section in _sections(layout):
+        for widget in _items(section.get("widgets")):
+            yield index, widget
+
+
+def _check_options(kind: object, config: Row) -> None:
     for flag in ("enableMultiSelect", "autoSelectFirst"):
         if flag in config and (kind != "objectTable" or type(config[flag]) is not bool):
             raise ValidationFailed("invalid Workshop table option")
@@ -49,6 +52,10 @@ def _check_config(kind: object, config: Row) -> None:
     ):
         if field in config and (kind != "buttonGroup" or config[field] not in options):
             raise ValidationFailed("invalid Workshop button option")
+
+
+def _check_config(kind: object, config: Row) -> None:
+    _check_options(kind, config)
     for field, owner in (("selectionOverlayId", "objectTable"), ("successOverlayId", "buttonGroup")):
         if config.get(field) is not None:
             if kind != owner:
@@ -81,11 +88,7 @@ def _bind_table(
         raise ValidationFailed("checked targets require multi-select on the bound table")
 
 
-def require_bindings(layout: Row, *, is_publication: bool) -> None:
-    """Allow a draft to reference a temporarily missing widget, but never publish such a reference."""
-    widgets = list(_widgets(layout))
-    counts = Counter(str(widget.get("id")) for _, widget in widgets if isinstance(widget.get("id"), str))
-    overlays = Counter(str(row.get("id")) for row in _items(layout.get("overlays")) if isinstance(row.get("id"), str))
+def _index_tables(widgets: list[tuple[int, Row]]) -> dict[tuple[int, str], Row]:
     tables: dict[tuple[int, str], Row] = {}
     for index, item in widgets:
         config = item.get("config")
@@ -93,8 +96,21 @@ def require_bindings(layout: Row, *, is_publication: bool) -> None:
             _check_config(item.get("kind"), config)
             if item.get("kind") == "objectTable" and isinstance(item.get("id"), str):
                 tables[(index, str(item["id"]))] = config
+    return tables
+
+
+def _id_counts(rows: Iterator[Row]) -> Counter[str]:
+    return Counter(str(row["id"]) for row in rows if isinstance(row.get("id"), str))
+
+
+def require_bindings(layout: Row, *, is_publication: bool) -> None:
+    """Allow a draft to reference a temporarily missing widget, but never publish such a reference."""
+    widgets = list(_widgets(layout))
+    tables = _index_tables(widgets)
     if not is_publication:
         return
+    counts = _id_counts(item for _, item in widgets)
+    overlays = _id_counts(iter(_items(layout.get("overlays"))))
     for index, item in widgets:
         config = item.get("config")
         if isinstance(config, dict):
