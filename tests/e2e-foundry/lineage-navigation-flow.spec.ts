@@ -8,7 +8,20 @@ const graphNode = (page: Page, name: string) =>
 async function expandOrders(page: Page) {
   await button(page, "raw.erp_orders 상위 1개 펼치기").click();
   await expect(graphNode(page, "upload:raw.erp_orders")).toBeVisible();
-  await button(page, "raw.erp_orders 하위 1개 펼치기").click();
+  // Other isolated integration scenarios may have built additional consumers of the same input.
+  const downstream = page.getByRole("button", {
+    name: /^raw\.erp_orders 하위 [1-9]\d*개 펼치기$/,
+  });
+  await expect(downstream).toBeVisible();
+  const count = Number(
+    (await downstream.getAttribute("aria-label"))?.match(/(\d+)개/)?.[1],
+  );
+  const nodes = page.getByTestId("lineage-graph").locator(".react-flow__node");
+  const before = await nodes.count();
+  expect(count).toBeGreaterThan(0);
+  await downstream.click();
+  await expect(nodes).toHaveCount(before + count);
+  await expect(downstream).toHaveCount(0);
   await expect(graphNode(page, "clean.order_finance")).toBeVisible();
 }
 test("Lineage looks up one graph and proves each column from the version used", async ({
