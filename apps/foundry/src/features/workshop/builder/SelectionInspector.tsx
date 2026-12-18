@@ -88,7 +88,51 @@ function TableSettings({ widget, patch, ...other }: Props) {
   );
 }
 
-function ButtonSettings({ widget, definition, patch }: Props) {
+function InlineSettings({ widget, patch }: Props) {
+  const options = widget.config.inlineInput ?? {
+    layout: "table" as const,
+    canSwitch: true,
+    allowCsv: false,
+  };
+  const update = (changes: Partial<typeof options>) =>
+    patch({ inlineInput: { ...options, ...changes } });
+  return (
+    <div className="space-y-2 rounded border bg-slate-50 p-2">
+      <Options
+        label="기본 입력 방식"
+        value={options.layout}
+        items={[
+          ["table", "표 · 행마다 입력"],
+          ["form", "양식 · 같은 값"],
+        ]}
+        change={(v) => update({ layout: v === "form" ? "form" : "table" })}
+      />
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={options.canSwitch}
+          onChange={(e) => update({ canSwitch: e.target.checked })}
+        />
+        사용자가 입력 방식 전환
+      </label>
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          disabled={!options.canSwitch && options.layout === "form"}
+          checked={
+            options.allowCsv &&
+            (options.canSwitch || options.layout === "table")
+          }
+          onChange={(e) => update({ allowCsv: e.target.checked })}
+        />
+        표에서 CSV 가져오기
+      </label>
+    </div>
+  );
+}
+
+function ActionSettings({ widget, definition, patch }: Props) {
+  const inline = widget.kind === "actionForm";
   const {
     actionSource: source,
     actionLayout,
@@ -113,7 +157,7 @@ function ButtonSettings({ widget, definition, patch }: Props) {
   return (
     <fieldset className="space-y-3 border-t pt-2 text-xs">
       <legend className="pr-2 text-[11px] font-bold text-slate-600">
-        실행 버튼
+        {inline ? "입력 양식" : "실행 버튼"}
       </legend>
       <Options
         label="처리할 대상"
@@ -122,6 +166,17 @@ function ButtonSettings({ widget, definition, patch }: Props) {
         change={(item) => {
           if (item === "missing") return;
           patch({
+            ...(inline
+              ? {
+                  inlineInput: item.startsWith("selected:")
+                    ? (widget.config.inlineInput ?? {
+                        layout: "table",
+                        canSwitch: true,
+                        allowCsv: false,
+                      })
+                    : null,
+                }
+              : {}),
             actionSource: item
               ? {
                   tableId: item.slice(item.indexOf(":") + 1),
@@ -138,38 +193,50 @@ function ButtonSettings({ widget, definition, patch }: Props) {
       ) : (
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           {source?.output === "selected"
-            ? "체크한 항목에 같은 값을 적용합니다. 먼저 모든 항목의 실행 조건을 확인합니다. 최대 500건입니다."
+            ? "체크한 항목을 한 번에 처리합니다. 먼저 모든 항목의 실행 조건을 확인합니다. 최대 500건입니다."
             : "선택한 한 건이 입력 양식에 자동으로 표시됩니다."}
         </p>
       )}
-      <Options
-        label="버튼 배치"
-        value={actionLayout ?? "inline"}
-        items={[
-          ["inline", "나란히"],
-          ["menu", "메뉴"],
-          ["split", "첫 버튼과 메뉴"],
-        ]}
-        change={(v) =>
-          patch({
-            actionLayout:
-              v === "menu" ? "menu" : v === "split" ? "split" : "inline",
-          })
-        }
-      />
-      <Options
-        label="실행할 수 없는 버튼"
-        value={invalidActionDisplay ?? "disabled"}
-        items={[
-          ["disabled", "비활성화"],
-          ["hidden", "숨기기"],
-        ]}
-        change={(v) =>
-          patch({
-            invalidActionDisplay: v === "hidden" ? "hidden" : "disabled",
-          })
-        }
-      />
+      {inline ? (
+        source?.output === "selected" ? (
+          <InlineSettings
+            definition={definition}
+            widget={widget}
+            patch={patch}
+          />
+        ) : null
+      ) : (
+        <>
+          <Options
+            label="버튼 배치"
+            value={actionLayout ?? "inline"}
+            items={[
+              ["inline", "나란히"],
+              ["menu", "메뉴"],
+              ["split", "첫 버튼과 메뉴"],
+            ]}
+            change={(v) =>
+              patch({
+                actionLayout:
+                  v === "menu" ? "menu" : v === "split" ? "split" : "inline",
+              })
+            }
+          />
+          <Options
+            label="실행할 수 없는 버튼"
+            value={invalidActionDisplay ?? "disabled"}
+            items={[
+              ["disabled", "비활성화"],
+              ["hidden", "숨기기"],
+            ]}
+            change={(v) =>
+              patch({
+                invalidActionDisplay: v === "hidden" ? "hidden" : "disabled",
+              })
+            }
+          />
+        </>
+      )}
       <EventScreen definition={definition} widget={widget} patch={patch} />
     </fieldset>
   );
@@ -177,6 +244,7 @@ function ButtonSettings({ widget, definition, patch }: Props) {
 
 export function SelectionInspector(props: Props) {
   if (props.widget.kind === "objectTable") return <TableSettings {...props} />;
-  if (props.widget.kind === "buttonGroup") return <ButtonSettings {...props} />;
+  if (props.widget.kind === "buttonGroup" || props.widget.kind === "actionForm")
+    return <ActionSettings {...props} />;
   return null;
 }

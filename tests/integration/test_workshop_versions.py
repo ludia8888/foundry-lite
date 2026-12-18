@@ -361,3 +361,66 @@ def test_malformed_selection_contract_does_not_create_a_module(api: TestClient, 
     target[field] = value
     write(api, SAVE, "bad", body, status=400)
     assert api.get(BASE).json()["headVersion"] == 0
+
+
+def _inline_ui(data: dict) -> dict:
+    _, config = _orders_ui(data)
+    layout = data.get("metadata", data)["definition"]
+    layout["page"]["sections"][0]["widgets"][1]["kind"] = "actionForm"
+    config.pop("actionLayout")
+    config.pop("invalidActionDisplay")
+    config["actionApiName"] = "RecordOrderReviewNote"
+    config["inlineInput"] = {"layout": "table", "canSwitch": False, "allowCsv": True}
+    return config
+
+
+def test_form_input_modes_are_versioned_while_ambiguous_sources_never_publish(
+    api: TestClient, foundry: FoundryLite
+) -> None:
+    body = publication()
+    original = _inline_ui(body)
+    first = write(api, REGISTER, "new", body)
+    assert first == write(api, REGISTER, "new", body)
+    saved = api.get(BASE + "?published=true").json()
+    assert saved["definition"]["page"]["sections"][0]["widgets"][1]["config"] == original
+    draft = save(1)
+    broken = _inline_ui(draft)
+    broken["actionApiName"] = None
+    write(api, SAVE, "draft-edit", draft)
+    write(api, SAVE + "/2/publish", "no-action", {"expectedRevision": 2}, status=400)
+    assert api.get(BASE + "?published=true").json()["publishedVersion"] == 1
+    body = publication(2)
+    form = _inline_ui(body)
+    form.update(inlineInput=None, actionSource={"output": "active", "tableId": "inbox"})
+    assert write(api, REGISTER, "active", body)["publishedVersion"] == 3
+    assert api.get(BASE + "?published=true").json()["definition"]["page"]["sections"][0]["widgets"][1]["config"] == form
+    evidence(foundry, ["save_and_publish", "save", "save_and_publish"])
+
+
+@pytest.mark.parametrize(
+    "problem", ["wrong-owner", "all", "invalid-mode", "missing", "switch", "upload", "runtime-rows", "unknown-table"]
+)
+def test_invalid_inline_action_table_never_replaces_a_published_screen(api: TestClient, problem: str) -> None:
+    write(api, REGISTER, "original", publication())
+    proposal = publication(1)
+    config = _inline_ui(proposal)
+    settings = config["inlineInput"]
+    if problem == "wrong-owner":
+        proposal["metadata"]["definition"]["page"]["sections"][0]["widgets"][1]["kind"] = "buttonGroup"
+    elif problem == "all":
+        config["actionSource"] = None
+    elif problem == "invalid-mode":
+        settings["layout"] = "sql"
+    elif problem == "missing":
+        del settings["canSwitch"]
+    elif problem == "switch":
+        settings["canSwitch"] = 1
+    elif problem == "upload":
+        settings["allowCsv"] = "true"
+    elif problem == "runtime-rows":
+        settings["values"] = ["not-layout-data"]
+    else:
+        config["actionSource"]["tableId"] = "absent"
+    write(api, REGISTER, "bad-table", proposal, status=400)
+    assert api.get(BASE + "?published=true").json()["publishedVersion"] == 1
+    assert api.get(BASE).json()["revision"] == 1

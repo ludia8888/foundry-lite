@@ -54,17 +54,40 @@ def _check_options(kind: object, config: Row) -> None:
             raise ValidationFailed("invalid Workshop button option")
 
 
+def _check_inline_input(kind: object, config: Row) -> None:
+    options = config.get("inlineInput")
+    if options is None:
+        return
+    if kind != "actionForm" or not isinstance(options, dict) or set(options) != {"layout", "canSwitch", "allowCsv"}:
+        raise ValidationFailed("invalid Workshop inline input options")
+    if options["layout"] not in ("form", "table") or any(
+        type(options[k]) is not bool for k in ("canSwitch", "allowCsv")
+    ):
+        raise ValidationFailed("invalid Workshop input layout")
+    source = config.get("actionSource")
+    if not isinstance(source, dict) or source.get("output") != "selected":
+        raise ValidationFailed("Workshop action tables require checked objects")
+
+
 def _check_config(kind: object, config: Row) -> None:
     _check_options(kind, config)
-    for field, owner in (("selectionOverlayId", "objectTable"), ("successOverlayId", "buttonGroup")):
+    _check_inline_input(kind, config)
+    for field, owners in (
+        ("selectionOverlayId", ("objectTable",)),
+        ("successOverlayId", ("buttonGroup", "actionForm")),
+    ):
         if config.get(field) is not None:
-            if kind != owner:
+            if kind not in owners:
                 raise ValidationFailed("invalid Workshop event owner")
             _identifier(config[field])
     source = config.get("actionSource")
     if source is None:
         return
-    if kind != "buttonGroup" or not isinstance(source, dict) or set(source) != {"output", "tableId"}:
+    if (
+        kind not in ("buttonGroup", "actionForm")
+        or not isinstance(source, dict)
+        or set(source) != {"output", "tableId"}
+    ):
         raise ValidationFailed("invalid Workshop action source")
     if source["output"] not in ("selected", "active"):
         raise ValidationFailed("invalid Workshop table output")
@@ -114,6 +137,8 @@ def require_bindings(layout: Row, *, is_publication: bool) -> None:
     for index, item in widgets:
         config = item.get("config")
         if isinstance(config, dict):
+            if item.get("kind") == "actionForm" and config.get("actionSource") is not None:
+                _identifier(config.get("actionApiName"))
             _bind_table(index, config, tables, counts, item.get("id"))
             for field in ("selectionOverlayId", "successOverlayId"):
                 ref = config.get(field)

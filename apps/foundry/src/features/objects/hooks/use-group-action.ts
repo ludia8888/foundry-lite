@@ -40,6 +40,8 @@ export function useGroupAction(
   view: View,
   rows: GenericObject[],
   version?: string,
+  initialTable = false,
+  pin?: () => void,
 ) {
   const client = useFoundryLiteClient();
   const form = useFoundryLiteProvidedActionForm(action);
@@ -68,12 +70,18 @@ export function useGroupAction(
   );
 
   const busy = check.isRunning || apply.isRunning;
+  function invalidate() {
+    pin?.();
+    setProposal(null);
+  }
   const table = useActionRows(
     action,
     rows,
     form.params,
     busy || submitted,
-    () => setProposal(null),
+    invalidate,
+    initialTable &&
+      form.parameterFields.some((field) => field.isEditable && field.isVisible),
   );
   const plan =
     proposal && !check.isRunning && !check.error ? check.result : null;
@@ -102,7 +110,7 @@ export function useGroupAction(
       : form.hasAllRequiredParameters && form.hasValidParameters);
   function edit(name: string, value: unknown) {
     if (busy || submitted) return;
-    setProposal(null);
+    invalidate();
     form.setParam(name, value);
   }
   function review() {
@@ -110,6 +118,7 @@ export function useGroupAction(
     const data = table.active
       ? table.selection(view.apiName)
       : batchSelection(view, rows, form.params);
+    pin?.();
     setProposal(data);
     void check.execute(data);
   }

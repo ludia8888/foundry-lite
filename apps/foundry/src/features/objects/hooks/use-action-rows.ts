@@ -51,10 +51,19 @@ export function useActionRows(
   common: Record<string, unknown>,
   locked: boolean,
   invalidate: () => void,
+  initialTable: boolean,
 ) {
-  const [active, setActive] = useState(false);
+  const [active, setActive] = useState(initialTable);
   const [draft, setDraft] = useState<ReadonlyMap<string, ActionRow> | null>(
-    null,
+    () =>
+      initialTable
+        ? new Map(
+            targets.map((object) => [
+              object.objectId,
+              makeRow(action, object, common),
+            ]),
+          )
+        : null,
   );
   const rows = useMemo(
     () => (active && draft ? Array.from(draft.values()) : []),

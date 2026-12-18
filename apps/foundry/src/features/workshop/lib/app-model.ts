@@ -73,6 +73,7 @@ export type WidgetConfig = {
   selectionOverlayId?: string | null;
   actionSource?: { tableId: string; output: "active" | "selected" } | null;
   actionLayout?: "inline" | "menu" | "split";
+  inlineInput?: {layout:"form"|"table";canSwitch:boolean;allowCsv:boolean} | null;
   invalidActionDisplay?: "disabled" | "hidden";
   successOverlayId?: string | null;
   /** 실행 전에 명시적인 사람 확인 단계를 보여줄 고위험 액션 apiName. */

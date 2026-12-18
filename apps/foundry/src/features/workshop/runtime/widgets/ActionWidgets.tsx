@@ -15,6 +15,7 @@ import {
 import { groupActionReason } from "../../../objects/lib/action-selection";
 import { humanActions, sourceTable } from "../../lib/action-bindings";
 import { activeIdFor } from "../../lib/table-selection";
+import { InlineActionTable } from "./InlineActionTable";
 import { ActionControls, type ButtonOption } from "./ActionControls";
 import {
   useWorkshopPreview,
@@ -46,30 +47,27 @@ const MISSING_OBJECT = (
   />
 );
 
-function selectedObjectFrom(
-  objects: readonly GenericObject[],
-  selectedObjectId: string | null,
-): GenericObject | null {
-  if (!selectedObjectId) return null;
-  return objects.find((object) => object.objectId === selectedObjectId) ?? null;
-}
-
 /** 액션 폼: 선택 객체에 단일 액션을 폼으로 실행 (검증·멱등·낙관적 잠금). */
 export function ActionFormWidget(props: WidgetRuntimeProps) {
   const { widget } = props;
   const objectApiName = widget.config.objectApiName ?? null;
-  const { allObjects } = useWidgetObjects(objectApiName);
-  const state = useRuntimeState();
+  const { rows, reason, batch } = useTargets(props);
+  const view = objectViewFor(props, objectApiName);
   const dispatch = useRuntimeDispatch();
   const definition = useWorkshopRuntimeDefinition();
   const actionView = actionViewFor(props, widget.config.actionApiName);
 
   if (!objectApiName) return MISSING_OBJECT;
 
-  const object = selectedObjectFrom(
-    allObjects,
-    activeIdFor(state, objectApiName),
-  );
+  const object = reason ? null : rows[0];
+  function applied() {
+    dispatch({ type: "bumpData" });
+    if (widget.config.successOverlayId)
+      dispatch({
+        type: "openOverlay",
+        overlayId: widget.config.successOverlayId,
+      });
+  }
 
   return (
     <WidgetFrame
@@ -84,28 +82,62 @@ export function ActionFormWidget(props: WidgetRuntimeProps) {
           : "업무 처리")
       }
       className="min-h-[200px]"
-      bodyClassName="p-3"
+      bodyClassName={batch ? "p-0" : "p-3"}
     >
       {!actionView ||
       actionView.targetObjectApiName !== objectApiName ||
+      !view ||
       !actionView.isEnabled ? (
         <WidgetPlaceholder
           label="실행할 업무가 정해지지 않았습니다"
           hint="누가 어떤 일을 할 수 있어야 하는지 AI FDE에게 알려주세요."
         />
+      ) : batch ? (
+        <InlineActionTable
+          key={JSON.stringify([
+            actionView.apiName,
+            props.ontologyVersion,
+            widget.config.actionSource,
+          ])}
+          view={view}
+          action={actionView}
+          rows={rows}
+          reason={reason}
+          config={widget.config}
+          version={props.ontologyVersion}
+        />
       ) : !object ? (
         <WidgetPlaceholder
-          label="처리할 업무를 선택해 주세요"
+          label={
+            widget.config.actionSource && reason
+              ? reason
+              : "처리할 업무를 선택해 주세요"
+          }
           hint="목록에서 업무를 선택하면 가능한 다음 행동을 보여드립니다."
         />
       ) : (
         <RuntimeActionForm
-          key={`${actionView.apiName}:${object.objectId}`}
+          key={JSON.stringify([
+            actionView.apiName,
+            object.objectId,
+            object.objectVersion,
+          ])}
           actionView={actionView}
           targetObject={object}
           targetView={objectViewFor(props, objectApiName)}
-          onApplied={() => dispatch({ type: "bumpData" })}
-          onCancel={() => dispatch({ type: "selectObject", objectId: null })}
+          onApplied={applied}
+          onCancel={() => {
+            const source = widget.config.actionSource;
+            dispatch(
+              source
+                ? {
+                    type: "clearActiveRow",
+                    tableId: source.tableId,
+                    objectId: object.objectId,
+                  }
+                : { type: "selectObject", objectId: null },
+            );
+          }}
           requiresHumanConfirmation={humanActions(definition).has(
             actionView.apiName,
           )}

@@ -143,6 +143,7 @@ export function runtimeReducer(
     case "syncTable":
     case "leaveTable":
     case "activateRow":
+    case "clearActiveRow":
     case "checkRows":
       return applySelection(state, action);
     case "openOverlay":

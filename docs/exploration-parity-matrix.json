@@ -2027,6 +2027,51 @@
         "Module definition and ontology reads share only pending requests within the current mounted screen. A subsequent navigation requests data again. These are local optimizations. Network timings vary with the browser, module and build.",
         "The profiler and its setup screenshots inform the measurement. Foundry-lite tests the browser request sequence. It does not yet offer a user-facing load timeline, compute profiling, eager widget controls or parity with internal loading behavior."
       ]
+    },
+    {
+      "id": "workshop-inline-table-settings",
+      "status": "partial",
+      "sourceIds": [
+        "workshopInlineAction",
+        "workshopUseActions",
+        "workshopObjectTable",
+        "workshopMounting",
+        "action-permissions",
+        "action-consistency"
+      ],
+      "publicBehavior": "Configure an inline Action form or table, prefill the target set from checked rows and let the author decide which layout opens, whether users can switch layouts and whether to import CSV. Review row issues before submitting in place.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/lib/app-model.ts",
+        "apps/foundry/src/features/workshop/lib/action-bindings.ts",
+        "apps/foundry/src/features/workshop/builder/SelectionInspector.tsx",
+        "apps/foundry/src/features/objects/components/GroupActionForm.tsx",
+        "apps/foundry/src/features/objects/hooks/use-group-action.ts",
+        "apps/foundry/src/features/objects/hooks/use-action-rows.ts",
+        "apps/foundry/src/features/objects/components/ActionRowsTable.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/InlineActionTable.tsx",
+        "apps/foundry/src/features/workshop/runtime/RuntimeMode.tsx",
+        "apps/foundry/src/features/workshop/lib/table-selection.ts",
+        "apps/foundry/src/features/workshop/lib/runtime-state.ts",
+        "libs/foundry_lite/application/services/workshop_bindings.py",
+        "apps/foundry/src/features/objects/lib/action-table-csv.ts",
+        "apps/foundry/src/features/objects/components/ActionTableCsv.tsx",
+        "libs/foundry_lite/application/services/action_batch_service.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-inline-table-flow.spec.ts",
+        "tests/e2e-foundry/workshop-selection-flow.spec.ts",
+        "tests/e2e-foundry/workshop-action-table-flow.spec.ts",
+        "tests/e2e-foundry/workshop-action-csv-flow.spec.ts",
+        "tests/integration/test_workshop_versions.py",
+        "tests/contracts/test_workshop_postgres_contract.py",
+        "tests/integration/test_action_row_inputs.py"
+      ],
+      "gaps": [
+        "The input takes one configured action for existing objects from one table on the same page. The common layout submits the same parameters to the checked set. Links, multiple actions in one frame, arbitrary pasted rows, creation or removal of rows, outputs to other variables and multi-table parameter mappings are outside this slice.",
+        "Switching between shared and per-object inputs preserves separate drafts during the session. The first edit or review fixes the selection. A change to the selected IDs or versions blocks submission until the selection is restored or the draft is discarded. These are local safeguards. Navigating away can discard unsaved input.",
+        "Per-object server review is explicit. Pilot applications, designer previews and actions that need individual confirmation cannot use this batch path. An optional success drawer opens on refresh of a confirmed receipt. A single action on an active row follows the existing action flow."
+      ]
     }
   ]
 }

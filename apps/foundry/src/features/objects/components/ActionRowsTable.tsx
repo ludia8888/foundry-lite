@@ -24,6 +24,8 @@ import { ActionTableCsv } from "./ActionTableCsv";
 
 type ModeProps = { state: ActionRowsState; locked: boolean };
 type TableProps = ModeProps & {
+  allowCsv: boolean;
+  inlineName?: string;
   view: View;
   plan: ActionBatchPreview | null;
   finished: boolean;
@@ -33,7 +35,11 @@ const size = 20;
 const compact =
   "inline-flex items-center justify-center gap-1 rounded border bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-40";
 
-export function ActionInputMode({ state, locked }: ModeProps) {
+export function ActionInputMode({
+  state,
+  locked,
+  compactMode,
+}: ModeProps & { compactMode?: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <div
@@ -64,7 +70,7 @@ export function ActionInputMode({ state, locked }: ModeProps) {
           </button>
         ))}
       </div>
-      <span className="text-[11px] text-slate-500">
+      <span className={compactMode ? "sr-only" : "text-[11px] text-slate-500"}>
         {state.active
           ? "처음 열 때 공통값을 복사합니다. 두 방식의 입력은 따로 보관됩니다."
           : "현재 선택한 방식의 값만 적용합니다."}
@@ -236,6 +242,8 @@ function useRowNavigation(count: number, locked: boolean) {
 
 export function ActionRowsTable({
   state,
+  allowCsv,
+  inlineName,
   view,
   plan,
   locked,
@@ -286,7 +294,7 @@ export function ActionRowsTable({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-semibold">
-            {view.displayName} · {count}개
+            {inlineName || view.displayName} · {count}개
           </h3>
           {failures.length > 0 ? (
             <span className="rounded-sm bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800">
@@ -303,7 +311,7 @@ export function ActionRowsTable({
             </span>
           )}
         </div>
-        {!locked && <ActionTableCsv state={state} />}
+        {!locked && allowCsv && <ActionTableCsv state={state} />}
       </div>
       <div className="max-h-[43dvh] overflow-auto rounded border border-slate-200">
         <table
@@ -401,7 +409,13 @@ export function ActionRowsTable({
         </table>
       </div>
       {!locked && (
-        <p className="hidden text-[11px] text-slate-500 sm:block">
+        <p
+          className={
+            inlineName
+              ? "sr-only"
+              : "hidden text-[11px] text-slate-500 sm:block"
+          }
+        >
           Enter 다음 행 · Shift + Enter 이전 행
         </p>
       )}

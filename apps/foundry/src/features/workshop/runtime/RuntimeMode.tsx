@@ -64,7 +64,7 @@ export function RuntimeMode({ definition, objectViewsByApiName, actionViews, app
   const selectedPage = definition.pages.find((page) => page.id === selectedPageId) ?? defaultPage;
   const bindings = { objectViewsByApiName, actionViews, ontologyVersion };
   const sections = [...selectedPage.sections,...Object.values(definition.header.slots),...definition.overlays.flatMap(item=>item.sections)];
-  const hasButtons = sections.some(section=>section.widgets.some(item=>item.kind==="buttonGroup"));
+  const hasButtons = sections.some(section=>section.widgets.some(item=>item.kind==="buttonGroup" || (item.kind==="actionForm" && item.config.actionSource?.output==="selected")));
   const access = useActionAccess(ontologyVersion, hasButtons && !isPreview && !applicationId, [state.dataVersion,selectedPage.id]);
   return (
     <WorkshopRuntimeApplicationProvider access={access} applicationId={applicationId} definition={definition} isPreview={isPreview}>

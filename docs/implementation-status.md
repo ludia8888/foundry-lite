@@ -191,6 +191,14 @@ Object Explorer의 **SQL로 분석**은 위쪽에 탐색을 유지하고 아래�
 
 [화면 표시 설정](https://www.palantir.com/docs/foundry/workshop/widget-display-optimization)과 [로딩 시간 측정](https://www.palantir.com/docs/foundry/workshop/performance-profiler)을 참고했다. 게시 화면은 편집기와 버전 창을 내려받지 않고 작업 입력 양식은 필요할 때 불러온다. 같은 화면에서 동시에 진행 중인 모듈과 카탈로그 조회만 공유한다. 성공과 실패 모두 응답이 끝나면 보관하지 않는다. `workshop-loading-flow.spec.ts`로 최초 요청 수와 재접속, 편집 중 버전 열기 및 미리보기를 확인한다. 별도의 빌드 비교에서 주문 세 줄과 첫 작업 버튼이 준비될 때까지 받은 자바스크립트는 55개에서 33개로 줄었다. 동일 Cloud의 새 Chromium 세션 각 6회에서 시간 중앙값은 1.43초와 1.34초였다. 이 수치는 로컬 비교값이다. 사용자용 성능 분석 화면과 상시 표시 설정은 아직 없다.
 
+### Workshop에서 선택한 행을 바로 입력표로 연결 (partial)
+
+[공식 입력 양식과 표](https://www.palantir.com/docs/foundry/workshop-widgets/inline-action-form)의 두 배치와 설정 화면을 비교했다. 업무 처리 양식에 같은 페이지의 표를 연결한다. 현재 행 한 건을 처리하거나 체크한 항목을 양식 안에서 직접 편집한다. 작성자는 첫 입력 방식, 사용자 전환 허용, CSV 사용 여부와 성공 후 열 화면을 지정한다. 게시할 때 서버가 연결 대상과 설정을 확인한다. 실제 선택과 메모는 화면 정의에 넣지 않는다.
+
+처음 입력하거나 검토한 순간부터 대상과 버전을 고정한다. 선택을 바꾸면 적용을 막고 원래대로 돌아가거나 초안을 지우는 방법을 안내한다. 조건 확인 후 함께 저장하며 한 건의 버전이라도 달라지면 성공 화면을 열지 않는다. 개인 확인이 필요한 작업, 미리보기와 Pilot에서는 이 일괄 처리를 실행할 수 없다. 현재 행을 직접 연결한 양식을 취소하면 해당 표의 현재 행만 해제한다.
+
+`workshop-inline-table-flow.spec.ts`는 작성과 재열기, 실행 권한, 기기 폭 변경, 입력 중 선택 변경, 두 표의 취소 범위와 동시 편집 충돌을 다룬다. `test_workshop_versions.py`와 `test_workshop_postgres_contract.py`는 설정 검증, 게시 이력과 트랜잭션을 확인한다. 기존 객체의 한 가지 작업에 한정한다. 행 임의 추가·삭제, 여러 작업의 한 양식 배치와 다른 변수로 결과 전달은 미지원이다. 페이지를 떠날 때 미제출 입력은 유지되지 않을 수 있다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

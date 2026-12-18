@@ -23,6 +23,7 @@ export type SelectionAction =
       multiple: boolean;
     }
   | { type: "leaveTable"; tableId: string }
+  | { type: "clearActiveRow"; tableId: string; objectId: string }
   | { type: "activateRow"; tableId: string; objectId: string }
   | { type: "checkRows"; tableId: string; ids: ReadonlySet<string> };
 
@@ -115,6 +116,14 @@ export function applySelection<T extends SelectionState>(
       ...state,
       ...(state.activeTableId === tableId ? none : {}),
       tables,
+    };
+  }
+  if (action.type === "clearActiveRow") {
+    if (row.active !== action.objectId) return state;
+    return {
+      ...state,
+      ...(state.activeTableId === tableId ? none : {}),
+      tables: tables.set(tableId, { ...row, active: null }),
     };
   }
   if (action.type === "checkRows") {
