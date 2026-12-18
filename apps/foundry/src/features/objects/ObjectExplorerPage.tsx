@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useExplorationSql } from "./hooks/use-exploration-sql";
+import { ExplorationSqlDock } from "./components/ExplorationSqlDock";
 import { SaveExploration } from "./components/SaveExploration";
 import { ExplorationHistory } from "./components/ExplorationHistory";
 import { useCheckedObjects } from "./hooks/use-checked-objects";
@@ -80,6 +82,7 @@ export default function ObjectExplorerPage() {
     setBadLink,
   } = useExplorerSession();
   const checked = useCheckedObjects(activeExplorationId, where);
+  const sql = useExplorationSql(activeExplorationId, activeView?.apiName);
   const [saveTab, showSave] = useState<{ tab: string; list: boolean } | null>(
     null,
   );
@@ -156,7 +159,10 @@ export default function ObjectExplorerPage() {
       activeExplorationId={activeExplorationId}
       onSelectExploration={handleSelectExploration}
       onOpenExploration={(typeName) => handleOpenExploration(typeName)}
-      onCloseExploration={handleCloseExploration}
+      onCloseExploration={(id) => {
+        sql.remove(id);
+        handleCloseExploration(id);
+      }}
       onOpenObjectSets={() =>
         activeExploration ? setIsObjectSetOpen(true) : returnHome(true)
       }
@@ -300,6 +306,8 @@ export default function ObjectExplorerPage() {
             onUndo={handleUndo}
             onRedo={handleRedo}
             actions={activeView?.actions ?? []}
+            onAnalyze={sql.canOpen ? sql.toggle : undefined}
+            sqlOpen={sql.opened}
             ontologyVersion={workspace.catalog?.ontologyVersionId}
             onReloadCatalog={() => void workspace.reload()}
             onRunAction={(action) => {
@@ -460,6 +468,14 @@ export default function ObjectExplorerPage() {
                 onObjectsChanged={handleObjectsChanged}
               />
             </div>
+          )}
+          {activeView && sql.opened && (
+            <ExplorationSqlDock
+              key={activeExplorationId}
+              source={activeView.apiName}
+              close={sql.toggle}
+              preview={sql.preview}
+            />
           )}
         </>
       )}

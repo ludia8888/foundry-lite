@@ -8,7 +8,7 @@ import type { SqlDraft } from "./sql-model";
 const safeName = /^[A-Za-z_][A-Za-z_0-9]{0,159}$/;
 const resource = /^ri\.ontology\.main\.(object-type|relation)\.[\w-]{1,160}$/;
 const tablePattern =
-  /\b(?:FROM|JOIN)\s+(?:\x60([^\x60]+)\x60|([\w]+))(?:\s+(?:AS\s+)?([\w]+))?/gi;
+  /\b(?:FROM|JOIN)\s+(?:(?:\x60main\x60|main)\s*\.\s*)?(?:\x60([^\x60]+)\x60|([\w]+))(?:\s+(?:AS\s+)?([\w]+))?/gi;
 
 export function quoted(value: string) {
   return "\u0060" + value.replaceAll("\u0060", "\u0060\u0060") + "\u0060";
@@ -39,12 +39,19 @@ export function objectSuggestions(
   selected?: SqlObjectTable,
 ) {
   const before = text.slice(0, cursor);
+  const quotedSource = before.match(
+    /\b(?:FROM|JOIN)\s+(?:(?:\x60main\x60|main)\s*\.\s*)?(\x60[^\n\x60]{0,160})$/iu,
+  )?.[1];
   const match = before.match(/(?:([\w]+)\.)?(\x60?[\p{L}\p{N}_-]*)$/u);
-  const token = match?.[2] ?? "";
+  const token = quotedSource ?? match?.[2] ?? "";
   const filter = token.replace(/^\x60/, "").toLowerCase();
   const alias = match?.[1]?.toLowerCase();
   const start = cursor - token.length;
-  const source = /\b(?:FROM|JOIN)\s+$/i.test(before.slice(0, start));
+  const qualified = /\b(?:FROM|JOIN)\s+(?:\x60main\x60|main)\s*\.\s*$/i.test(
+    before.slice(0, start),
+  );
+  const source =
+    qualified || /\b(?:FROM|JOIN)\s+$/i.test(before.slice(0, start));
   const used = Array.from(text.matchAll(tablePattern));
   const from = alias
     ? used.find((m) => (m[3] ?? m[1] ?? m[2])?.toLowerCase() === alias)
@@ -55,11 +62,14 @@ export function objectSuggestions(
   const properties = Object.entries(bound?.columns ?? {}).map(
     ([name, type]) => ({ label: name, text: quoted(name), detail: type }),
   );
-  const tables = objects.map((t) => ({
-    label: t.apiName,
-    text: quoted(t.rid),
-    detail: t.kind === "relation" ? "연결표" : "객체",
-  }));
+  const tables = objects
+    .filter((t) => !qualified || t.kind === "object")
+    .map((t) => ({
+      label: t.apiName,
+      search: [t.displayName, t.apiName, t.rid].join(" "),
+      text: quoted(qualified ? t.apiName : t.rid),
+      detail: t.kind === "relation" ? "연결표" : "객체",
+    }));
   const options = source
     ? tables
     : alias
@@ -68,7 +78,11 @@ export function objectSuggestions(
   return {
     start,
     items: options
-      .filter((item) => item.label.toLowerCase().includes(filter))
+      .filter((item) =>
+        ("search" in item ? String(item.search) : item.label)
+          .toLowerCase()
+          .includes(filter),
+      )
       .slice(0, 40),
   };
 }

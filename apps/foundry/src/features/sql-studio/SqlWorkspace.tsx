@@ -16,6 +16,7 @@ import { DatasetBrowser } from "./DatasetBrowser";
 import { QueryEditor } from "./QueryEditor";
 import { SqlResults } from "./SqlResults";
 import { useSqlRun } from "./use-sql-run";
+import type { ConsolePreview } from "./ConsoleHistory";
 import { scratch, type SqlDraft } from "./sql-model";
 import { ObjectBrowser } from "./ObjectBrowser";
 import { objectScratch, objectTable, queryTable } from "./object-sql-model";
@@ -27,6 +28,7 @@ type Props = {
   change: (update: Partial<SqlDraft>) => void;
   open?: (ref: string, draft?: SqlDraft) => void;
   embedded?: boolean;
+  preview?: ConsolePreview;
   permissions?: SqlPermissions;
   readOnly?: boolean;
   sidebar?: ReactNode;
@@ -46,6 +48,7 @@ export function SqlWorkspace({
   change,
   open,
   embedded = false,
+  preview,
   permissions,
   readOnly = false,
   sidebar,
@@ -75,7 +78,7 @@ export function SqlWorkspace({
       ? 1000
       : 0
     : ((embedded ? permissions : rights.data)?.maxRows ?? 0);
-  const run = useSqlRun(draft, maxRows, objects);
+  const run = useSqlRun(draft, maxRows, objects, preview?.append);
   const [selected, select] = useState(source);
   const current = objects
     ? (objectTable(objects.tables, selected) ??
@@ -139,6 +142,7 @@ export function SqlWorkspace({
     >
       <ResizablePanel minSize="24%" defaultSize={embedded ? "48%" : "47%"}>
         <QueryEditor
+          preview={preview}
           editor={editor}
           draft={draft}
           change={change}
@@ -160,6 +164,7 @@ export function SqlWorkspace({
       <ResizableHandle withHandle />
       <ResizablePanel minSize="24%">
         <SqlResults
+          explorer={!!preview}
           readOnly={readOnly}
           run={run}
           draft={draft}

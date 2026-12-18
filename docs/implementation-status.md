@@ -123,6 +123,14 @@ Object Explorer의 **액션**은 서버의 작업 목록에서 현재 사용자�
 
 현재 여러 건에 적용할 수 있는 작업은 같은 단순 입력으로 속성을 변경하는 경우입니다. 개별 기본값과 외부 전송, 임의의 객체 목록 매개변수 자동 연결은 지원하지 않습니다. 대상을 확인한 뒤 새로 검색되는 항목은 자동으로 추가하지 않습니다. 기존 직접 일괄 실행 경로에서는 사전 검토가 선택 사항입니다. 공개 동작과 범위 차이는 `docs/exploration-parity-matrix.json` 및 `docs/action-types-parity-matrix.json`에 남겼습니다.
 
+### 탐색 결과 아래에서 SQL로 분석 (partial)
+
+Object Explorer의 **SQL로 분석**은 위쪽에 탐색을 유지하고 아래에서 읽기 전용 SQL을 실행합니다. [Analyze objects using SQL](https://www.palantir.com/docs/foundry/object-explorer/analyze-sql)의 분석 창과 객체 자동 완성 캡처를 기준으로 편집기, 기록, 결과 위치와 크기 조절을 확인했습니다. `/objects?objectType=Order&view=results&sql=open` 링크는 기본 조회문을 열기만 합니다. 체크하거나 필터로 고른 행과 별도로 열람 가능한 객체를 조회한다는 안내를 표시합니다.
+
+- 객체를 검색하면 접근 가능한 속성과 기본 키를 보여주고 식별자를 채웁니다. `GET /api/sql/objects`는 현재 온톨로지의 로컬 SQL 이름 `main`을 알려 줍니다. `POST /api/sql/objects/query`는 객체 식별자와 API 이름에 더해 `` `main`.`Order` `` 표기도 처리합니다. 다른 범위와 원본 데이터셋을 섞는 요청은 거절하며, 기존 버전 검사와 행·열 권한을 유지합니다. 읽기 전용 쿼리는 실행 이력을 서버에 쓰지 않습니다. 워크시트를 저장하면 요청 중복 방지와 변경 감사 기록이 적용됩니다.
+- 현재 문장이나 선택한 영역을 실행할 수 있습니다. 실행 기록은 탐색 탭별로 최근 25개 문장만 메모리에 보관합니다. 코드가 필요한 경우 워크시트를 따로 저장합니다. 실행 기록에서 문장을 고르거나 SQL Studio로 이동하면 자동 실행하지 않습니다.
+- `tests/e2e-foundry/sql-explorer-flow.spec.ts`와 `tests/integration/test_sql_objects.py`는 자동 완성, 열과 창 크기, 오류 복구, 탭 분리, 권한이 다른 조회 및 입력 버전을 확인합니다. 현재 단일 온톨로지의 제한된 DuckDB 실행을 사용합니다. Spark SQL 전체 동작이나 원제품의 물리화·지연 시간은 재현 범위에 포함되지 않습니다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

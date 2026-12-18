@@ -2,6 +2,7 @@ import type { FoundryLiteOntologyActionView } from "@foundry-lite/sdk/react";
 import {
   BarChart3,
   ChevronDown,
+  Database,
   LayoutGrid,
   Menu,
   Radio,
@@ -37,6 +38,8 @@ interface ActionBarProps {
   actions: FoundryLiteOntologyActionView[];
   ontologyVersion?: string;
   onReloadCatalog: () => void;
+  sqlOpen: boolean;
+  onAnalyze?: () => void;
   onRunAction: (action: FoundryLiteOntologyActionView) => void;
   onSaveList: () => void;
   selectedCount: number;
@@ -79,6 +82,8 @@ export function ActionBar({
   actions,
   ontologyVersion,
   onReloadCatalog,
+  sqlOpen,
+  onAnalyze,
   onRunAction,
   selectedCount,
   onSaveList,
@@ -216,6 +221,22 @@ export function ActionBar({
               onSaveList={onSaveList}
             />
           </DropdownMenu>
+          {onAnalyze && (
+            <button
+              className={cn(
+                "inline-flex h-8 shrink-0 items-center gap-1.5 rounded border px-2 text-xs font-medium hover:bg-blue-50",
+                sqlOpen
+                  ? "border-blue-400 bg-blue-50 text-blue-800"
+                  : "border-[#bcc5ce] text-[#293742]",
+              )}
+              type="button"
+              aria-controls={sqlOpen ? "explorer-sql-panel" : undefined}
+              aria-expanded={sqlOpen}
+              onClick={onAnalyze}
+            >
+              <Database size={13} className="text-[#2d72d2]" /> SQL로 분석
+            </button>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <OutlineMenuButton label="내보내기" />

@@ -283,6 +283,11 @@
       "id": "action-consistency",
       "url": "https://www.palantir.com/docs/foundry/action-types/consistency-guarantees",
       "contract": "Use the documented behavior around object edits and concurrent writes as a comparison point. Local atomicity and retry behavior below are narrower implementation contracts."
+    },
+    {
+      "id": "explorerAnalyzeSql",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/analyze-sql",
+      "contract": "Analyze using SQL opens an adjustable, read-only scratchpad in an exploration. Look up object types and columns, insert an RID or an ontology-qualified API name, run a selection, inspect results and resize columns."
     }
   ],
   "capabilities": [
@@ -1539,6 +1544,55 @@
         "Resolved membership is frozen as explicit object IDs and expected versions. The form checks membership and count when opened, not a query-wide transaction or continued membership after opening. Later matches are excluded. The menu does not predict all runtime scopes, row or segment policies, or submission criteria.",
         "The reviewed TypeScript path binds the actor, definition, target versions, order and common payload. The older direct apply-batch API can still be called without a review. The retry key stays in the mounted form. Receipt replay requires current access. Reading and validating do not reserve locks.",
         "The public menu screenshot is a behavior reference. No claim is made about visual identity, a private implementation, production scale or full public parity."
+      ]
+    },
+    {
+      "id": "explorer-object-sql-pane",
+      "status": "partial",
+      "sourceIds": [
+        "explorerAnalyzeSql",
+        "object-explorer",
+        "ontologySql",
+        "sqlStudio",
+        "sqlWorksheets"
+      ],
+      "publicBehavior": "Keep the exploration visible above the SQL preview. Use code and history, reset, copy and run, keyboard completion and resizing. Analyze an authorized type independently of filters or selected exploration rows.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/ObjectExplorerPage.tsx",
+        "apps/foundry/src/features/objects/components/ActionBar.tsx",
+        "apps/foundry/src/features/objects/hooks/use-exploration-sql.ts",
+        "apps/foundry/src/features/objects/components/ExplorationSqlDock.tsx",
+        "apps/foundry/src/features/sql-studio/SqlConsole.tsx",
+        "apps/foundry/src/features/sql-studio/ConsoleHistory.tsx",
+        "apps/foundry/src/features/sql-studio/SqlWorkspace.tsx",
+        "apps/foundry/src/features/sql-studio/QueryEditor.tsx",
+        "apps/foundry/src/features/sql-studio/ObjectSqlSuggestions.tsx",
+        "apps/foundry/src/features/sql-studio/object-sql-model.ts",
+        "apps/foundry/src/features/sql-studio/use-sql-run.ts",
+        "apps/foundry/src/features/sql-studio/SqlResults.tsx",
+        "apps/foundry/src/features/code/components/PreviewPanel.tsx",
+        "apps/foundry/src/features/code/components/PreviewColumnResize.tsx",
+        "libs/foundry_lite/application/primitives.py",
+        "libs/foundry_lite/infrastructure/adapters/dataset_query.py",
+        "apps/api/foundry_lite_api/routers/transforms.py",
+        "libs/foundry_lite/application/services/sql_object_service.py",
+        "libs/foundry_lite/application/services/sql_object_catalog.py",
+        "scripts/sdk_generator/typescript.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/sql-explorer-flow.spec.ts",
+        "tests/e2e-foundry/sql-objects-flow.spec.ts",
+        "tests/integration/test_sql_objects.py",
+        "tests/integration/test_sql_worksheets.py",
+        "tests/integration/test_sql_studio.py",
+        "tests/unit/test_sdk_ts_generation.py",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "Compared the public Analyze using SQL and object RID autocomplete screenshots with a local order/customer join, a matching object in the list and a narrow layout. The local picker shows the authorized properties and primary key. Multi-ontology search, lifecycle filters and usage metadata are outside this slice.",
+        "Only the current local ontology, named main, is available. Its object index and projected columns are queried with a bounded DuckDB plan. The console does not implement full Spark SQL or reproduce Foundry materialization requirements or its freshness window. Existing object-mode limits apply.",
+        "At most 25 executed statements per exploration tab are retained in memory, without result rows. Closing a tab or leaving the page discards the list. A saved worksheet uses the separate versioned resource API. Reopening or restoring code does not execute it."
       ]
     }
   ]

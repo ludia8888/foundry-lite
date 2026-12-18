@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Literal, TypedDict
 
 from foundry_lite.application.ports import LinkTypeRow, ObjectTypeRow, PropertyTypeRow
+from foundry_lite.application.primitives import OBJECT_SQL_NAMESPACE
 from foundry_lite.domain.errors import NotFound
 
 
@@ -28,6 +29,7 @@ class SqlObjectJoin(TypedDict):
 
 
 class SqlObjectCatalog(TypedDict):
+    ontologyApiName: str
     ontologyVersionId: str
     tables: list[SqlObjectTable]
     joins: list[SqlObjectJoin]
@@ -161,5 +163,8 @@ class SqlOntology:
         links = self.relations()
         tables.extend(link.table() for link in links if link.row["cardinality"] == "many_to_many")
         return SqlObjectCatalog(
-            ontologyVersionId=self.version, tables=tables, joins=[item for link in links for item in link.joins()]
+            ontologyApiName=OBJECT_SQL_NAMESPACE,
+            ontologyVersionId=self.version,
+            tables=tables,
+            joins=[item for link in links for item in link.joins()],
         )

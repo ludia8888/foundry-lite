@@ -181,6 +181,7 @@ function Result({
       ) : (
         <PreviewTable
           name="실행 결과"
+          resizable
           pageSize={Math.max(
             10,
             Math.min(250, Math.floor(5000 / page.columns.length)),
@@ -229,11 +230,13 @@ function Result({
 }
 
 export function SqlResults({
+  explorer,
   run,
   draft,
   change,
   readOnly,
 }: {
+  explorer?: boolean;
   readOnly: boolean;
   run: SqlRun;
   draft: SqlDraft;
@@ -245,6 +248,15 @@ export function SqlResults({
       aria-label="SQL 실행 결과"
       className="flex h-full min-h-0 flex-col bg-card"
     >
+      {explorer && (
+        <div
+          role="note"
+          className="shrink-0 border-b bg-[#f5f8fb] px-2 py-1 text-[11px] leading-4 text-slate-600"
+        >
+          검색 조건과 체크 선택은 적용되지 않습니다. SQL은 열람 가능한 전체
+          객체에서 조회합니다.
+        </div>
+      )}
       {run.pages.length > 1 && (
         <div
           className="flex shrink-0 overflow-auto border-b bg-muted/20"

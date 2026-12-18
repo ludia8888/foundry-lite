@@ -11,7 +11,7 @@ from sqlglot import exp
 from sqlglot.errors import ErrorLevel, SqlglotError
 from sqlglot.optimizer.scope import traverse_scope
 
-from foundry_lite.application.primitives import INPUT_PATTERN
+from foundry_lite.application.primitives import INPUT_PATTERN, OBJECT_SQL_NAMESPACE, SQL_IDENTIFIER_PATTERN
 from foundry_lite.domain.errors import ValidationFailed
 
 _DATASET = re.compile(r"[\w-]{1,160}\.[\w-]{1,160}")
@@ -41,6 +41,15 @@ def _reference(table: exp.Table) -> str:
 
 
 def _object_reference(table: exp.Table) -> str:
+    # Only a known ontology namespace qualifies an API name. A dotted
+    # dataset, another tenant or a qualified RID cannot become a table here.
+    if len(table.parts) == 2 and table.db == OBJECT_SQL_NAMESPACE:
+        if (
+            all(isinstance(part, exp.Identifier) for part in table.parts)
+            and SQL_IDENTIFIER_PATTERN.fullmatch(table.name)
+            and len(table.name) <= 160
+        ):
+            return table.name
     if len(table.parts) != 1 or not isinstance(table.this, exp.Identifier) or not _OBJECT.fullmatch(table.name):
         raise ValidationFailed("object mode requires an ontology resource identifier or an object API name")
     return table.name

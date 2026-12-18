@@ -64,6 +64,32 @@ def test_catalog_references_and_object_join_apply_visible_schema(client: TestCli
     assert client.post("/api/sql/query", json={"sql": sql}).status_code in (400, 422)
 
 
+def test_qualified_ontology_names_use_the_same_authorized_projection_and_version(client: TestClient) -> None:
+    catalog = client.get(CATALOG).json()
+    assert catalog["ontologyApiName"] == "main"
+    sql = """
+        SELECT c.name AS customer, SUM(o.amount) AS total
+        FROM `main`.`Order` AS o
+        JOIN `main`.`Customer` AS c ON o.customerId = c.customerId
+        GROUP BY c.name ORDER BY total DESC
+    """
+    page = client.post(QUERY, json={"sql": sql, "ontologyVersionId": catalog["ontologyVersionId"]})
+    ordinary = client.post(QUERY, json={"sql": sql.replace("`main`.", "")})
+    assert ordinary.status_code == page.status_code == 200
+    assert page.json()["rows"] == ordinary.json()["rows"]
+    assert page.json()["rows"][0] == {"customer": "Acme Supply", "total": 1500}
+    assert {item["datasetRef"] for item in page.json()["inputs"]} == {"Order", "Customer"}
+    assert client.post(QUERY, json={"sql": sql, "ontologyVersionId": "expired"}).status_code == 409
+    assert client.post(QUERY, json={"sql": "SELECT margin FROM `main`.`Order`"}).status_code in (400, 422)
+    for invalid in (
+        sql.replace("`main`", "`other`"),
+        sql.replace("`main`", "`other`.`main`"),
+        sql.replace("`main`.`Customer`", "clean.customers"),
+        "SELECT * FROM `main`.`ri.ontology.main.object-type.order`",
+    ):
+        assert client.post(QUERY, json={"sql": invalid}).status_code in (400, 404, 422)
+
+
 def test_alias_filter_and_aggregation_cannot_see_a_hidden_segment(client: TestClient) -> None:
     assert "margin" not in tables(client)["Order"]["columns"]
     assert "margin" in tables(client, "finance")["Order"]["columns"]

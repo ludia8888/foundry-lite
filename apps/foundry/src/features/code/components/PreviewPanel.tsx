@@ -1,4 +1,5 @@
 import type { TransformSqlPreview, TabularRow } from "@foundry-lite/sdk";
+import { previewColumnWidth, PreviewColumnResize } from "./PreviewColumnResize";
 import {
   useFoundryLiteClient,
   useFoundryLiteQuery,
@@ -266,7 +267,9 @@ export function PreviewTable({
   duration,
   versionId,
   pageSize,
+  resizable = false,
 }: {
+  resizable?: boolean;
   name: string;
   rows: TabularRow[];
   columns: TransformSqlPreview["columns"];
@@ -276,6 +279,17 @@ export function PreviewTable({
   versionId?: string;
 }) {
   const [number, setNumber] = useState(0);
+  const [widths, setWidths] = useState<Map<string, number>>(() => new Map());
+  function resize(name: string, px?: number) {
+    setWidths((before) => {
+      const next = new Map(before);
+      if (px == null) next.delete(name);
+      else next.set(name, px);
+      return next;
+    });
+  }
+  const widthOf = (column: TransformSqlPreview["columns"][number]) =>
+    widths.get(column.name) ?? previewColumnWidth(column.name, column.type);
   const size = Math.max(1, pageSize ?? rows.length);
   const pages = Math.ceil(rows.length / size);
   const current = Math.min(number, Math.max(0, pages - 1));
@@ -383,14 +397,34 @@ export function PreviewTable({
       )}
       <div key={current} className="min-h-0 flex-1 overflow-auto">
         {filtered.length > 0 && (
-          <table className="ide-table">
+          <table
+            className="ide-table"
+            style={
+              resizable
+                ? {
+                    tableLayout: "fixed",
+                    width: filtered.reduce(
+                      (sum, column) => sum + widthOf(column),
+                      40,
+                    ),
+                  }
+                : undefined
+            }
+          >
             <thead>
               <tr>
                 <th></th>
                 {filtered.map((c) => (
-                  <th key={c.name}>
+                  <th
+                    key={c.name}
+                    style={
+                      resizable
+                        ? { width: widthOf(c), maxWidth: widthOf(c) }
+                        : undefined
+                    }
+                  >
                     <button
-                      className="flex w-full min-w-[90px] items-center gap-1 text-left"
+                      className="flex w-full min-w-0 items-center gap-1 text-left"
                       onClick={() => {
                         setNumber(0);
                         setSort(
@@ -415,6 +449,13 @@ export function PreviewTable({
                           <ArrowDownWideNarrow size={12} />
                         ))}
                     </button>
+                    {resizable && (
+                      <PreviewColumnResize
+                        name={c.name}
+                        width={widthOf(c)}
+                        resize={(px) => resize(c.name, px)}
+                      />
+                    )}
                   </th>
                 ))}
               </tr>
@@ -427,6 +468,7 @@ export function PreviewTable({
                     <td
                       key={c.name}
                       title={display(row[c.name])}
+                      style={resizable ? { maxWidth: widthOf(c) } : undefined}
                       className={cn(
                         row[c.name] == null && "italic text-muted-foreground",
                         typeof row[c.name] === "number" &&

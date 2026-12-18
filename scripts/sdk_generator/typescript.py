@@ -2451,7 +2451,7 @@ def render_typescript(ontology: OntologyDef) -> str:
         "  linkName: string; leftRid: string; leftKey: string; rightRid: string; rightKey: string;",
         "};",
         "export type SqlObjectCatalog = {",
-        "  ontologyVersionId: string; tables: SqlObjectTable[]; joins: SqlObjectJoin[];",
+        "  ontologyApiName: string; ontologyVersionId: string; tables: SqlObjectTable[]; joins: SqlObjectJoin[];",
         "};",
         "export type ObjectSqlQueryRequest = { sql: string; ontologyVersionId?: string; limit?: number };",
         "export type SqlPermissions = {",

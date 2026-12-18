@@ -14,6 +14,8 @@ from uuid import UUID, uuid4
 
 from foundry_lite.domain.errors import InvariantViolation, ValidationFailed
 
+# One published ontology per tenant. This SQL namespace is independent of authoring branches.
+OBJECT_SQL_NAMESPACE = "main"
 SQL_IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 INPUT_PATTERN = re.compile(r"\{\{\s*input\('([^']+)'\)\s*\}\}")
 MOCK_WRITEBACK_CONNECTOR = "mock_erp_simulator"

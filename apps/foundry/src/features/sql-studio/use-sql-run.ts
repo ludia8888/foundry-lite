@@ -1,4 +1,5 @@
 import type { DatasetSqlResult, SqlObjectCatalog } from "@foundry-lite/sdk";
+import type { ConsoleEntry } from "./ConsoleHistory";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
 import { useEffect, useRef, useState } from "react";
 import { queriesToRun, type SqlDraft, type SqlSelection } from "./sql-model";
@@ -11,6 +12,7 @@ export function useSqlRun(
   draft: SqlDraft,
   maxRows: number,
   objects?: SqlObjectCatalog,
+  remember?: (entry: ConsoleEntry) => void,
 ) {
   const client = useFoundryLiteClient();
   const [pages, setPages] = useState<Page[]>([]);
@@ -52,6 +54,13 @@ export function useSqlRun(
     setSelected(0);
     for (const [i, sql] of queries.entries()) {
       setProgress(i + 1 + " / " + queries.length);
+      const at = Date.now();
+      const whole = draft.sql.trim().replace(/;$/, "").trim();
+      const entry = {
+        sql: whole === sql.trim() ? draft.sql : sql,
+        limit: draft.limit,
+        at,
+      };
       try {
         const result =
           draft.mode === "object"
@@ -66,10 +75,20 @@ export function useSqlRun(
                 limit: Math.min(maxRows, draft.limit),
               });
         if (active.current !== token) return;
+        remember?.({
+          ...entry,
+          rowCount: result.rows.length,
+          durationMs: Math.round(result.durationMs),
+        });
         setPages((pages) => [...pages, { sql, result }]);
         setSelected(i);
       } catch (error) {
         if (active.current !== token) return;
+        remember?.({
+          ...entry,
+          rowCount: null,
+          durationMs: Math.max(0, Date.now() - at),
+        });
         setPages((pages) => [...pages, { sql, error }]);
         setSelected(i);
         break;
