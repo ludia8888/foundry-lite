@@ -25,6 +25,14 @@ class TransformSqlRegisterRequest(BaseModel):
     expected_revision: str | None = Field(default=None, alias="expectedRevision", pattern="^(?:absent|[a-f0-9]{64})$")
 
 
+class DatasetSqlQueryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    sql: str = Field(min_length=1, max_length=50000)
+    sample_rows: int = Field(default=1000, alias="sampleRows", ge=1, le=1000)
+    limit: int = Field(default=1000, ge=1, le=1000)
+    versions: dict[str, str] = Field(default_factory=dict, max_length=12)
+
+
 class TransformSqlPreviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
     sql: str = Field(min_length=1, max_length=50000)

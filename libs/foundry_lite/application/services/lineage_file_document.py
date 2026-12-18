@@ -12,7 +12,7 @@ from foundry_lite.domain.errors import ValidationFailed
 MAX_NODES = 1000
 COLOR_MODES = {"resource", "build", "stale", "transaction", "branch", "size"}
 MARKERS = {"#faad63", "#f5d159", "#83d4a9", "#9dbfeb", "#cdb0f2", "#efa5b5"}
-TABS = {"preview", "history", "logic", "health", "timeline"}
+TABS = {"preview", "history", "logic", "health", "timeline", "sql"}
 type Fields = Mapping[str, object]
 
 

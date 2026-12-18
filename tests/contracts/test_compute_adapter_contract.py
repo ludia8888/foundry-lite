@@ -69,6 +69,41 @@ def test_sql_preview_rejects_non_select_and_undeclared_relations(adapter: Comput
         adapter.preview_sql_samples(SqlPreviewPlan(sql, (sample,), 10))
 
 
+def test_named_dataset_query_uses_only_physical_sources_including_self_joins(adapter: ComputeAdapter) -> None:
+    sql = """
+        WITH base AS (SELECT orders.amount FROM clean.orders WHERE amount > 5)
+        SELECT base.amount, 'FROM private.data' AS label
+        FROM base JOIN "clean"."orders" b ON b.amount=base.amount -- FROM other.table
+    """
+    template = adapter.prepare_dataset_query(sql)
+    assert template.count("{{ input('clean.orders') }}") == 2
+    assert "FROM base" in template and "-- FROM other.table" in template
+    sample = SqlSample("clean.orders", "v1", 2, {"amount": "integer"}, [{"amount": 3}, {"amount": 8}])
+    result = adapter.preview_sql_samples(SqlPreviewPlan(template, (sample,), 10))
+    assert result["rows"] == [{"amount": 8, "label": "FROM private.data"}]
+    single = adapter.prepare_dataset_query('select amount from "clean.orders" order by amount')
+    assert adapter.preview_sql_samples(SqlPreviewPlan(single, (sample,), 1))["rows"] == [{"amount": 3}]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select * from orders",
+        "select * from extra.clean.orders",
+        "select * from read_csv('file.csv')",
+        "select * from {{ input('raw.unknown') }}",
+        "delete from clean.orders",
+        "select * from clean.orders; select 1",
+        "with input_0 as (select 1) select * from clean.orders",
+        "select * from " + ", ".join(f"data.item{i}" for i in range(13)),
+        "SELECT " + "a" * 50000,
+    ],
+)
+def test_sql_studio_rejects_unresolved_and_unsupported_inputs(adapter: ComputeAdapter, sql: str) -> None:
+    with pytest.raises(ValidationFailed):
+        adapter.prepare_dataset_query(sql)
+
+
 def test_sql_projection_explains_actual_columns_in_joins_and_ctes_without_running_sql(adapter: ComputeAdapter) -> None:
     plan = SqlLineagePlan(
         template="""with priced as (

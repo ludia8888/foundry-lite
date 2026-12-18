@@ -5,8 +5,9 @@ import {
   History,
   ShieldCheck,
   Table2,
+  SquareTerminal,
 } from "lucide-react";
-import { useState } from "react";
+import { lazy, useState } from "react";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,12 @@ import { SchemaPanel } from "./SchemaPanel";
 import { VersionHistoryPanel } from "./VersionHistoryPanel";
 import { parsePrimaryKey, parseSchemaColumns } from "./dataset-schema";
 import type { DatasetExplorerState } from "./use-dataset-explorer";
+
+const SqlConsole = lazy(() =>
+  import("@/features/sql-studio/SqlConsole").then((m) => ({
+    default: m.SqlConsole,
+  })),
+);
 
 const tabs = [
   { id: "preview", label: "미리보기", icon: Table2 },
@@ -43,6 +50,8 @@ export function DatasetDetail({
   onSelectVersion,
 }: DatasetDetailProps) {
   const [tab, setTab] = useState<(typeof tabs)[number]["id"]>("preview");
+  const [sqlOpen, setSqlOpen] = useState(false);
+  const [opened, setOpened] = useState(false);
   const datasetRef = namespace + "." + name;
   if (explorer.isLoading && !explorer.hasInspection)
     return <LoadingState rowCount={8} className="p-4" />;
@@ -88,6 +97,22 @@ export function DatasetDetail({
             {item.label}
           </button>
         ))}
+        <button
+          type="button"
+          className={cn(
+            "ml-auto mr-2 flex h-7 shrink-0 items-center gap-1 rounded-sm border px-2 text-xs hover:bg-secondary",
+            sqlOpen && "border-primary/30 bg-primary/10 text-primary",
+          )}
+          disabled={!explorer.inspectedVersion}
+          aria-pressed={sqlOpen}
+          onClick={() => {
+            setOpened(true);
+            setSqlOpen(!sqlOpen);
+          }}
+        >
+          <SquareTerminal size={14} />
+          SQL 콘솔
+        </button>
       </div>
       <div className={cn("min-h-0 flex-1", tab !== "preview" && "hidden")}>
         <DatasetPreviewTable
@@ -155,6 +180,16 @@ export function DatasetDetail({
               versionId={explorer.inspectedVersion?.id}
             />
           )}
+        </div>
+      )}
+      {opened && explorer.inspectedVersion && (
+        <div className={cn("h-[46%] min-h-40 shrink-0", !sqlOpen && "hidden")}>
+          <SqlConsole
+            key={datasetRef + explorer.inspectedVersion.id}
+            source={datasetRef}
+            version={explorer.inspectedVersion.id}
+            onClose={() => setSqlOpen(false)}
+          />
         </div>
       )}
     </div>

@@ -2551,6 +2551,13 @@ assertMissingIdempotencyFailFast("code.merge", () =>
 await expectSdkCall("transforms.getSqlFile", () => client.transforms.getSqlFile("clean orders","run/1"), {
   path: "/api/transforms/clean%20orders/source?runId=run%2F1"
 });
+const datasetQuery = {
+  sql: "select order_id from clean.orders", versions: {"clean.orders": "v3"}, sampleRows: 8, limit: 4,
+};
+await expectSdkCall("transforms.queryDatasets", () => client.transforms.queryDatasets(datasetQuery), {
+  path: "/api/sql/query", method: "POST", headers: { "Content-Type": "application/json" },
+  body: datasetQuery,
+});
 const previewSqlPayload = {
   sql: "select * from {{ input('clean.orders') }}", inputs: { orders: "clean.orders" },
   versions: {"clean.orders":"v3"}, sampleRows: 20, limit: 10

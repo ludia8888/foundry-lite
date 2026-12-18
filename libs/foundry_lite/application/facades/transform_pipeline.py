@@ -33,6 +33,17 @@ class TransformPipeline:
     def get_sql_file(self, api_name: str, *, ctx: RequestContext, run_id: str | None = None) -> SqlFile:
         return self._workspace.get_sql_file(api_name, ctx=ctx, run_id=run_id)
 
+    def query_datasets(
+        self,
+        sql: str,
+        *,
+        ctx: RequestContext,
+        sample_rows: int = 1000,
+        limit: int = 1000,
+        versions: Mapping[str, str] | None = None,
+    ) -> TransformPreview:
+        return self._workspace.query_datasets(sql, ctx=ctx, sample_rows=sample_rows, limit=limit, versions=versions)
+
     def preview_sql(
         self,
         sql: str,

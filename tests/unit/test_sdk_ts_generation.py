@@ -579,7 +579,15 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
         "review",
         "merge",
     ]
-    assert ts_surface["transforms"] == ["registerSql", "run", "previewDue", "tick", "getSqlFile", "previewSql"]
+    assert ts_surface["transforms"] == [
+        "registerSql",
+        "run",
+        "previewDue",
+        "tick",
+        "getSqlFile",
+        "previewSql",
+        "queryDatasets",
+    ]
     assert ts_surface["pipelines"] == {
         "_self": ["deploy", "nodeTypes", "trainedModels"],
         "branches": ["create", "list", "get", "updateGraph", "diff", "rebase", "propose", "abandon"],

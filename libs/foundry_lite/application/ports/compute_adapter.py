@@ -259,6 +259,10 @@ class ComputeAdapter(Protocol):
         """Return row count, schema, hash, and size for a Parquet file."""
         ...
 
+    def prepare_dataset_query(self, sql: str) -> str:
+        """Resolve physical dataset identifiers to preview inputs without executing SQL."""
+        ...
+
     def preview_sql_samples(self, plan: SqlPreviewPlan) -> SqlPreviewPage:
         """Evaluate a read-only query using only the supplied safe rows, without writing output."""
         ...

@@ -1403,6 +1403,18 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "transforms.queryDatasets",
+      "route": "POST /api/sql/query",
+      "productArea": "sql-studio",
+      "sdkSurface": "transforms.queryDatasets",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Resolve named datasets in one read-only SQL statement and return bounded, projected and masked samples with exact versions. No transform execution privilege or materialization.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "transforms.previewSql",
       "route": "POST /api/transforms/sql/preview",
       "productArea": "pipeline-builder",

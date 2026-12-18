@@ -40,6 +40,7 @@ const tabs = new Set<string>([
   "logic",
   "health",
   "timeline",
+  "sql",
 ]);
 function requestedTab(value: string | null): BottomDockTab | null {
   return value && tabs.has(value) ? (value as BottomDockTab) : null;

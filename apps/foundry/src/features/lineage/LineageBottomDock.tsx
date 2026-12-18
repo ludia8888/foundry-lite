@@ -11,9 +11,11 @@ import {
   History,
   Code2,
   Table2,
+  SquareTerminal,
   type LucideIcon,
 } from "lucide-react";
 
+import { lazy } from "react";
 import { LineageLogicTab } from "./LineageLogicTab";
 import type { LineageGraphNode, LineageGraphModel } from "./lineage-model";
 import { BuildTimelineTab } from "@/features/lineage/BuildTimelineTab";
@@ -23,11 +25,23 @@ import { PreviewTab } from "@/features/lineage/PreviewTab";
 import type { SelectedRunRef } from "@/features/lineage/lineage-selection";
 import { cn } from "@/lib/utils";
 
+const SqlConsole = lazy(() =>
+  import("@/features/sql-studio/SqlConsole").then((m) => ({
+    default: m.SqlConsole,
+  })),
+);
+
 export type BottomDockTab =
-  "preview" | "history" | "logic" | "health" | "timeline";
+  | "preview"
+  | "history"
+  | "logic"
+  | "health"
+  | "timeline"
+  | "sql";
 
 const TAB_DEFS: { id: BottomDockTab; label: string; icon: LucideIcon }[] = [
   { id: "preview", label: "미리보기", icon: Table2 },
+  { id: "sql", label: "SQL 콘솔", icon: SquareTerminal },
   { id: "history", label: "히스토리", icon: History },
   { id: "logic", label: "코드", icon: Code2 },
   { id: "health", label: "데이터 상태", icon: Activity },
@@ -105,7 +119,28 @@ export function LineageBottomDock({
       </div>
 
       {isOpen ? (
-        <div className="h-[clamp(160px,30dvh,360px)] overflow-auto border-t p-2">
+        <div
+          className={
+            activeTab === "sql"
+              ? "h-[clamp(200px,38dvh,460px)]"
+              : "h-[clamp(160px,30dvh,360px)] overflow-auto border-t p-2"
+          }
+        >
+          {activeTab === "sql" &&
+            (node?.kind === "dataset" &&
+            node.datasetRef &&
+            node.latestVersion?.id ? (
+              <SqlConsole
+                key={node.latestVersion.id}
+                source={node.datasetRef}
+                version={node.latestVersion.id}
+                onClose={onToggleOpen}
+              />
+            ) : (
+              <p className="p-4 text-xs text-muted-foreground">
+                조회할 데이터셋을 그래프에서 선택하세요.
+              </p>
+            ))}
           {activeTab === "preview" ? <PreviewTab explorer={explorer} /> : null}
           {activeTab === "history" ? (
             <HistoryTab

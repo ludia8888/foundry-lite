@@ -107,6 +107,17 @@ def test_graph_projection_roundtrip_replay_compare_and_swap_and_compass_lifecycl
             assert "documentHash" in str(rows) and A not in str(rows) and "positions" not in str(rows)
 
 
+def test_graph_restores_sql_tab_without_including_worksheet_text_or_results(api: TestClient) -> None:
+    spec = create_spec(api)
+    spec["document"]["tab"] = "sql"
+    row = write(api, FILES, "console", spec)["resource"]
+    assert api.get(FILES + "/" + row["rid"]).json()["document"] == spec["document"]
+    for key, value in (("sql", "SELECT 1"), ("rows", [{"n": 1}])):
+        rejected = deepcopy(spec)
+        rejected["document"][key] = value
+        write(api, FILES, f"private-{key}", rejected, status=400)
+
+
 def test_viewer_can_open_but_cannot_replace_and_revocation_prevents_replay(api: TestClient) -> None:
     spec = create_spec(api)
     project = "/api/projects/" + spec["projectId"]

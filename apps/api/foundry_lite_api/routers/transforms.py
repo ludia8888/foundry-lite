@@ -13,7 +13,7 @@ from foundry_lite_api import runtime
 from foundry_lite_api.errors import _handle_error
 from foundry_lite_api.request_context import _ctx
 from foundry_lite_api.schemas import JsonObject, TransformSchedulerTickRequest, TransformSqlRegisterRequest
-from foundry_lite_api.schemas_pipelines import TransformSqlPreviewRequest
+from foundry_lite_api.schemas_pipelines import DatasetSqlQueryRequest, TransformSqlPreviewRequest
 
 router = APIRouter()
 
@@ -30,6 +30,20 @@ def get_sql_file(
 ) -> SqlFile:
     try:
         return runtime.foundry.transforms.get_sql_file(api_name, run_id=run_id, ctx=_ctx(request))
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.post("/api/sql/query")
+def query_datasets(request: Request, payload: DatasetSqlQueryRequest) -> TransformPreview:
+    try:
+        return runtime.foundry.transforms.query_datasets(
+            payload.sql,
+            sample_rows=payload.sample_rows,
+            limit=payload.limit,
+            versions=payload.versions,
+            ctx=_ctx(request),
+        )
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
 

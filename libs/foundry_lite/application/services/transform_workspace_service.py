@@ -183,6 +183,25 @@ class TransformWorkspaceService(CoreService):
             )
         return history
 
+    def query_datasets(
+        self,
+        sql: str,
+        *,
+        ctx: RequestContext,
+        sample_rows: int = 1000,
+        limit: int = 1000,
+        versions: Mapping[str, str] | None = None,
+    ) -> TransformPreview:
+        """Read only this statement's inputs, using the viewer's own access and worksheet version pins."""
+        self.policy.require(ctx, "sql:query")
+        self.policy.require(ctx, "dataset:read")
+        if ctx.application_id is not None:
+            raise PermissionDenied("SQL Studio requires a user")
+        template = self.compute_adapter.prepare_dataset_query(sql)
+        refs = sorted(set(INPUT_PATTERN.findall(template)))
+        used = {ref: version for ref, version in (versions or {}).items() if ref in refs}
+        return self._read_samples(ctx, template, refs, sample_rows, limit, used)
+
     def preview_sql(
         self,
         sql: str,
@@ -194,8 +213,19 @@ class TransformWorkspaceService(CoreService):
         versions: Mapping[str, str] | None = None,
     ) -> TransformPreview:
         self._access(ctx)
-        started = monotonic()
         refs = _input_refs(sql, inputs)
+        return self._read_samples(ctx, sql, refs, sample_rows, limit, versions)
+
+    def _read_samples(
+        self,
+        ctx: RequestContext,
+        sql: str,
+        refs: list[str],
+        sample_rows: int,
+        limit: int,
+        versions: Mapping[str, str] | None,
+    ) -> TransformPreview:
+        started = monotonic()
         if not 1 <= sample_rows <= 1000 or not 1 <= limit <= 1000 or not set(versions or {}).issubset(refs):
             raise ValidationFailed("invalid input sample, version or output limit")
         samples = tuple(self._sample(ctx, ref, sample_rows, (versions or {}).get(ref)) for ref in refs)
