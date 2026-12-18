@@ -31,6 +31,7 @@ from foundry_lite.application.facades import (
     PipelineWorkspace,
     ResourceWorkspace,
     SourceWorkspace,
+    SqlObjects,
     SqlWorksheets,
     SupplyChainDemo,
     TransformPipeline,
@@ -208,6 +209,7 @@ class FoundryLite:
         self.transforms = TransformPipeline(
             services.transform.entrypoint, services.transform.workspace, services.transform.studio
         )
+        self.sql_objects = SqlObjects(services.sql_objects)
         self.worksheets = SqlWorksheets(services.sql_worksheets)
         self.pipelines = PipelineWorkspace(services.pipelines.entrypoint)
         self.resources = ResourceWorkspace(services.resources, services.quicksearch)

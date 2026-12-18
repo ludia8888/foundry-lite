@@ -1,6 +1,7 @@
 import type { Dataset, DatasetSqlResult } from "@foundry-lite/sdk";
 
 export type SqlDraft = {
+  mode?: "object";
   sql: string;
   versions: Record<string, string>;
   sampleRows: number | null;
@@ -79,7 +80,7 @@ export function statements(text: string) {
       i = blockEnd(text, i);
     } else if (text[i] === ";") {
       emit(i++);
-    } else if (text[i] === "'" || text[i] === '"') {
+    } else if (text[i] === "'" || text[i] === '"' || text[i] === "\u0060") {
       code = true;
       i = quotedEnd(text, i);
     } else {

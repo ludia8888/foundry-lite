@@ -1,4 +1,4 @@
-import type { DatasetSqlResult } from "@foundry-lite/sdk";
+import type { DatasetSqlResult, SqlObjectCatalog } from "@foundry-lite/sdk";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
 import { useEffect, useRef, useState } from "react";
 import { queriesToRun, type SqlDraft, type SqlSelection } from "./sql-model";
@@ -7,7 +7,11 @@ type Page =
   | { sql: string; result: DatasetSqlResult }
   | { sql: string; error: unknown };
 
-export function useSqlRun(draft: SqlDraft, maxRows: number) {
+export function useSqlRun(
+  draft: SqlDraft,
+  maxRows: number,
+  objects?: SqlObjectCatalog,
+) {
   const client = useFoundryLiteClient();
   const [pages, setPages] = useState<Page[]>([]);
   const [selected, setSelected] = useState(0);
@@ -24,7 +28,11 @@ export function useSqlRun(draft: SqlDraft, maxRows: number) {
   async function run(selection: SqlSelection, all = false) {
     if (active.current) return;
     if (!maxRows) {
-      setIssue("SQL 조회 권한을 확인하세요.");
+      setIssue(
+        draft.mode === "object"
+          ? "객체 목록과 권한을 확인하세요."
+          : "SQL 조회 권한을 확인하세요.",
+      );
       return;
     }
     const queries = queriesToRun(draft.sql, selection, all);
@@ -45,11 +53,18 @@ export function useSqlRun(draft: SqlDraft, maxRows: number) {
     for (const [i, sql] of queries.entries()) {
       setProgress(i + 1 + " / " + queries.length);
       try {
-        const result = await client.transforms.queryDatasets({
-          ...draft,
-          sql,
-          limit: Math.min(maxRows, draft.limit),
-        });
+        const result =
+          draft.mode === "object"
+            ? await client.transforms.queryObjectsSql({
+                sql,
+                limit: Math.min(1000, draft.limit),
+                ontologyVersionId: objects?.ontologyVersionId,
+              })
+            : await client.transforms.queryDatasets({
+                ...draft,
+                sql,
+                limit: Math.min(maxRows, draft.limit),
+              });
         if (active.current !== token) return;
         setPages((pages) => [...pages, { sql, result }]);
         setSelected(i);
@@ -64,7 +79,25 @@ export function useSqlRun(draft: SqlDraft, maxRows: number) {
     setProgress("");
   }
   const stale =
-    executed != null && JSON.stringify(executed) !== JSON.stringify(draft);
-  return { pages, selected, select: setSelected, stale, run, issue, progress };
+    executed != null &&
+    (JSON.stringify(executed) !== JSON.stringify(draft) ||
+      (draft.mode === "object" &&
+        pages.some(
+          (p) =>
+            "result" in p &&
+            p.result.inputs.some(
+              (i) => i.versionId !== objects?.ontologyVersionId,
+            ),
+        )));
+  return {
+    pages,
+    selected,
+    select: setSelected,
+    stale,
+    run,
+    issue,
+    progress,
+    objects,
+  };
 }
 export type SqlRun = ReturnType<typeof useSqlRun>;

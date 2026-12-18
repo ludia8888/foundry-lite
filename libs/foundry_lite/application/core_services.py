@@ -9,6 +9,7 @@ from foundry_lite.application.core_discovery_services import (
     LineageFileService,
     OntologySearchService,
     QuicksearchService,
+    SqlObjectService,
     SqlWorksheetService,
     create_discovery_services,
 )
@@ -202,6 +203,7 @@ class CoreServices:
     quicksearch: QuicksearchService
     dataset_lineage: DatasetLineageService
     lineage_files: LineageFileService
+    sql_objects: SqlObjectService
     sql_worksheets: SqlWorksheetService
     resources: ResourceCatalogService
     runtime_evidence: RuntimeEvidenceService
@@ -322,6 +324,7 @@ def _core_service_items(services: CoreServices) -> list[CoreService]:
         services.quicksearch,
         services.dataset_lineage,
         services.lineage_files,
+        services.sql_objects,
         services.sql_worksheets,
         services.resources,
         services.runtime_evidence,

@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Header, Query, Request
 from foundry_lite.application.ports import TransformRow
 from foundry_lite.application.primitives import CommitResult
+from foundry_lite.application.services.sql_object_catalog import SqlObjectCatalog
 from foundry_lite.application.services.sql_studio_results import (
     DatasetSqlResult,
     SqlCsvDownload,
@@ -21,6 +22,7 @@ from foundry_lite_api.request_context import _ctx
 from foundry_lite_api.schemas import JsonObject, TransformSchedulerTickRequest, TransformSqlRegisterRequest
 from foundry_lite_api.schemas_pipelines import (
     DatasetSqlQueryRequest,
+    ObjectSqlQueryRequest,
     SqlPreviewDownloadRequest,
     TransformSqlPreviewRequest,
 )
@@ -40,6 +42,27 @@ def get_sql_file(
 ) -> SqlFile:
     try:
         return runtime.foundry.transforms.get_sql_file(api_name, run_id=run_id, ctx=_ctx(request))
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.get("/api/sql/objects")
+def list_object_sql_tables(request: Request) -> SqlObjectCatalog:
+    try:
+        return runtime.foundry.sql_objects.object_sql_catalog(ctx=_ctx(request))
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.post("/api/sql/objects/query")
+def query_objects_sql(request: Request, payload: ObjectSqlQueryRequest) -> DatasetSqlResult:
+    try:
+        return runtime.foundry.sql_objects.query_objects_sql(
+            payload.sql,
+            ctx=_ctx(request),
+            limit=payload.limit,
+            ontology_version=payload.ontology_version_id,
+        )
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
 

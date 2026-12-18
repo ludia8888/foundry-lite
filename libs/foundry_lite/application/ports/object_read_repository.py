@@ -249,6 +249,19 @@ class ObjectReadRepository(Protocol):
         """Return the current object change watermark for one object type."""
         ...
 
+    def active_relation_pairs(
+        self,
+        *,
+        transaction: TransactionContext,
+        tenant_id: str,
+        link_type_id: str,
+        from_ids: Sequence[str],
+        to_ids: Sequence[str],
+        limit: int,
+    ) -> list[tuple[str, str]]:
+        """Read a bounded list of active links between two already-authorized sets of endpoint ids."""
+        ...
+
     def active_links_from(
         self,
         *,

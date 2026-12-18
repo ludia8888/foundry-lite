@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Protocol, TypedDict
+from typing import Literal, NotRequired, Protocol, TypedDict
 
 from foundry_lite.application.ports.transaction_context import TransactionContext
 
 
 class WorksheetDocument(TypedDict):
+    mode: NotRequired[Literal["object"]]
     sql: str
     sampleRows: int | None
     limit: int

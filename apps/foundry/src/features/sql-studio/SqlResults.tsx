@@ -8,13 +8,14 @@ import {
   Pin,
   Table2,
 } from "lucide-react";
-import type { DatasetSqlResult } from "@foundry-lite/sdk";
+import type { DatasetSqlResult, SqlObjectCatalog } from "@foundry-lite/sdk";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { PreviewTable } from "@/features/code/components/PreviewPanel";
 import { datasetPreviewHref } from "@/features/code/code-model";
 import { cn } from "@/lib/utils";
 import { chartValues, type SqlDraft, usedVersions } from "./sql-model";
 import { SqlDownload } from "./SqlDownload";
+import { ObjectInput } from "./ObjectBrowser";
 import type { SqlRun } from "./use-sql-run";
 
 function Chart({ page }: { page: DatasetSqlResult }) {
@@ -110,6 +111,7 @@ function Result({
   page,
   sql,
   stale,
+  objects,
   draft,
   change,
   readOnly,
@@ -118,6 +120,7 @@ function Result({
   page: DatasetSqlResult;
   sql: string;
   stale: boolean;
+  objects?: SqlObjectCatalog;
   draft: SqlDraft;
   change: (update: Partial<SqlDraft>) => void;
 }) {
@@ -158,7 +161,7 @@ function Result({
         )}
         <span className="ml-auto" />
         <SqlDownload sql={sql} result={page} stale={stale} />
-        {page.inputs.length > 0 && (
+        {draft.mode !== "object" && page.inputs.length > 0 && (
           <button
             className="ide-action"
             disabled={readOnly || pinned || full}
@@ -190,25 +193,35 @@ function Result({
       )}
       {page.inputs.length > 0 && (
         <div className="flex h-7 shrink-0 items-center gap-4 overflow-x-auto border-t px-3 text-[11px] whitespace-nowrap text-muted-foreground">
-          {page.inputs.map((input) => (
-            <Link
-              className="inline-flex items-center gap-1 hover:text-primary"
-              to={datasetPreviewHref(input.datasetRef, input.versionId)}
-              title={input.versionId}
-              key={input.datasetRef}
-            >
-              <Database size={12} />
-              <span className="font-medium text-foreground">
-                {input.datasetRef}
-              </span>
-              <span>
-                {input.sampledRows.toLocaleString()} /{" "}
-                {input.rowCount.toLocaleString()}행
-              </span>
-              <span className="font-mono">{input.versionId.slice(-8)}</span>
-              <ExternalLink size={11} />
-            </Link>
-          ))}
+          {page.inputs.map((input) =>
+            draft.mode === "object" ? (
+              <ObjectInput
+                key={input.datasetRef}
+                catalog={objects}
+                refName={input.datasetRef}
+                version={input.versionId}
+                rows={input.rowCount}
+              />
+            ) : (
+              <Link
+                className="inline-flex items-center gap-1 hover:text-primary"
+                to={datasetPreviewHref(input.datasetRef, input.versionId)}
+                title={input.versionId}
+                key={input.datasetRef}
+              >
+                <Database size={12} />
+                <span className="font-medium text-foreground">
+                  {input.datasetRef}
+                </span>
+                <span>
+                  {input.sampledRows.toLocaleString()} /{" "}
+                  {input.rowCount.toLocaleString()}행
+                </span>
+                <span className="font-mono">{input.versionId.slice(-8)}</span>
+                <ExternalLink size={11} />
+              </Link>
+            ),
+          )}
         </div>
       )}
     </>
@@ -277,8 +290,10 @@ export function SqlResults({
           <div className="overflow-auto p-2">
             <ErrorState error={page.error} />
             <p className="p-2 text-muted-foreground">
-              표 이름과 열을 확인하고 다시 실행하세요. 오류가 난 다음 문장은
-              실행되지 않았습니다.
+              {draft.mode === "object"
+                ? "객체 목록을 새로고침하고 사용 가능한 속성과 버전을 확인하세요."
+                : "표 이름과 열을 확인하고 다시 실행하세요."}{" "}
+              오류가 난 다음 문장은 실행되지 않았습니다.
             </p>
           </div>
         ) : (
@@ -288,6 +303,7 @@ export function SqlResults({
             page={page.result}
             sql={page.sql}
             stale={run.stale}
+            objects={run.objects}
             draft={draft}
             change={change}
           />

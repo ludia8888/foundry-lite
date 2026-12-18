@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import type { Dataset } from "@foundry-lite/sdk";
+import type { Dataset, SqlObjectTable } from "@foundry-lite/sdk";
 import {
   Play,
   ChevronsRight,
@@ -12,6 +12,7 @@ import { CodeArea } from "@/features/code/components/CodeArea";
 import { cn } from "@/lib/utils";
 import { suggestionsFor, type SqlDraft } from "./sql-model";
 import type { SqlRun } from "./use-sql-run";
+import { objectSuggestions } from "./object-sql-model";
 
 type Props = {
   editor: RefObject<HTMLTextAreaElement | null>;
@@ -19,9 +20,11 @@ type Props = {
   change: (update: Partial<SqlDraft>) => void;
   run: SqlRun;
   datasets: Dataset[];
+  selectedObject?: SqlObjectTable;
+  switchMode?: () => void;
+  refreshObjects?: () => void;
   columns: Array<{ name: string; type: string }>;
   insert: (text: string, start?: number) => void;
-  embedded: boolean;
   maxRows: number;
   readOnly: boolean;
 };
@@ -32,9 +35,11 @@ export function QueryEditor({
   change,
   run,
   datasets,
+  selectedObject,
+  switchMode,
+  refreshObjects,
   columns,
   insert,
-  embedded,
   maxRows,
   readOnly,
 }: Props) {
@@ -59,7 +64,14 @@ export function QueryEditor({
     setChoice(0);
     input.focus();
     setCompletion(
-      suggestionsFor(draft.sql, input.selectionStart, datasets, columns),
+      draft.mode === "object"
+        ? objectSuggestions(
+            draft.sql,
+            input.selectionStart,
+            run.objects?.tables ?? [],
+            selectedObject,
+          )
+        : suggestionsFor(draft.sql, input.selectionStart, datasets, columns),
     );
   }
   function apply(i: number) {
@@ -111,12 +123,35 @@ export function QueryEditor({
     <div className="relative flex h-full min-h-0 flex-col bg-card">
       <div className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b px-2 whitespace-nowrap">
         <span className="mr-auto flex items-center gap-1 text-[11px] text-muted-foreground">
-          <span className="max-sm:hidden">
-            {embedded ? "스크래치패드" : "데이터 조회"} ·
-          </span>{" "}
-          {draft.sampleRows === null
-            ? "전체 입력"
-            : "입력별 " + draft.sampleRows.toLocaleString() + "행"}
+          {switchMode ? (
+            <select
+              aria-label="SQL 조회 모드"
+              className="max-w-28 rounded-sm border bg-card px-1.5 py-1 font-medium text-foreground"
+              title="선택한 모드를 새 탭에서 열기"
+              value={draft.mode ?? "data"}
+              onChange={switchMode}
+            >
+              <option value="data">데이터 조회</option>
+              <option value="object">객체 조회</option>
+            </select>
+          ) : (
+            <span className="max-sm:hidden">스크래치패드 ·</span>
+          )}
+          {draft.mode === "object" ? (
+            <button
+              title="객체 목록과 온톨로지 버전 새로고침"
+              onClick={refreshObjects}
+              className="hover:text-primary"
+            >
+              {run.objects
+                ? "활성 버전 " + run.objects.ontologyVersionId.slice(-8)
+                : "객체 목록 확인"}
+            </button>
+          ) : draft.sampleRows === null ? (
+            "전체 입력"
+          ) : (
+            "입력별 " + draft.sampleRows.toLocaleString() + "행"
+          )}
           {maxRows > 0 && draft.limit > maxRows && (
             <span className="text-amber-700">
               내 권한 최대 {maxRows.toLocaleString()}행
@@ -168,7 +203,10 @@ export function QueryEditor({
       </div>
       {settings && (
         <div className="flex max-h-[44%] shrink-0 flex-wrap items-center gap-3 overflow-auto border-b bg-muted/30 px-3 py-1.5">
-          {(["sampleRows", "limit"] as const).map((key) => (
+          {(draft.mode === "object"
+            ? (["limit"] as const)
+            : (["sampleRows", "limit"] as const)
+          ).map((key) => (
             <label key={key}>
               {key === "limit" ? "결과 행 상한" : "표당 최대 입력"}{" "}
               <select

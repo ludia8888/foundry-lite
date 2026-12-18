@@ -135,13 +135,20 @@ class AccessibleSheet:
 
 
 def validate_document(document: WorksheetDocument, *, is_draft: bool) -> None:
-    if set(document) != {"sql", "versions", "sampleRows", "limit"}:
+    if set(document) - {"mode"} != {"sql", "versions", "sampleRows", "limit"}:
         raise ValidationFailed("unexpected worksheet fields")
     sql = document["sql"]
     if (not is_draft and not sql.strip()) or len(sql) > 50000 or "\x00" in sql:
         raise ValidationFailed("a worksheet requires up to 50,000 characters of SQL")
+    if "mode" in document:
+        _validate_object_document(document)
     _validate_ranges(document["limit"], document["sampleRows"])
     _validate_pins(document["versions"])
+
+
+def _validate_object_document(doc: WorksheetDocument) -> None:
+    if doc.get("mode") != "object" or doc["sampleRows"] is not None or doc["versions"] or doc["limit"] > 1000:
+        raise ValidationFailed("object worksheets require live ontology input and a maximum of 1000 rows")
 
 
 def _validate_ranges(limit: int, sample: int | None) -> None:

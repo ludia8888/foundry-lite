@@ -1466,6 +1466,30 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "transforms.objectSqlCatalog",
+      "route": "GET /api/sql/objects",
+      "productArea": "sql-studio",
+      "sdkSurface": "transforms.objectSqlCatalog",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "List the active ontology version, visible object and relation schemas and joinable key pairs for the current user.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "transforms.queryObjectsSql",
+      "route": "POST /api/sql/objects/query",
+      "productArea": "sql-studio",
+      "sdkSurface": "transforms.queryObjectsSql",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Run one read-only SELECT over published objects and visible relation endpoints. Require the current ontology version when a version is supplied.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "transforms.sqlPermissions",
       "route": "GET /api/sql/permissions",
       "productArea": "sql-studio",

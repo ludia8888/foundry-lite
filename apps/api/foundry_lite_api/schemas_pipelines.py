@@ -25,6 +25,13 @@ class TransformSqlRegisterRequest(BaseModel):
     expected_revision: str | None = Field(default=None, alias="expectedRevision", pattern="^(?:absent|[a-f0-9]{64})$")
 
 
+class ObjectSqlQueryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    sql: str = Field(min_length=1, max_length=50000)
+    limit: int = Field(default=1000, ge=1, le=1000)
+    ontology_version_id: str | None = Field(default=None, alias="ontologyVersionId", min_length=1, max_length=160)
+
+
 class DatasetSqlQueryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
     sql: str = Field(min_length=1, max_length=50000)

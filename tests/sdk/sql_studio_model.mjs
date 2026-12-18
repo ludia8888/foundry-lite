@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
 import {
+  joinedScratch,
+  objectScratch,
+  objectSuggestions,
+  queryTable,
+  suggestedJoins,
+} from "../../apps/foundry/src/features/sql-studio/object-sql-model.ts";
+import {
   acceptReceipt,
   changed,
   fromWorksheet,
@@ -146,3 +153,73 @@ const viewer = fromWorksheet({
 });
 assert.equal(isLocked(viewer.file), true);
 assert.equal(startTask(viewer, manual), viewer);
+
+const orderTable = {
+  kind: "object",
+  rid: "ri.ontology.main.object-type.order_123",
+  apiName: "Order",
+  displayName: "Order",
+  columns: {
+    orderId: "string",
+    customerId: "string",
+    amount: "float",
+    Customer_name: "string",
+  },
+  primaryKey: "orderId",
+};
+const customerTable = {
+  kind: "object",
+  rid: "ri.ontology.main.object-type.customer_456",
+  apiName: "Customer",
+  displayName: "Customer",
+  columns: { customerId: "string", name: "string", region: "string" },
+  primaryKey: "customerId",
+};
+const objectCatalog = {
+  tables: [orderTable, customerTable],
+  joins: [
+    {
+      leftRid: orderTable.rid,
+      leftKey: "customerId",
+      rightRid: customerTable.rid,
+      rightKey: "customerId",
+      linkName: "OrderCustomer",
+    },
+  ],
+};
+const objectDraft = objectScratch("Order");
+assert.equal(objectDraft.mode, "object");
+assert.equal(objectDraft.sql, "SELECT *\nFROM `Order`;");
+assert.equal(objectScratch("Order`; delete").sql, "");
+assert.equal(queryTable(objectCatalog.tables, objectDraft.sql), orderTable);
+assert.equal(matches(scratch(), objectScratch()), false);
+const forward = suggestedJoins(objectCatalog, orderTable);
+const backward = suggestedJoins(objectCatalog, customerTable);
+assert.equal(forward[0].reverse, false);
+assert.equal(backward[0].reverse, true);
+assert.equal(forward[0].target, customerTable);
+const join = joinedScratch(orderTable, customerTable, forward[0].link, false);
+assert.match(join.sql, /a\.`customerId` = b\.`customerId`/);
+assert.match(join.sql, /AS `Customer_name_`/);
+const aliasQuery = join.sql.replace("a.*", "b.re");
+const completion = objectSuggestions(
+  aliasQuery,
+  aliasQuery.indexOf("b.re") + 4,
+  objectCatalog.tables,
+  orderTable,
+);
+assert.equal(completion.items[0].text, "`region`");
+assert.equal(completion.start, aliasQuery.indexOf("b.re") + 2);
+assert.deepEqual(
+  statements("SELECT `a;b` FROM `Order`; SELECT 2").map((s) => s.text),
+  ["SELECT `a;b` FROM `Order`", "SELECT 2"],
+);
+assert.equal(
+  objectSuggestions(
+    "SELECT * FROM Ord",
+    17,
+    objectCatalog.tables,
+    customerTable,
+  ).items[0].text,
+  "`" + orderTable.rid + "`",
+);

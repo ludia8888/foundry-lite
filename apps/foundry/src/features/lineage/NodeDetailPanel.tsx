@@ -221,12 +221,30 @@ export function NodeDetailPanel({
         </section>
       )}
       {node.kind === "object_type" && node.name && (
-        <Link
-          className="block text-xs text-primary hover:underline"
-          to={"/objects?objectType=" + encodeURIComponent(node.name)}
-        >
-          객체 탐색에서 열기 ↗
-        </Link>
+        <div className="grid gap-1">
+          <Link
+            className="block text-xs text-primary hover:underline"
+            to={"/objects?objectType=" + encodeURIComponent(node.name)}
+          >
+            객체 탐색에서 열기 ↗
+          </Link>
+          <Link
+            className="block text-xs text-primary hover:underline"
+            to={"/ontology?objectType=" + encodeURIComponent(node.name)}
+          >
+            객체 유형 설정 ↗
+          </Link>
+          <Link
+            className="block text-xs text-primary hover:underline"
+            to={
+              "/ontology?objectType=" +
+              encodeURIComponent(node.name) +
+              "&tab=sql"
+            }
+          >
+            객체 SQL 열기 ↗
+          </Link>
+        </div>
       )}
       <ImpactList
         title="다운스트림 영향"

@@ -2584,6 +2584,18 @@ await expectSdkCall("worksheets.updateDraft", () =>
   });
 assertMissingIdempotencyFailFast("worksheets.updateDraft", () =>
   client.worksheets.updateDraft("my/sheet", worksheetDraft), "worksheets.updateDraft");
+await expectSdkCall("transforms.objectSqlCatalog", () => client.transforms.objectSqlCatalog(), {
+  path: "/api/sql/objects",
+});
+const objectSqlRequest = {
+  sql: "SELECT orderId FROM `ri.ontology.main.object-type.otyp_test`",
+  ontologyVersionId: "ov_active",
+  limit: 250,
+};
+await expectSdkCall("transforms.queryObjectsSql", () => client.transforms.queryObjectsSql(objectSqlRequest), {
+  path: "/api/sql/objects/query", method: "POST", headers: { "Content-Type": "application/json" },
+  body: objectSqlRequest,
+});
 await expectSdkCall("transforms.sqlPermissions", () => client.transforms.sqlPermissions(), {
   path: "/api/sql/permissions",
 });

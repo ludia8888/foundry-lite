@@ -34,6 +34,55 @@ def adapter(request: pytest.FixtureRequest) -> ComputeAdapter:
     return adapter_type()
 
 
+def test_ontology_sql_rewrites_only_object_sources_and_preserves_spark_identifiers(adapter: ComputeAdapter) -> None:
+    sql = """
+        WITH totals AS (SELECT customerId, SUM(amount) AS total FROM `ri.ontology.main.object-type.orders_2`
+        GROUP BY customerId)
+        SELECT c.`displayName`, t.total FROM totals t
+        JOIN `Customer` c ON c.customerId=t.customerId
+    """
+    template = adapter.prepare_object_query(sql)
+    assert "{{ input('ri.ontology.main.object-type.orders_2') }}" in template
+    assert "{{ input('Customer') }}" in template
+    assert "{{ input('totals') }}" not in template
+    orders = SqlSample(
+        "ri.ontology.main.object-type.orders_2",
+        "v2",
+        2,
+        {"customerId": "string", "amount": "integer"},
+        [{"customerId": "A", "amount": 25}, {"customerId": "A", "amount": 31}],
+    )
+    customers = SqlSample(
+        "Customer",
+        "v2",
+        1,
+        {"customerId": "string", "displayName": "string"},
+        [{"customerId": "A", "displayName": "Alpha"}],
+    )
+    page = adapter.preview_sql_samples(SqlPreviewPlan(template, (orders, customers), 1000, is_studio=True))
+    assert page["rows"] == [{"displayName": "Alpha", "total": 56}]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM clean.orders",
+        "SELECT * FROM `clean.orders`",
+        "SELECT * FROM read_csv('temp.csv')",
+        "SELECT * FROM `ri.ontology.main.object-type.bad/path`",
+        "SELECT * FROM input_0",
+        "SELECT * FROM {{input('Order')}}",
+        "SELECT * FROM `Order`; DELETE FROM `Order`",
+        "SELECT * FROM `Order` JOIN clean.orders q ON true",
+        "SELECT * FROM table_function(1)",
+        "SELECT * FROM `ri.ontology.main.object-type.private'name`",
+    ],
+)
+def test_ontology_sql_rejects_dataset_names_paths_and_template_input(adapter: ComputeAdapter, sql: str) -> None:
+    with pytest.raises(ValidationFailed):
+        adapter.prepare_object_query(sql)
+
+
 def test_sql_full_scanner_projects_before_join_filter_and_limit(adapter: ComputeAdapter, tmp_path: Path) -> None:
     parts = (tmp_path / "base.parquet", tmp_path / "append.parquet")
     for i, path in enumerate(parts):

@@ -52,7 +52,8 @@ export function fromWorksheet(data: SqlWorksheet): Tab {
 export function matches(a: SqlDraft, b: SqlDraft) {
   return (
     a === b ||
-    (a.sql === b.sql &&
+    (a.mode === b.mode &&
+      a.sql === b.sql &&
       a.limit === b.limit &&
       a.sampleRows === b.sampleRows &&
       Object.keys(a.versions).length === Object.keys(b.versions).length &&

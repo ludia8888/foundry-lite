@@ -18,6 +18,8 @@ import {
 import { Box } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useSearchParams } from "react-router";
+import { ObjectSqlDock } from "./components/ObjectSqlDock";
 
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -55,7 +57,25 @@ export default function OntologyPage() {
   const [tab, setTab] = useState<OntologyTab>("ontology");
   const [section, setSection] = useState<OntologySection>("objectTypes");
   const [search, setSearch] = useState("");
-  const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("objectType");
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const selectedRowKey =
+    section === "objectTypes" && requested
+      ? ontologyResourceRowKey({ kind: "objectType", apiName: requested })
+      : selectedKey;
+  function setSelectedRowKey(value: string | null) {
+    const next = new URLSearchParams(params);
+    next.delete("tab");
+    if (value?.startsWith("objectType:")) {
+      next.set("objectType", value.slice("objectType:".length));
+      setSelectedKey(null);
+    } else {
+      next.delete("objectType");
+      setSelectedKey(value);
+    }
+    if (next.toString() !== params.toString()) setParams(next);
+  }
   const [checkedKeys, setCheckedKeys] = useState<ReadonlySet<string>>(
     new Set(),
   );
@@ -254,6 +274,11 @@ export default function OntologyPage() {
       expectedFingerprint: branchDetail.fingerprint,
     });
   };
+  const published = isObjectTypeDetail
+    ? explorer.catalog?.objectTypes.find(
+        (t) => t.apiName === selectedRow?.apiName,
+      )
+    : undefined;
   const handleOntologyChanged = () => {
     explorer.reload();
     if (selectedBranchId) void branchDiff.refetch();
@@ -362,10 +387,11 @@ export default function OntologyPage() {
                     checkedKeys={checkedKeys}
                     onRetry={explorer.reload}
                     onSelectRow={(row) =>
-                      setSelectedRowKey((current) => {
-                        const key = ontologyResourceRowKey(row);
-                        return current === key ? null : key;
-                      })
+                      setSelectedRowKey(
+                        selectedRowKey === ontologyResourceRowKey(row)
+                          ? null
+                          : ontologyResourceRowKey(row),
+                      )
                     }
                     onToggleCheck={handleToggleCheck}
                     onToggleAllChecks={handleToggleAllChecks}
@@ -420,6 +446,14 @@ export default function OntologyPage() {
             onSaveToBranch={handleSaveToBranch}
           />
         </div>
+      )}
+      {published && tab === "ontology" && explorer.catalog && (
+        <ObjectSqlDock
+          key={published.apiName}
+          published={published}
+          version={explorer.catalog.versionNumber}
+          initiallyOpen={params.get("tab") === "sql"}
+        />
       )}
     </div>
   );

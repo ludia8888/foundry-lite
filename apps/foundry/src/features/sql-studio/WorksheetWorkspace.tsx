@@ -32,7 +32,7 @@ type Props = {
   hidden: boolean;
   hideNarrow: () => void;
   sidebar: ReactNode;
-  create: (ref: string) => void;
+  create: (ref: string, draft?: Tab["draft"]) => void;
   created: (id: string) => void;
   copy: () => void;
   refresh: () => void;

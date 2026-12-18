@@ -5,13 +5,33 @@ import { useScreenQuery } from "@/lib/use-screen-query";
 import { WorksheetSaveDialog } from "./WorksheetSaveDialog";
 import { ArrowUpRight, ChevronDown, Save, TerminalSquare } from "lucide-react";
 import { useDrafts } from "./Drafts";
-import { scratch } from "./sql-model";
+import { scratch, type SqlDraft } from "./sql-model";
+import { objectScratch } from "./object-sql-model";
 import { SqlWorkspace } from "./SqlWorkspace";
 
-type Props = { source: string; version: string; onClose?: () => void };
+type Props = {
+  source: string;
+  version: string;
+  onClose?: () => void;
+  objectType?: string;
+  sources?: string[];
+};
 
-export function SqlConsole({ source, version, onClose }: Props) {
-  const [draft, change] = useState(() => scratch(source, version));
+export function SqlConsole({
+  source: original,
+  version,
+  onClose,
+  objectType,
+  sources,
+}: Props) {
+  const [target, choose] = useState(objectType ? "@object" : original);
+  const source = target === "@object" && objectType ? objectType : target;
+  const [edits, remember] = useState<Map<string, SqlDraft>>(() => new Map());
+  const draft =
+    edits.get(target) ??
+    (target === "@object"
+      ? objectScratch(source)
+      : scratch(source, target === original ? version : ""));
   const { open } = useDrafts();
   const navigate = useNavigate();
   const client = useFoundryLiteClient();
@@ -31,7 +51,28 @@ export function SqlConsole({ source, version, onClose }: Props) {
       <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2">
         <TerminalSquare size={14} className="text-primary" />
         <span className="shrink-0 font-semibold">SQL 콘솔</span>
-        <span className="truncate text-muted-foreground">{source}</span>
+        {objectType ? (
+          <>
+            <select
+              className="min-w-0 max-w-52 truncate rounded-sm border bg-card px-1 py-0.5"
+              aria-label="SQL 콘솔 리소스"
+              value={target}
+              onChange={(e) => choose(e.target.value)}
+            >
+              <option value="@object">객체 · {objectType}</option>
+              {(sources ?? []).map((ref) => (
+                <option key={ref} value={ref}>
+                  데이터 · {ref}
+                </option>
+              ))}
+            </select>
+            <span className="hidden text-muted-foreground md:inline">
+              {draft.mode === "object" ? "객체 모드" : "데이터 모드"}
+            </span>
+          </>
+        ) : (
+          <span className="truncate text-muted-foreground">{source}</span>
+        )}
         <span className="ml-auto" />
         {rights.data?.canSaveWorksheets && (
           <button
@@ -56,11 +97,19 @@ export function SqlConsole({ source, version, onClose }: Props) {
       </div>
       <div className="min-h-0 flex-1">
         <SqlWorkspace
+          key={target}
           draft={draft}
           source={source}
           embedded
           permissions={rights.data ?? undefined}
-          change={(update) => change((d) => ({ ...d, ...update }))}
+          change={(update) =>
+            remember((prev) =>
+              new Map(prev).set(target, {
+                ...(prev.get(target) ?? draft),
+                ...update,
+              }),
+            )
+          }
         />
       </div>
       {saving && (

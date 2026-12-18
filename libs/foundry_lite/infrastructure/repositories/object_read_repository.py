@@ -228,6 +228,34 @@ class SqlAlchemyObjectReadRepository:
         rows = transaction.execute(query).all()
         return [_aggregation_group(tuple(row), group_by, metrics, property_data_types, derived) for row in rows]
 
+    def active_relation_pairs(
+        self,
+        *,
+        transaction: Any,
+        tenant_id: str,
+        link_type_id: str,
+        from_ids: Sequence[str],
+        to_ids: Sequence[str],
+        limit: int,
+    ) -> list[tuple[str, str]]:
+        if not from_ids or not to_ids:
+            return []
+        links = db.object_links.c
+        pairs = (
+            select(links.from_object_id, links.to_object_id)
+            .where(
+                links.tenant_id == tenant_id,
+                links.link_type_id == link_type_id,
+                links.is_active.is_(True),
+                links.deleted.is_(False),
+                links.from_object_id.in_(from_ids),
+                links.to_object_id.in_(to_ids),
+            )
+            .order_by(links.from_object_id, links.to_object_id)
+            .limit(limit)
+        )
+        return [(source, target) for source, target in transaction.execute(pairs)]
+
     def active_links_from(
         self,
         *,

@@ -165,6 +165,30 @@ class FakeObjectReadRepository:
         groups = _fake_aggregated_groups(rows, group_by, metrics, property_data_types)
         return groups[:group_limit]
 
+    def active_relation_pairs(
+        self,
+        *,
+        transaction: Any,
+        tenant_id: str,
+        link_type_id: str,
+        from_ids: Sequence[str],
+        to_ids: Sequence[str],
+        limit: int,
+    ) -> list[tuple[str, str]]:
+        del transaction
+        sources, targets = set(from_ids), set(to_ids)
+        pairs = [
+            (row["from_object_id"], row["to_object_id"])
+            for row in self.object_links
+            if row["tenant_id"] == tenant_id
+            and row["link_type_id"] == link_type_id
+            and row["is_active"]
+            and not row["deleted"]
+            and row["from_object_id"] in sources
+            and row["to_object_id"] in targets
+        ]
+        return sorted(pairs)[:limit]
+
     def active_links_from(
         self,
         *,
@@ -1338,6 +1362,35 @@ def test_object_read_repository_contract_timestamp_cursor_preserves_microseconds
         )
 
     assert [row["object_id"] for row in rows] == ["O-2us"]
+
+
+def test_relation_pairs_require_both_visible_endpoints_and_an_exact_link_and_tenant(
+    harness: ObjectReadHarness,
+) -> None:
+    harness.add_link(row_id="last", from_object_id="O-2", to_object_id="C-2")
+    harness.add_link(row_id="first")
+    harness.add_link(row_id="cross", tenant_id="tenant-elsewhere", to_object_id="C-2")
+    harness.add_link(row_id="stale", link_type_id="lt_previous", to_object_id="C-2")
+    harness.add_link(row_id="hidden-parent", from_object_id="O-3")
+    harness.add_link(row_id="hidden-child", to_object_id="C-3")
+    harness.add_link(row_id="shadow", is_active=False, index_version="shadow", to_object_id="C-2")
+    harness.add_link(row_id="tombstone", deleted=True, from_object_id="O-2")
+
+    def pairs(sources: list[str], targets: list[str], limit: int = 10) -> list[tuple[str, str]]:
+        with harness.transaction() as session:
+            return harness.repository.active_relation_pairs(
+                transaction=session,
+                tenant_id="tenant-demo",
+                link_type_id="lt_order_customer",
+                from_ids=sources,
+                to_ids=targets,
+                limit=limit,
+            )
+
+    left, right = ["O-1", "O-2"], ["C-1", "C-2"]
+    assert pairs(left, right) == [("O-1", "C-1"), ("O-2", "C-2")]
+    assert pairs(left, right, 1) == [("O-1", "C-1")]
+    assert not pairs([], right) and not pairs(left, [])
 
 
 def test_object_read_repository_contract_lists_active_outgoing_links(

@@ -266,6 +266,8 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
             "getSqlFile",
             "previewSql",
             "queryDatasets",
+            "objectSqlCatalog",
+            "queryObjectsSql",
             "sqlPermissions",
             "downloadSqlPreview",
         ),

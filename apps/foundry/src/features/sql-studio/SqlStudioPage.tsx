@@ -5,7 +5,8 @@ import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
 import { cn } from "@/lib/utils";
 import { useScreenQuery } from "@/lib/use-screen-query";
 import { useDrafts, type Tab } from "./Drafts";
-import { scratch } from "./sql-model";
+import { scratch, type SqlDraft } from "./sql-model";
+import { objectScratch } from "./object-sql-model";
 import { WorksheetWorkspace } from "./WorksheetWorkspace";
 import { WorksheetLibrary } from "./WorksheetLibrary";
 import { changed, fromWorksheet } from "./worksheet-state";
@@ -83,7 +84,10 @@ export default function SqlStudioPage() {
     if (requested) return;
     const ref = params.get("ref") ?? "";
     const version = params.get("version") ?? "";
-    if (ref || !current) memory.open(scratch(ref, version), ref);
+    const object = params.get("objectType") ?? "";
+    if (object || params.get("mode") === "object")
+      memory.open(objectScratch(object), object);
+    else if (ref || !current) memory.open(scratch(ref, version), ref);
     else if (current.file)
       setParams({ worksheetId: current.id }, { replace: true });
   }, [location.key, current, memory, params, requested, setParams]);
@@ -95,9 +99,15 @@ export default function SqlStudioPage() {
   function plainUrl() {
     if (params.size) setParams({}, { replace: true });
   }
-  function create(ref = "") {
+  function create(ref = "", draft?: SqlDraft) {
     hideNarrow();
-    memory.open(scratch(ref), ref);
+    memory.open(
+      draft ??
+        (current?.draft.mode === "object" && !ref
+          ? objectScratch()
+          : scratch(ref)),
+      ref,
+    );
     plainUrl();
   }
   function openFile(id: string) {

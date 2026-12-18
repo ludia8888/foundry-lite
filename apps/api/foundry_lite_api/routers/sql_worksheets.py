@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Header, Query, Request
 from foundry_lite.application.ports.sql_worksheet_repository import WorksheetDocument
 from foundry_lite.application.services.sql_worksheet_documents import (
@@ -23,15 +25,19 @@ router = APIRouter()
 
 class DocumentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    mode: Literal["object"] | None = None
     sql: str = Field(max_length=50000)
     sample_rows: int | None = Field(alias="sampleRows", ge=1, le=1000)
     limit: int = Field(ge=1, le=10_000)
     versions: dict[str, str] = Field(max_length=12)
 
     def document(self) -> WorksheetDocument:
-        return WorksheetDocument(
+        doc = WorksheetDocument(
             sql=self.sql, sampleRows=self.sample_rows, limit=self.limit, versions=dict(self.versions)
         )
+        if self.mode is not None:
+            doc["mode"] = self.mode
+        return doc
 
 
 class NewWorksheetRequest(BaseModel):

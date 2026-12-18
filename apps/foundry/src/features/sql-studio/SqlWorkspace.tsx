@@ -16,14 +16,16 @@ import { DatasetBrowser } from "./DatasetBrowser";
 import { QueryEditor } from "./QueryEditor";
 import { SqlResults } from "./SqlResults";
 import { useSqlRun } from "./use-sql-run";
-import type { SqlDraft } from "./sql-model";
+import { scratch, type SqlDraft } from "./sql-model";
+import { ObjectBrowser } from "./ObjectBrowser";
+import { objectScratch, objectTable, queryTable } from "./object-sql-model";
 import "@/features/code/code.css";
 
 type Props = {
   draft: SqlDraft;
   source: string;
   change: (update: Partial<SqlDraft>) => void;
-  open?: (ref: string) => void;
+  open?: (ref: string, draft?: SqlDraft) => void;
   embedded?: boolean;
   permissions?: SqlPermissions;
   readOnly?: boolean;
@@ -58,13 +60,34 @@ export function SqlWorkspace({
     () => client.transforms.sqlPermissions(),
     { enabled: !embedded },
   );
-  const maxRows = (embedded ? permissions : rights.data)?.maxRows ?? 0;
-  const run = useSqlRun(draft, maxRows);
-  const [selected, select] = useState(source);
-  const catalog = useFoundryLiteQuery(["sql", "catalog"], () =>
-    client.datasets.list(),
+  const objectMode = draft.mode === "object";
+  const objectQuery = useScreenQuery(
+    ["sql-object-catalog"],
+    () => client.transforms.objectSqlCatalog(),
+    { enabled: objectMode },
   );
-  const datasets = catalog.error ? [] : (catalog.data ?? []);
+  const objects =
+    objectMode && !objectQuery.error
+      ? (objectQuery.data ?? undefined)
+      : undefined;
+  const maxRows = objectMode
+    ? objects
+      ? 1000
+      : 0
+    : ((embedded ? permissions : rights.data)?.maxRows ?? 0);
+  const run = useSqlRun(draft, maxRows, objects);
+  const [selected, select] = useState(source);
+  const current = objects
+    ? (objectTable(objects.tables, selected) ??
+      queryTable(objects.tables, draft.sql) ??
+      objects.tables[0])
+    : undefined;
+  const catalog = useFoundryLiteQuery(
+    ["sql", "catalog"],
+    () => client.datasets.list(),
+    { enabled: !objectMode },
+  );
+  const datasets = objectMode || catalog.error ? [] : (catalog.data ?? []);
   const dataset = datasets.find((d) => datasetRef(d) === selected);
   const version = draft.versions[selected];
   const details = useFoundryLiteQuery(
@@ -121,10 +144,16 @@ export function SqlWorkspace({
           change={change}
           run={run}
           datasets={datasets}
+          selectedObject={current}
+          switchMode={
+            open
+              ? () => open("", objectMode ? scratch() : objectScratch())
+              : undefined
+          }
+          refreshObjects={() => void objectQuery.reload()}
           columns={columns}
           insert={insert}
           readOnly={readOnly}
-          embedded={embedded}
           maxRows={maxRows}
         />
       </ResizablePanel>
@@ -150,24 +179,40 @@ export function SqlWorkspace({
           />
           <aside className="flex h-full w-[clamp(218px,20vw,320px)] shrink-0 flex-col border-r bg-card max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:w-[min(90%,288px)] max-md:shadow-lg">
             <div className="min-h-0 flex-1">
-              <DatasetBrowser
-                datasets={datasets}
-                selected={selected}
-                select={select}
-                open={open}
-                insert={insert}
-                data={data}
-                error={catalog.error ?? (dataset ? details.error : null)}
-                loading={catalog.isLoading || (!!dataset && details.isLoading)}
-                reload={() => {
-                  void catalog.reload();
-                  if (dataset) void details.reload();
-                }}
-                pinned={!!version}
-                pin={pin}
-                readOnly={readOnly}
-                atLimit={Object.keys(draft.versions).length >= 12}
-              />
+              {objectMode ? (
+                <ObjectBrowser
+                  data={objects}
+                  error={objectQuery.error}
+                  loading={objectQuery.isLoading}
+                  reload={() => void objectQuery.reload()}
+                  current={current}
+                  select={select}
+                  open={open}
+                  insert={insert}
+                  readOnly={readOnly}
+                />
+              ) : (
+                <DatasetBrowser
+                  datasets={datasets}
+                  selected={selected}
+                  select={select}
+                  open={open}
+                  insert={insert}
+                  data={data}
+                  error={catalog.error ?? (dataset ? details.error : null)}
+                  loading={
+                    catalog.isLoading || (!!dataset && details.isLoading)
+                  }
+                  reload={() => {
+                    void catalog.reload();
+                    if (dataset) void details.reload();
+                  }}
+                  pinned={!!version}
+                  pin={pin}
+                  readOnly={readOnly}
+                  atLimit={Object.keys(draft.versions).length >= 12}
+                />
+              )}
             </div>
             {sidebar}
           </aside>

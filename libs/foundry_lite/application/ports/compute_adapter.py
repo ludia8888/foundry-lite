@@ -273,6 +273,10 @@ class ComputeAdapter(Protocol):
         """Return row count, schema, hash, and size for a Parquet file."""
         ...
 
+    def prepare_object_query(self, sql: str) -> str:
+        """Resolve physical ontology identifiers without executing or reading their backing datasets."""
+        ...
+
     def prepare_dataset_query(self, sql: str) -> str:
         """Resolve physical dataset identifiers to preview inputs without executing SQL."""
         ...

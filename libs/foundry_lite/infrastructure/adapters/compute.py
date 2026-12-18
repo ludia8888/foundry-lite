@@ -55,7 +55,7 @@ from foundry_lite.application.primitives import (
 )
 from foundry_lite.domain.errors import ValidationFailed
 from foundry_lite.infrastructure.adapters.dataset_exploration import explore_parquet_files
-from foundry_lite.infrastructure.adapters.dataset_query import prepare_dataset_query
+from foundry_lite.infrastructure.adapters.dataset_query import prepare_dataset_query, prepare_object_query
 from foundry_lite.infrastructure.adapters.sql_column_lineage import explain_projection
 from foundry_lite.infrastructure.adapters.sql_preview import execute_projected_sql, preview_sql_samples
 
@@ -211,6 +211,9 @@ class DuckDBComputeAdapter:
             schema_json=schema_json,
             schema_hash=_json_hash(schema_json),
         )
+
+    def prepare_object_query(self, sql: str) -> str:
+        return prepare_object_query(sql)
 
     def prepare_dataset_query(self, sql: str) -> str:
         return prepare_dataset_query(sql)

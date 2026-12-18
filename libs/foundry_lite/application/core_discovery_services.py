@@ -10,6 +10,7 @@ from foundry_lite.application.services.dataset_lineage import DatasetLineageServ
 from foundry_lite.application.services.lineage_file_service import LineageFileService
 from foundry_lite.application.services.ontology_search import OntologySearchService
 from foundry_lite.application.services.quicksearch import QuicksearchService
+from foundry_lite.application.services.sql_object_service import SqlObjectService
 from foundry_lite.application.services.sql_worksheet_service import SqlWorksheetService
 
 __all__ = [
@@ -17,6 +18,7 @@ __all__ = [
     "QuicksearchService",
     "DatasetLineageService",
     "LineageFileService",
+    "SqlObjectService",
     "SqlWorksheetService",
     "create_discovery_services",
 ]
@@ -27,6 +29,7 @@ class DiscoveryServices(TypedDict):
     quicksearch: QuicksearchService
     dataset_lineage: DatasetLineageService
     lineage_files: LineageFileService
+    sql_objects: SqlObjectService
     sql_worksheets: SqlWorksheetService
 
 
@@ -36,5 +39,6 @@ def create_discovery_services(dependencies: CoreDependencies) -> DiscoveryServic
         "quicksearch": build_service(QuicksearchService, dependencies),
         "dataset_lineage": build_service(DatasetLineageService, dependencies),
         "lineage_files": build_service(LineageFileService, dependencies),
+        "sql_objects": build_service(SqlObjectService, dependencies),
         "sql_worksheets": build_service(SqlWorksheetService, dependencies),
     }

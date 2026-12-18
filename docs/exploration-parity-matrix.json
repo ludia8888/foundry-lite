@@ -223,6 +223,21 @@
       "id": "sqlWorksheets",
       "url": "https://www.palantir.com/docs/foundry/sql-warehousing/worksheets",
       "contract": "Save personal or project SQL worksheets from a scratchpad or an embedded console. Reopen from SQL Studio or Compass, recover unsaved personal edits and inspect or restore saved versions."
+    },
+    {
+      "id": "ontologySql",
+      "url": "https://www.palantir.com/docs/foundry/sql-warehousing/ontology-sql",
+      "contract": "Read a single SELECT over visible object properties and many-to-many relationships with a user identity. The ontology schema and object permissions determine the available rows and columns."
+    },
+    {
+      "id": "ontologyManagerOverview",
+      "url": "https://www.palantir.com/docs/foundry/ontology-manager/overview",
+      "contract": "Inspect ontology resources and object type configuration, including backing data, properties, and links to other tools."
+    },
+    {
+      "id": "ontologyManagerNavigation",
+      "url": "https://www.palantir.com/docs/foundry/ontology-manager/navigation",
+      "contract": "Navigate resource types from a shared sidebar and find specific resources from the header, including properties of an object type."
     }
   ],
   "capabilities": [
@@ -1099,6 +1114,56 @@
         "The private-to-project action makes a separate copy without the private history. SQL Studio lists up to 200 recent accessible worksheets. Older versions are paged in groups of 50. Scratchpads are transient. An in-flight personal draft needs server acknowledgement before a new session can see it.",
         "The local document contains SQL, version pins and row limits. Results, chart configuration and real-time collaborative cursors are not saved. Marketplace packaging and publishing an Ontology SQL function are not covered.",
         "Compared the worksheet browser, active tab, version indicator, save action and result panel with the official SQL Studio image. The history dialog and recovery prompts implement the described behavior without an official screenshot for every state."
+      ]
+    },
+    {
+      "id": "sql-studio-object-query",
+      "status": "partial",
+      "publicBehavior": "Choose object mode or a backing dataset in the Ontology Manager console. Continue in SQL Studio, browse objects and relationships, generate a join, run a SELECT over the visible properties and reopen a worksheet in object mode. Resolve permissions on every execution and detect a change to the active ontology.",
+      "sourceIds": [
+        "ontologySql",
+        "sqlStudio",
+        "sqlConsole",
+        "sqlPermissions",
+        "sqlWorksheets",
+        "ontologyManagerOverview"
+      ],
+      "implementationEvidence": [
+        "apps/foundry/src/features/ontology/OntologyPage.tsx",
+        "apps/foundry/src/features/ontology/components/ObjectSqlDock.tsx",
+        "apps/foundry/src/features/lineage/NodeDetailPanel.tsx",
+        "apps/foundry/src/features/sql-studio/ObjectBrowser.tsx",
+        "apps/foundry/src/features/sql-studio/object-sql-model.ts",
+        "apps/foundry/src/features/sql-studio/SqlStudioPage.tsx",
+        "apps/foundry/src/features/sql-studio/SqlConsole.tsx",
+        "apps/foundry/src/features/sql-studio/QueryEditor.tsx",
+        "apps/foundry/src/features/sql-studio/use-sql-run.ts",
+        "apps/foundry/src/features/sql-studio/SqlResults.tsx",
+        "apps/foundry/src/features/sql-studio/worksheet-state.ts",
+        "apps/api/foundry_lite_api/routers/transforms.py",
+        "apps/api/foundry_lite_api/routers/sql_worksheets.py",
+        "libs/foundry_lite/application/facades/sql_objects.py",
+        "libs/foundry_lite/application/services/sql_object_catalog.py",
+        "libs/foundry_lite/application/services/sql_object_service.py",
+        "libs/foundry_lite/application/services/sql_worksheet_documents.py",
+        "libs/foundry_lite/application/services/object_store/row_policies.py",
+        "libs/foundry_lite/infrastructure/repositories/object_read_repository.py",
+        "libs/foundry_lite/infrastructure/adapters/dataset_query.py",
+        "libs/foundry_lite/infrastructure/adapters/sql_preview.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/integration/test_sql_objects.py",
+        "tests/contracts/test_object_read_repository_contract.py",
+        "tests/contracts/test_compute_adapter_contract.py",
+        "tests/sdk/sql_studio_model.mjs",
+        "tests/sdk/request_contract.mjs",
+        "tests/e2e-foundry/sql-objects-flow.spec.ts"
+      ],
+      "gaps": [
+        "Only the active local ontology is queryable. Identifiers use local object and relation row IDs and can change between versions. The query runs on projected rows in DuckDB with a restricted SQL dialect. Full Spark behavior, variables, interface tables, linked aggregate properties and object CSV export remain outside the implementation.",
+        "Each input allows up to 10,000 visible objects or link pairs. For a relation this applies to both endpoint sets as well. Projected inputs are limited to 16 MiB in total, with up to 1,000 result rows and 4 MiB of output. A larger input is rejected before running a partial aggregate.",
+        "Compared the official SQL console resource picker, mode indicator and SQL Studio panels with the rendered desktop and narrow layouts. The local object browser and suggested joins follow documented behavior. Placement, controls and internal query execution have no claim of exact equivalence."
       ]
     }
   ]

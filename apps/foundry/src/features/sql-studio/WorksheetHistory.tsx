@@ -126,9 +126,11 @@ export function WorksheetHistory({ file, restore, close }: Props) {
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <div className="flex shrink-0 items-center gap-2 overflow-auto border-b px-3 py-2 text-[11px] whitespace-nowrap text-muted-foreground">
                 <strong className="text-foreground">v{selected}</strong>
-                {doc.sampleRows === null
-                  ? "전체 입력"
-                  : "입력별 " + doc.sampleRows + "행"}{" "}
+                {doc.mode === "object"
+                  ? "객체 · 현재 온톨로지"
+                  : doc.sampleRows === null
+                    ? "전체 입력"
+                    : "입력별 " + doc.sampleRows + "행"}{" "}
                 · 결과 최대 {doc.limit.toLocaleString()}행
                 {Object.entries(doc.versions).map(([ref, version]) => (
                   <span
