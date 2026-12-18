@@ -122,6 +122,15 @@ def _order_ids(foundry: FoundryLite, ctx: RequestContext, **query: object) -> li
     return sorted(item["objectId"] for item in result["items"])
 
 
+def test_search_around_does_not_cross_hidden_intermediate_orders(foundry: FoundryLite, tmp_path: Path) -> None:
+    _prepare_row_policy_demo(foundry, tmp_path)
+    links = ["RpOrderCustomer", "RpOrderCustomer"]
+    hidden = foundry.objects.search_around("Customer", links, ctx=_viewer_ctx(), include_items=False)
+    assert hidden["objectIds"] == []
+    allowed = foundry.objects.search_around("Customer", links, ctx=_ops_ctx(), include_items=False)
+    assert set(allowed["objectIds"]) == {"C-100", "C-101"}
+
+
 def test_query_scopes_rows_to_matching_policy_roles(foundry: FoundryLite, tmp_path: Path) -> None:
     admin = _prepare_row_policy_demo(foundry, tmp_path)
 

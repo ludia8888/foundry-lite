@@ -81,7 +81,7 @@ ONTOLOGY_RESOURCE_METHODS = ("usage", "dependents")
 def client_surface(ontology: OntologyDef) -> SdkClientSurface:
     return SdkClientSurface(
         system=("health",),
-        datasets=("list", "versions", "preview", "inspect", "aggregate"),
+        datasets=("list", "versions", "preview", "inspect", "aggregate", "explore"),
         sources=(
             OperationClientSurface(
                 "_self",
@@ -208,7 +208,7 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
             OperationClientSurface("generic", ("execute",)),
             *(OperationClientSurface(item.api_name, ("execute",)) for item in ontology.functions),
         ),
-        object_sets=("list", "create", "get"),
+        object_sets=("list", "create", "get", "searchAround"),
         virtual_tables=(
             "register",
             "discover",

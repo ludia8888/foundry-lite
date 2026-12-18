@@ -444,7 +444,7 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
     assert ts_surface == expected_surface
     assert ts_surface["system"] == ["health"]
     assert ts_surface["datasets"] == {
-        "_self": ["list", "versions", "preview", "inspect", "aggregate"],
+        "_self": ["list", "versions", "preview", "inspect", "aggregate", "explore"],
         "qualityContracts": ["list", "create", "get", "activate"],
         "qualityChecks": ["list", "create", "update"],
         "qualityResults": ["list", "summary"],
@@ -529,7 +529,7 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
             "artifactByDownloadToken",
         ],
     }
-    assert ts_surface["objectSets"] == ["list", "create", "get"]
+    assert ts_surface["objectSets"] == ["list", "create", "get", "searchAround"]
     assert ts_surface["actions"] == {
         "_self": [
             "list",

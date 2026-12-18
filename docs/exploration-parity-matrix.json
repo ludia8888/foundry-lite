@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "title": "Foundry public behavior for dataset and object exploration",
+  "scope": "Behavior observed in official public documentation and screenshots. Local evidence covers the named paths only. Private implementation, pixel identity and hosted tenant equivalence are outside this evidence.",
+  "lastVerified": "2026-12-18",
+  "statusValues": [
+    "current",
+    "partial",
+    "planned"
+  ],
+  "officialSources": [
+    {
+      "id": "dataset-preview",
+      "url": "https://www.palantir.com/docs/foundry/dataset-preview/overview",
+      "contract": "Explore a table, inspect columns, filter values, select older transactions and compare datasets and versions."
+    },
+    {
+      "id": "object-explorer",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/overview",
+      "contract": "Explore object types, select results and inspect connected objects."
+    },
+    {
+      "id": "explorer-filter",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/filter-results",
+      "contract": "Apply and remove constraints and refine results from charts."
+    },
+    {
+      "id": "explorer-charts",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/explore-charts",
+      "contract": "Build and rearrange charts using properties and linked object types."
+    },
+    {
+      "id": "object-comparison",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/compare-object-sets",
+      "contract": "Compare with another set or a new criterion and narrow both sets jointly."
+    },
+    {
+      "id": "object-search-around",
+      "url": "https://www.palantir.com/docs/foundry/functions/api-object-sets",
+      "contract": "Follow links from a filtered object set and resolve a distinct set of targets."
+    },
+    {
+      "id": "ontology-permissions",
+      "url": "https://www.palantir.com/docs/foundry/object-permissioning/ontology-permissions",
+      "contract": "Require access to both ontology resources and the data exposed through them."
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "preview-transaction",
+      "publicBehavior": "Keep the selected transaction consistent across the schema, preview and exploration. Apply predicates, sorting and profiles beyond the first page.",
+      "sourceIds": [
+        "dataset-preview"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/datasets/use-dataset-explorer.ts",
+        "apps/foundry/src/features/datasets/DatasetPreviewTable.tsx",
+        "apps/foundry/src/features/datasets/PreviewMenus.tsx",
+        "apps/foundry/src/features/datasets/ColumnProfile.tsx",
+        "apps/api/foundry_lite_api/routers/datasets.py",
+        "libs/foundry_lite/application/services/dataset/registry.py",
+        "libs/foundry_lite/application/services/dataset/exploration.py",
+        "libs/foundry_lite/infrastructure/adapters/dataset_exploration.py"
+      ],
+      "proofTests": [
+        "tests/integration/test_dataset_exploration.py",
+        "tests/contracts/test_compute_adapter_contract.py",
+        "tests/e2e-foundry/datasets-explorer-flow.spec.ts"
+      ],
+      "gaps": [
+        "The interactive preview uses a bounded page of up to 1000 rows, 20 predicates and the 30 most frequent non-null values.",
+        "Health displays the latest dataset quality results. Historical streaming archives and transaction-based branch creation remain outside this view."
+      ]
+    },
+    {
+      "id": "preview-compare",
+      "publicBehavior": "Select another transaction or dataset for comparison.",
+      "sourceIds": [
+        "dataset-preview"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/datasets/DatasetComparison.tsx",
+        "apps/foundry/src/features/datasets/VersionHistoryPanel.tsx",
+        "packages/sdk-ts/src/screen-recipes.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/datasets-explorer-flow.spec.ts",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "Compares row, file and byte totals, schema, primary keys and chosen column distributions. Cross-branch merge simulation and transform source differences are not implemented here."
+      ]
+    },
+    {
+      "id": "object-selection-and-charts",
+      "publicBehavior": "Search visible text properties and narrow results and chart totals together. Add, remove, reorder, resize and regroup charts.",
+      "sourceIds": [
+        "object-explorer",
+        "explorer-filter",
+        "explorer-charts"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/hooks/use-exploration-results.ts",
+        "apps/foundry/src/features/objects/lib/chart-series.ts",
+        "apps/foundry/src/features/objects/components/ChartData.tsx",
+        "apps/foundry/src/features/objects/components/AggregatePanel.tsx",
+        "apps/foundry/src/features/objects/components/ResultsTable.tsx"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/object-comparison-flow.spec.ts",
+        "tests/e2e-foundry/object-explorer-flow.spec.ts",
+        "tests/unit/test_object_aggregation_service.py"
+      ],
+      "gaps": [
+        "Search matches title, text identifier and searchable text fields. It does not run semantic search.",
+        "The layout supports categorical horizontal bars, vertical bars, stacks and linked distributions. Geo maps, time brushing and full chart libraries are outside this slice."
+      ]
+    },
+    {
+      "id": "linked-object-exploration",
+      "publicBehavior": "Apply each link to the source selection and preserve the visible set at every hop, including an empty source.",
+      "sourceIds": [
+        "object-search-around",
+        "ontology-permissions",
+        "object-explorer"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/LinkDistributionCard.tsx",
+        "apps/api/foundry_lite_api/routers/object_sets.py",
+        "libs/foundry_lite/application/services/object_store/sets.py",
+        "libs/foundry_lite/application/services/object_store/set_members.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/integration/test_object_set_exploration.py",
+        "tests/unit/test_object_row_policies.py",
+        "tests/unit/test_object_sets.py",
+        "tests/integration/test_ontology_mcp.py",
+        "tests/e2e-foundry/object-comparison-flow.spec.ts"
+      ],
+      "gaps": [
+        "The API resolves up to three hops. An interactive tab follows one step and retains its source selection. A later change in another tab does not rewrite existing downstream filters.",
+        "The local service materializes visible identifiers under traversal limits. Large distributed lazy set execution and the full Compass permission model are outside this proof."
+      ]
+    },
+    {
+      "id": "compare-object-sets",
+      "publicBehavior": "Compare two same-type sets, apply shared filters, switch result context, and share a link preserving comparison criteria.",
+      "sourceIds": [
+        "object-comparison",
+        "explorer-charts",
+        "ontology-permissions"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/ComparisonBar.tsx",
+        "apps/foundry/src/features/objects/components/ShareExploration.tsx",
+        "apps/foundry/src/features/objects/components/ObjectSetDialog.tsx",
+        "apps/foundry/src/features/objects/hooks/use-explorer-session.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/object-comparison-flow.spec.ts",
+        "tests/e2e-foundry/object-explorer-flow.spec.ts"
+      ],
+      "gaps": [
+        "The comparison target can be all objects, a saved set or one new condition. The result table and actions operate on the selected side. Static saving and CSV export cover the displayed page.",
+        "Local link sharing includes explicit filter values. It grants no permissions, excludes traversed selections, and does not persist chart layouts, descriptions or role assignments as a shared comparison resource."
+      ]
+    }
+  ]
+}

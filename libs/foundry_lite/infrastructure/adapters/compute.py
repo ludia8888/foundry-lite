@@ -21,8 +21,10 @@ from foundry_lite.application.ports.adapter_failure import (
 from foundry_lite.application.ports.code_execution import CodeExecutionAdapter
 from foundry_lite.application.ports.compute_adapter import (
     BoundedParquetRead,
+    DatasetExplorationPlan,
     InputFilePaths,
     ParquetFieldType,
+    PreviewPage,
     PythonTransformPlan,
     SqlTransformPlan,
     TabularRow,
@@ -48,6 +50,7 @@ from foundry_lite.application.primitives import (
     _sql_literal,
 )
 from foundry_lite.domain.errors import ValidationFailed
+from foundry_lite.infrastructure.adapters.dataset_exploration import explore_parquet_files
 
 _MAX_NESTED_PARQUET_DECODE_BYTES = 16 * 1024 * 1024
 
@@ -195,6 +198,9 @@ class DuckDBComputeAdapter:
             schema_json=schema_json,
             schema_hash=_json_hash(schema_json),
         )
+
+    def explore_parquet(self, parquet_paths: Sequence[Path], plan: DatasetExplorationPlan) -> PreviewPage:
+        return explore_parquet_files(parquet_paths, plan)
 
     def aggregate_parquet(
         self,

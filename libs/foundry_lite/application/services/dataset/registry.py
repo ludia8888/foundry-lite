@@ -16,6 +16,7 @@ from foundry_lite.application.ports import (
     TabularRow,
     TransactionContext,
 )
+from foundry_lite.application.ports.compute_adapter import DatasetExplorationQuery, DatasetExplorationResult
 from foundry_lite.application.ports.resource_catalog_repository import ResourceCatalogRepository
 from foundry_lite.application.primitives import (
     _dataset_ref_parts,
@@ -27,6 +28,7 @@ from foundry_lite.application.services.dataset.aggregation import (
     build_dataset_aggregation_plan,
     dataset_aggregation_result,
 )
+from foundry_lite.application.services.dataset.exploration import build_exploration_plan
 from foundry_lite.application.services.dataset.protocols import (
     DatasetRuntimeBoundary,
     DatasetTransactionManager,
@@ -327,6 +329,31 @@ class DatasetRegistryService(CoreService):
         )
         # A backing dataset must not leak a value that Object masking hides.
         return self.policy.mask_columns(ctx, rows)
+
+    def query_dataset_preview(
+        self,
+        dataset_ref: str,
+        query: DatasetExplorationQuery,
+        *,
+        ctx: RequestContext,
+        version: str,
+    ) -> DatasetExplorationResult:
+        dataset = self.get_dataset(dataset_ref, ctx=ctx)
+        selected = self.dataset_version_service._get_version(dataset["id"], version, ctx=ctx)
+        metadata = self._require_version_security_contract(ctx, selected, dataset["classification"])
+        schema = self.dataset_version_service._schema_for_version(dataset["id"], selected["schema_version"])
+        plan = build_exploration_plan(query, schema["schema_json"], metadata, self.policy.masked_column_names(ctx))
+        paths = self.dataset_transaction_service._version_preview_file_paths(selected)
+        page = self.compute_adapter.explore_parquet(paths, plan)
+        rows = project_dataset_serving_rows(page["rows"], metadata, schema["schema_json"])
+        return {
+            "datasetRef": dataset_ref,
+            "versionId": str(selected["id"]),
+            "rowCount": page["rowCount"],
+            "filteredRowCount": page["filteredRowCount"],
+            "profile": page["profile"],
+            "rows": self.policy.mask_columns(ctx, rows),
+        }
 
     def aggregate_dataset(
         self,

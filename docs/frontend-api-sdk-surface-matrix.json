@@ -84,6 +84,18 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "datasets.explore",
+      "route": "POST /api/datasets/{namespace}/{name}/explore",
+      "productArea": "dataset-explorer",
+      "sdkSurface": "datasets.explore",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Selected version, total and filtered row counts, bounded page and column profile respect serving permissions and masking. Errors carry a request ID.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "datasets.aggregate",
       "route": "POST /api/datasets/{namespace}/{name}/aggregate",
       "productArea": "analytics",
@@ -1112,6 +1124,18 @@
       "sdkSurface": "functions.generic.execute",
       "rawRequestPolicy": "named-sdk-only",
       "operatorEvidence": "Registered ontology function execution runs the read/compute-only Logic DAG through ToolBroker guards and returns logicRunId, aiRunId, status, output, and resultHash run evidence.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "object-sets.search-around",
+      "route": "POST /api/object-sets/search-around",
+      "productArea": "object-explorer",
+      "sdkSurface": "objectSets.searchAround",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Read-only linked IDs and count after source, link and destination authorization and intermediate row filtering. Invalid hops return a typed error with request ID.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],

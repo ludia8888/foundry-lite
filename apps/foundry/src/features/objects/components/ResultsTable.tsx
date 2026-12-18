@@ -1,3 +1,10 @@
+import { useState } from "react";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import type { SortSpec } from "./ResultsRail";
 import type { FoundryLiteApiError, GenericObject } from "@foundry-lite/sdk";
 import type { FoundryLiteOntologyObjectView } from "@foundry-lite/sdk/react";
 
@@ -18,8 +25,6 @@ import {
 } from "../lib/explorer-model";
 import { InlineActionCell, inlineActionBinding } from "./InlineActionCell";
 
-const MAX_PROPERTY_COLUMNS = 8;
-
 interface ResultsTableProps {
   objectView: FoundryLiteOntologyObjectView;
   objects: GenericObject[];
@@ -28,7 +33,11 @@ interface ResultsTableProps {
   onRetry: () => void;
   selectedObjectId: string | null;
   nextCursor: string | null;
-  hasPreviousPage: boolean;
+  pageIndex: number;
+  onPrevPage: () => void;
+  sort: SortSpec | null;
+  onSortChange: (sort: SortSpec | null) => void;
+  total: number | null;
   onNextPage: () => void;
   onFirstPage: () => void;
   onOpenObject: (ref: ObjectRef) => void;
@@ -38,6 +47,9 @@ interface ResultsTableProps {
 function buildColumns(
   objectView: FoundryLiteOntologyObjectView,
   onObjectsChanged: () => void,
+  hidden: string[],
+  sort: SortSpec | null,
+  onSortChange: (sort: SortSpec | null) => void,
 ): DataTableColumn<GenericObject>[] {
   const titleColumn: DataTableColumn<GenericObject> = {
     key: "__title",
@@ -59,32 +71,68 @@ function buildColumns(
     ),
   };
   const propertyColumns = objectView.properties
-    .slice(0, MAX_PROPERTY_COLUMNS)
+    .filter((p) => !hidden.includes(p.apiName))
     .map<DataTableColumn<GenericObject>>((property) => ({
       key: property.apiName,
-      header: property.displayName,
+      header: (
+        <button
+          type="button"
+          className="flex w-full items-center gap-1 text-left hover:text-primary"
+          aria-label={property.displayName + " 정렬"}
+          onClick={() => {
+            const direction =
+              sort?.property === property.apiName ? sort.direction : null;
+            onSortChange(
+              direction === "desc"
+                ? null
+                : {
+                    property: property.apiName,
+                    direction: direction ? "desc" : "asc",
+                  },
+            );
+          }}
+        >
+          {property.displayName}
+          {sort?.property === property.apiName
+            ? sort.direction === "asc"
+              ? " ↑"
+              : " ↓"
+            : " ↕"}
+        </button>
+      ),
       isMono: property.isPrimaryKey || isNumericDataType(property.dataType),
       className: isNumericDataType(property.dataType)
         ? "text-right"
         : undefined,
       render: (object) => {
         const value = object.properties[property.apiName];
-        const rendered = property.apiName === "status" && typeof value === "string" ? (
+        const rendered =
+          property.apiName === "status" && typeof value === "string" ? (
             <StatusPill intent={statusIntentFor(value)}>{value}</StatusPill>
           ) : (
             formatPropertyValue(value)
           );
-        const inlineAction = objectView.actions
-          .map((actionView) => ({ actionView, binding: inlineActionBinding(actionView) }))
+        const choices = objectView.actions
+          .map((actionView) => ({
+            actionView,
+            binding: inlineActionBinding(actionView),
+          }))
           .filter(({ actionView, binding }) =>
-            Boolean(actionView.isEnabled && binding?.propertyApiName === property.apiName),
+            Boolean(
+              actionView.isEnabled &&
+              binding?.propertyApiName === property.apiName,
+            ),
           )
-          .sort((left, right) => left.actionView.apiName.localeCompare(right.actionView.apiName))[0];
+          .sort((left, right) =>
+            left.actionView.apiName.localeCompare(right.actionView.apiName),
+          );
+        const inlineAction = choices[0];
         if (property.isEditable && inlineAction?.binding) {
           return (
             <InlineActionCell
               actionView={inlineAction.actionView}
               binding={inlineAction.binding}
+              choices={choices.map((c) => c.actionView)}
               object={object}
               property={property}
               onApplied={onObjectsChanged}
@@ -115,19 +163,72 @@ export function ResultsTable({
   onRetry,
   selectedObjectId,
   nextCursor,
-  hasPreviousPage,
+  pageIndex,
+  onPrevPage,
+  total,
+  sort,
+  onSortChange,
   onNextPage,
   onFirstPage,
   onOpenObject,
   onObjectsChanged,
 }: ResultsTableProps) {
+  const [hidden, setHidden] = useState<string[]>([]);
   if (isLoading) return <LoadingState rowCount={8} />;
   if (error) return <ErrorState error={error} onRetry={onRetry} />;
 
   return (
     <div className="space-y-2">
+      <div className="flex items-center justify-between rounded border bg-white px-3 py-1 text-xs">
+        <span className="font-semibold">
+          {objectView.displayName} · {total?.toLocaleString("ko-KR") ?? "…"}개
+        </span>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="sm">
+              표시할 속성 {objectView.properties.length - hidden.length}개
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            className="max-h-72 w-56 overflow-auto p-2"
+          >
+            <button
+              className="mb-1 p-1 text-xs text-primary"
+              onClick={() => setHidden([])}
+            >
+              모두 표시
+            </button>
+            {objectView.properties.map((p) => (
+              <label
+                key={p.apiName}
+                className="flex items-center gap-2 rounded p-1.5 text-xs hover:bg-accent"
+              >
+                <input
+                  type="checkbox"
+                  checked={!hidden.includes(p.apiName)}
+                  onChange={(e) =>
+                    setHidden(
+                      e.target.checked
+                        ? hidden.filter((name) => name !== p.apiName)
+                        : [...hidden, p.apiName],
+                    )
+                  }
+                />
+                {p.displayName}
+              </label>
+            ))}
+          </PopoverContent>
+        </Popover>
+      </div>
       <DataTable
-        columns={buildColumns(objectView, onObjectsChanged)}
+        columns={buildColumns(
+          objectView,
+          onObjectsChanged,
+          hidden,
+          sort,
+          onSortChange,
+        )}
         rows={objects}
         rowKey={(object) => object.objectId}
         selectedKey={selectedObjectId}
@@ -141,11 +242,11 @@ export function ResultsTable({
       />
       <div className="flex flex-wrap items-center gap-2 rounded border bg-card px-3 py-1.5">
         <span className="font-mono text-[11px] text-muted-foreground">
-          현재 페이지 {objects.length}행
+          {pageIndex + 1}페이지 · {objects.length}행
         </span>
         {nextCursor ? (
           <span className="max-w-64 truncate font-mono text-[10px] text-muted-foreground">
-            next_cursor={nextCursor}
+            다음 결과가 있습니다
           </span>
         ) : (
           <span className="font-mono text-[10px] text-muted-foreground">
@@ -153,10 +254,15 @@ export function ResultsTable({
           </span>
         )}
         <div className="ml-auto flex items-center gap-1.5">
-          {hasPreviousPage ? (
-            <Button size="sm" variant="outline" onClick={onFirstPage}>
-              첫 페이지로
-            </Button>
+          {pageIndex > 0 ? (
+            <>
+              <Button size="sm" variant="outline" onClick={onPrevPage}>
+                이전 페이지
+              </Button>
+              <Button size="sm" variant="outline" onClick={onFirstPage}>
+                첫 페이지로
+              </Button>
+            </>
           ) : null}
           <Button
             size="sm"

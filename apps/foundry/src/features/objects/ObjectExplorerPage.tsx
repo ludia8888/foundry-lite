@@ -1,7 +1,3 @@
-import { useFoundryLiteProvidedObjectActionWorkspace } from "@foundry-lite/sdk/react";
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
-
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
@@ -10,219 +6,70 @@ import {
   isActiveOntologyMissingError,
 } from "@/components/shared/OntologyRequiredState";
 
-import { ActionBar, type ExploreViewTab } from "./components/ActionBar";
+import { ActionBar } from "./components/ActionBar";
+import { ComparisonBar } from "./components/ComparisonBar";
+import { ActionTargetPicker } from "./components/ActionTargetPicker";
+import { ShareExploration } from "./components/ShareExploration";
+import { defaultCharts } from "./lib/chart-series";
 import { ActionFormDialog } from "./components/ActionFormDialog";
 import { AggregatePanel } from "./components/AggregatePanel";
 import { ExplorationTabBar } from "./components/ExplorationTabBar";
 import { FilterChipBar } from "./components/FilterChipBar";
 import { ObjectDetailView } from "./components/ObjectDetailView";
 import { ObjectSetDialog } from "./components/ObjectSetDialog";
-import { ResultsRail, type SortSpec } from "./components/ResultsRail";
+import { ResultsRail } from "./components/ResultsRail";
 import { ResultsTable } from "./components/ResultsTable";
-import { useLiveObjects } from "./hooks/use-live-objects";
-import type { FoundryLiteOntologyActionView } from "@foundry-lite/sdk/react";
 import { downloadObjectsCsv } from "./lib/export-csv";
-import {
-  buildObjectFilter,
-  createExploration,
-  type Exploration,
-  type ExplorationSnapshot,
-  type FilterPill,
-  type LinkOrigin,
-  type ObjectRef,
-} from "./lib/explorer-model";
+import { parseObjectFilterToPills } from "./lib/explorer-model";
+import { useExplorerSession } from "./hooks/use-explorer-session";
 
-const PAGE_SIZE = 50;
-
-/** 필터/검색 변경 1건을 히스토리에 쌓아 undo/redo 가능한 새 탐색 상태를 만든다. */
-function withSnapshot(
-  exploration: Exploration,
-  snapshot: ExplorationSnapshot,
-): Exploration {
-  const history = [
-    ...exploration.history.slice(0, exploration.historyIndex + 1),
-    snapshot,
-  ];
-  return {
-    ...exploration,
-    pills: snapshot.pills,
-    search: snapshot.search,
-    history,
-    historyIndex: history.length - 1,
-  };
-}
-
-function atHistoryIndex(exploration: Exploration, index: number): Exploration {
-  const snapshot = exploration.history[index];
-  if (!snapshot) return exploration;
-  return {
-    ...exploration,
-    pills: snapshot.pills,
-    search: snapshot.search,
-    historyIndex: index,
-  };
-}
-
-/** Object Explorer / ObjectSet: 객체 탐색·필터·집계 + linked object + 액션 실행. */
 export default function ObjectExplorerPage() {
-  const [searchParams] = useSearchParams();
-  const [explorations, setExplorations] = useState<Exploration[]>([]);
-  const [activeExplorationId, setActiveExplorationId] = useState<string | null>(
-    null,
-  );
-  const [viewTab, setViewTab] = useState<ExploreViewTab>("explore");
-  const [sortByExplorationId, setSortByExplorationId] = useState<
-    Record<string, SortSpec | null>
-  >({});
-  const [pageCursor, setPageCursor] = useState<string | null>(null);
-  const [detailStack, setDetailStack] = useState<ObjectRef[]>([]);
-  const [isObjectSetOpen, setIsObjectSetOpen] = useState(false);
-  const [pendingAction, setPendingAction] =
-    useState<FoundryLiteOntologyActionView | null>(null);
-  const [isLive, setIsLive] = useState(false);
-  const [dataVersion, setDataVersion] = useState(0);
-  const [openedDeepLink, setOpenedDeepLink] = useState<string | null>(null);
-
-  const activeExploration =
-    explorations.find(
-      (exploration) => exploration.id === activeExplorationId,
-    ) ?? null;
-  const activeTypeName = activeExploration?.typeName ?? null;
-  const pills = activeExploration?.pills ?? [];
-  const appliedSearch = activeExploration?.search ?? "";
-  const sort = activeExplorationId
-    ? (sortByExplorationId[activeExplorationId] ?? null)
-    : null;
-
-  const where = useMemo(() => buildObjectFilter(pills), [pills]);
-  const orderBy = useMemo(
-    () =>
-      sort
-        ? [{ property: sort.property, direction: sort.direction }]
-        : undefined,
-    [sort],
-  );
-  const activeDetail = detailStack[detailStack.length - 1] ?? null;
-
-  const workspace = useFoundryLiteProvidedObjectActionWorkspace({
-    selectedObjectApiName: activeTypeName,
-    selectedObjectId: activeDetail?.objectId ?? null,
-    objectQuery: {
-      where,
-      orderBy,
-      pageSize: PAGE_SIZE,
-      pageToken: pageCursor,
-      search: appliedSearch || null,
-    },
-  });
-
-  useEffect(() => {
-    const objectType = searchParams.get("objectType");
-    const objectId = searchParams.get("objectId");
-    if (!objectType || !objectId || !workspace.objectViewsByApiName[objectType]) return;
-    const deepLink = `${objectType}/${objectId}`;
-    if (openedDeepLink === deepLink) return;
-    const exploration = createExploration(objectType);
-    setExplorations((current) => [...current, exploration]);
-    setActiveExplorationId(exploration.id);
-    setDetailStack([{ objectType, objectId }]);
-    setOpenedDeepLink(deepLink);
-  }, [openedDeepLink, searchParams, workspace.objectViewsByApiName]);
-  const activeView = activeTypeName
-    ? (workspace.objectViewsByApiName[activeTypeName] ?? null)
-    : null;
-  const objectQuery = workspace.objectQuery;
-
-  useEffect(() => {
-    if (explorations.length > 0 || workspace.objectViews.length === 0) return;
-    const first = createExploration(workspace.objectViews[0].apiName);
-    setExplorations([first]);
-    setActiveExplorationId(first.id);
-  }, [explorations.length, workspace.objectViews]);
-
-  const handleQueryChanged = () => {
-    setPageCursor(null);
-    setDetailStack([]);
-  };
-
-  const handleSelectExploration = (explorationId: string) => {
-    if (explorationId === activeExplorationId) return;
-    setActiveExplorationId(explorationId);
-    setIsLive(false);
-    handleQueryChanged();
-  };
-
-  const handleOpenExploration = (
-    typeName: string,
-    linkOrigin: LinkOrigin | null = null,
-  ) => {
-    const next = createExploration(typeName, linkOrigin);
-    setExplorations((previous) => [...previous, next]);
-    setActiveExplorationId(next.id);
-    setIsLive(false);
-    handleQueryChanged();
-  };
-
-  const handleCloseExploration = (explorationId: string) => {
-    const remaining = explorations.filter(
-      (exploration) => exploration.id !== explorationId,
-    );
-    setExplorations(remaining);
-    if (explorationId === activeExplorationId) {
-      setActiveExplorationId(remaining[0]?.id ?? null);
-      setIsLive(false);
-      handleQueryChanged();
-    }
-  };
-
-  const updateActiveExploration = (
-    updater: (exploration: Exploration) => Exploration,
-  ) => {
-    if (!activeExplorationId) return;
-    setExplorations((previous) =>
-      previous.map((exploration) =>
-        exploration.id === activeExplorationId
-          ? updater(exploration)
-          : exploration,
-      ),
-    );
-    handleQueryChanged();
-  };
-
-  const applySnapshot = (nextPills: FilterPill[], nextSearch: string) => {
-    updateActiveExploration((exploration) =>
-      withSnapshot(exploration, { pills: nextPills, search: nextSearch }),
-    );
-  };
-
-  const handleUndo = () => {
-    updateActiveExploration((exploration) =>
-      atHistoryIndex(exploration, exploration.historyIndex - 1),
-    );
-  };
-  const handleRedo = () => {
-    updateActiveExploration((exploration) =>
-      atHistoryIndex(exploration, exploration.historyIndex + 1),
-    );
-  };
-
-  const handleObjectsChanged = () => {
-    void workspace.reloadObjects();
-    setDataVersion((previous) => previous + 1);
-  };
-
-  const live = useLiveObjects(
-    activeTypeName,
-    where,
+  const {
+    actionTarget,
+    setActionTarget,
+    explorations,
+    activeExplorationId,
+    viewTab,
+    setViewTab,
+    setSortByExplorationId,
+    setPageCursor,
+    onPrevPage,
+    pageIndex,
+    detailStack,
+    setDetailStack,
+    isObjectSetOpen,
+    setIsObjectSetOpen,
+    pendingAction,
+    setPendingAction,
     isLive,
+    setIsLive,
+    dataVersion,
+    activeExploration,
+    pills,
+    appliedSearch,
+    sort,
+    activeDetail,
+    workspace,
+    activeView,
+    result,
+    objectQuery,
+    where,
+    compare,
+    handleSelectExploration,
+    handleOpenExploration,
+    openLink,
+    handleCloseExploration,
+    updateActiveExploration,
+    applySnapshot,
+    handleUndo,
+    handleRedo,
     handleObjectsChanged,
-  );
-  const liveSummary = isLive
-    ? `이벤트 ${live.eventCount} · 변경 ${live.changeCount}${
-        live.watermark !== null ? ` · wm=${live.watermark}` : ""
-      }`
-    : null;
-
+    live,
+    liveSummary,
+    changeComparison,
+    badLink,
+    setBadLink,
+  } = useExplorerSession();
   if (workspace.isLoading && !workspace.catalog) {
     return (
       <div className="p-4">
@@ -268,10 +115,18 @@ export default function ObjectExplorerPage() {
         activeExploration.linkOrigin.fromTypeName
       ] ?? null)
     : null;
-  const actionTarget = objectQuery.items[0] ?? null;
+  if (badLink)
+    return (
+      <div className="m-6 rounded border bg-white p-6 text-sm">
+        해당 객체 유형이나 공유 조건을 확인할 수 없습니다.{" "}
+        <a href="/objects" className="text-primary underline">
+          기본 탐색 열기
+        </a>
+      </div>
+    );
 
   return (
-    <div className="flex h-full min-h-0 min-w-[980px] flex-col">
+    <div className="flex h-full min-h-0 min-w-0 overflow-x-auto flex-col">
       <ExplorationTabBar
         objectViews={workspace.objectViews}
         explorations={explorations}
@@ -282,6 +137,22 @@ export default function ObjectExplorerPage() {
         onOpenObjectSets={() => setIsObjectSetOpen(true)}
       />
       <FilterChipBar
+        key={activeExplorationId}
+        share={
+          activeExploration ? (
+            <ShareExploration current={activeExploration} />
+          ) : null
+        }
+        savedName={activeExploration?.savedScope?.name}
+        onClearScope={() =>
+          updateActiveExploration((current) => ({
+            ...current,
+            savedScope: undefined,
+          }))
+        }
+        onHome={() => {
+          if (activeView) handleOpenExploration(activeView.apiName);
+        }}
         objectView={activeView}
         explorationName={explorationName}
         linkOrigin={activeExploration?.linkOrigin ?? null}
@@ -299,12 +170,23 @@ export default function ObjectExplorerPage() {
         onApplySearch={(text) => applySnapshot(pills, text)}
         onOpenOrigin={(typeName) => {
           const existing = explorations.find(
-            (exploration) => exploration.typeName === typeName,
+            (exploration) =>
+              exploration.id === activeExploration?.linkOrigin?.originId,
           );
           if (existing) handleSelectExploration(existing.id);
-          else handleOpenExploration(typeName);
+          else if (activeExploration?.linkOrigin) {
+            const { sourceFilter } = activeExploration.linkOrigin;
+            if (!sourceFilter) handleOpenExploration(typeName);
+            else {
+              const restored = parseObjectFilterToPills(sourceFilter);
+              if (restored) handleOpenExploration(typeName, null, restored);
+              else setBadLink(true);
+            }
+          }
         }}
-        onOpenSaveObjectSet={() => setIsObjectSetOpen(true)}
+        onOpenSaveObjectSet={() => {
+          if (result.ready) setIsObjectSetOpen(true);
+        }}
       />
       {activeDetail ? (
         <ObjectDetailView
@@ -322,8 +204,35 @@ export default function ObjectExplorerPage() {
         />
       ) : (
         <>
+          {activeView && activeExploration && (
+            <ComparisonBar
+              key={activeExploration.id}
+              view={activeView}
+              current={activeExploration}
+              leftCount={result.left.data}
+              rightCount={result.right.data}
+              onChange={changeComparison}
+            />
+          )}
           <ActionBar
-            resultCount={objectQuery.items.length}
+            isCustomized={activeExploration?.charts !== undefined}
+            onLayout={(mode) => {
+              if (activeView)
+                updateActiveExploration((current) => ({
+                  ...current,
+                  charts:
+                    mode === "default"
+                      ? undefined
+                      : (
+                          current.charts ??
+                          defaultCharts(
+                            activeView,
+                            workspace.objectViewsByApiName,
+                          )
+                        ).map((c) => ({ ...c, wide: mode === "one" })),
+                }));
+            }}
+            resultCount={result.total}
             viewTab={viewTab}
             onViewTabChange={setViewTab}
             canUndo={(activeExploration?.historyIndex ?? 0) > 0}
@@ -336,7 +245,7 @@ export default function ObjectExplorerPage() {
             onRedo={handleRedo}
             actions={activeView?.actions ?? []}
             onRunAction={(action) => {
-              if (!actionTarget) return;
+              setActionTarget(null);
               setPendingAction(action);
             }}
             onExportCsv={() => {
@@ -352,24 +261,77 @@ export default function ObjectExplorerPage() {
           {live.error ? (
             <ErrorState error={live.error} className="m-3 mb-0" />
           ) : null}
-          {!activeView ? (
+          {result.left.error && (
+            <ErrorState
+              error={result.left.error}
+              onRetry={result.left.reload}
+              className="m-3"
+            />
+          )}
+          {result.right.error && (
+            <ErrorState
+              error={result.right.error}
+              onRetry={result.right.reload}
+              className="m-3"
+            />
+          )}
+          {result.issue?.error ? (
+            <ErrorState
+              error={result.issue.error}
+              onRetry={result.issue.reload}
+              className="m-3"
+            />
+          ) : !activeView || !result.ready ? (
             <div className="p-4">
               <LoadingState rowCount={6} />
             </div>
           ) : viewTab === "explore" ? (
             <div className="min-h-0 flex-1 overflow-auto bg-[#f6f8fa]">
-              <div className="mx-auto flex max-w-[1330px] items-start gap-4 px-4 py-4">
-                <div className="min-w-0 flex-1">
+              <div className="mx-auto flex max-w-[1500px] flex-col items-start gap-3 p-3 lg:flex-row">
+                <div className="w-full min-w-0 flex-1">
                   <AggregatePanel
                     objectView={activeView}
                     objectViewsByApiName={workspace.objectViewsByApiName}
-                    objects={objectQuery.items}
-                    pageSize={PAGE_SIZE}
-                    where={where}
+                    primary={result.primary}
+                    secondary={result.secondary}
+                    color={compare?.color}
+                    charts={activeExploration?.charts}
+                    onChange={(charts) =>
+                      updateActiveExploration((current) => ({
+                        ...current,
+                        charts,
+                      }))
+                    }
+                    onLink={openLink}
+                    onAdd={(added) =>
+                      applySnapshot(
+                        [
+                          ...pills.filter(
+                            (p) =>
+                              !added.some(
+                                (a) =>
+                                  a.property === p.property &&
+                                  a.op === p.op &&
+                                  a.value === p.value,
+                              ),
+                          ),
+                          ...added,
+                        ],
+                        appliedSearch,
+                      )
+                    }
                     dataVersion={dataVersion}
                   />
                 </div>
                 <ResultsRail
+                  resultCount={result.total}
+                  color={
+                    compare
+                      ? compare.side === "primary"
+                        ? "#377CB8"
+                        : compare.color
+                      : undefined
+                  }
                   objectView={activeView}
                   objects={objectQuery.items}
                   isLoading={objectQuery.isLoading}
@@ -388,10 +350,7 @@ export default function ObjectExplorerPage() {
                   onOpenObject={(ref) => setDetailStack([ref])}
                   onShowAllResults={() => setViewTab("results")}
                   onOpenLinkedType={(typeName, linkApiName) =>
-                    handleOpenExploration(typeName, {
-                      fromTypeName: activeView.apiName,
-                      linkApiName,
-                    })
+                    openLink(typeName, linkApiName, where)
                   }
                 />
               </div>
@@ -406,7 +365,19 @@ export default function ObjectExplorerPage() {
                 onRetry={handleObjectsChanged}
                 selectedObjectId={null}
                 nextCursor={objectQuery.nextCursor}
-                hasPreviousPage={pageCursor !== null}
+                key={activeExplorationId}
+                pageIndex={pageIndex}
+                onPrevPage={onPrevPage}
+                total={result.total}
+                sort={sort}
+                onSortChange={(nextSort) => {
+                  if (activeExplorationId)
+                    setSortByExplorationId((p) => ({
+                      ...p,
+                      [activeExplorationId]: nextSort,
+                    }));
+                  setPageCursor(null);
+                }}
                 onNextPage={() => setPageCursor(objectQuery.nextCursor)}
                 onFirstPage={() => setPageCursor(null)}
                 onOpenObject={(ref) => setDetailStack([ref])}
@@ -423,14 +394,30 @@ export default function ObjectExplorerPage() {
         objects={objectQuery.items}
         isOpen={isObjectSetOpen}
         onOpenChange={setIsObjectSetOpen}
+        onOpenScope={(scope) => {
+          if (activeView)
+            handleOpenExploration(activeView.apiName, null, [], scope);
+        }}
         onApplyPills={(nextPills) => applySnapshot(nextPills, appliedSearch)}
       />
+      {pendingAction && !actionTarget && (
+        <ActionTargetPicker
+          view={activeView}
+          action={pendingAction.displayName}
+          objects={objectQuery.items}
+          onClose={() => setPendingAction(null)}
+          onSelect={setActionTarget}
+        />
+      )}
       <ActionFormDialog
         actionView={pendingAction}
         targetObject={actionTarget}
-        isOpen={pendingAction !== null}
+        isOpen={pendingAction !== null && actionTarget !== null}
         onOpenChange={(isOpen) => {
-          if (!isOpen) setPendingAction(null);
+          if (!isOpen) {
+            setPendingAction(null);
+            setActionTarget(null);
+          }
         }}
         onApplied={handleObjectsChanged}
       />

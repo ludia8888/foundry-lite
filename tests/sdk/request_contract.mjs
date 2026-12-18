@@ -457,6 +457,23 @@ await expectSdkCall("datasets.list", () => client.datasets.list(), {
 await expectSdkCall("datasets.preview", () => client.datasets.preview("clean space", "orders/daily", { limit: 25 }), {
   path: "/api/datasets/clean%20space/orders%2Fdaily/preview?limit=25",
 });
+await expectSdkCall("datasets.preview", () => client.datasets.preview("clean", "orders", { version: "v/1" }), {
+  path: "/api/datasets/clean/orders/preview?version=v%2F1",
+});
+const datasetExploration = {
+  version: "v/1",
+  filters: [{ column: "amount", operator: "gte", value: 3 }],
+  sort: { column: "amount", direction: "desc" },
+  profile: "amount",
+  limit: 100,
+  offset: 2,
+};
+await expectSdkCall("datasets.explore", () => client.datasets.explore("clean space", "orders/daily", datasetExploration), {
+  path: "/api/datasets/clean%20space/orders%2Fdaily/explore",
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: datasetExploration,
+});
 await expectSdkCall("datasets.versions", () => client.datasets.versions("clean", "orders"), {
   path: "/api/datasets/clean/orders/versions",
 });
@@ -2387,6 +2404,13 @@ await expectSdkCall("virtual-tables.schema-drift", () => client.virtualTables.sc
 await expectSdkCall("virtual-tables.delete", () => client.virtualTables.delete("vt/1"), {
   path: "/api/virtual-tables/vt%2F1",
   method: "DELETE",
+});
+const traversal = {fromObjectType:"Customer",linkTypes:["OrderCustomer"],filter:{property:"region",op:"eq",value:"EU"}};
+await expectSdkCall("object-sets.search-around", () => client.objectSets.searchAround(traversal), {
+  path: "/api/object-sets/search-around",
+  method:"POST",
+  headers: {"Content-Type":"application/json"},
+  body:traversal,
 });
 await expectSdkCall("object-sets.list", () => client.objectSets.list({ objectType: "Order Item" }), {
   path: "/api/object-sets?objectType=Order%20Item",

@@ -29,6 +29,10 @@ def _client_type_lines(surface: SdkClientSurface) -> list[str]:
             "    aggregate(namespace: string, name: string, payload: DatasetAggregateRequest): "
             "Promise<DatasetAggregationResult>;"
         ),
+        (
+            "    explore(namespace: string, name: string, payload: DatasetExplorationQuery): "
+            "Promise<DatasetExplorationResult>;"
+        ),
         "    qualityChecks: {",
         ("      list(namespace: string, name: string): Promise<DatasetQualityContractCheckList>;"),
         (
@@ -636,6 +640,7 @@ def _client_type_lines(surface: SdkClientSurface) -> list[str]:
             "    list(filters?: { objectType?: string }): Promise<ObjectSetQueryResult>;",
             "    create(payload: ObjectSetCreateRequest): Promise<ObjectSetPayload>;",
             "    get(id: string): Promise<ObjectSetPayload>;",
+            "    searchAround(payload: SearchAroundRequest): Promise<LinkedObjectSet>;",
             "  };",
             "  materializations: {",
             "    run(apiName: string): Promise<MaterializationRunResult>;",
@@ -2085,6 +2090,7 @@ def _client_runtime_lines(surface: SdkClientSurface) -> list[str]:
         "        ),",
         "      preview: (namespace: string, name: string, options: DatasetPreviewOptions = {}) => {",
         "        const params = new URLSearchParams();",
+        "        if (options.version !== undefined) params.set('version', options.version);",
         "        if (options.limit !== undefined) params.set('limit', String(options.limit));",
         "        const suffix = params.toString() ? `?${params.toString()}` : '';",
         "        return request<TabularRow[]>(",
@@ -2102,6 +2108,15 @@ def _client_runtime_lines(surface: SdkClientSurface) -> list[str]:
         "      aggregate: (namespace: string, name: string, payload: DatasetAggregateRequest) =>",
         "        request<DatasetAggregationResult>(",
         "          `/api/datasets/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}/aggregate`,",
+        "          {",
+        '            method: "POST",',
+        '            headers: { "Content-Type": "application/json" },',
+        "            body: JSON.stringify(payload),",
+        "          },",
+        "        ),",
+        "      explore: (namespace: string, name: string, payload: DatasetExplorationQuery) =>",
+        "        request<DatasetExplorationResult>(",
+        "          `/api/datasets/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}/explore`,",
         "          {",
         '            method: "POST",',
         '            headers: { "Content-Type": "application/json" },',
@@ -3902,6 +3917,12 @@ def _client_runtime_lines(surface: SdkClientSurface) -> list[str]:
         '        headers: { "Content-Type": "application/json" },',
         "        body: JSON.stringify(payload),",
         "      }),",
+        "      searchAround: (payload: SearchAroundRequest) =>",
+        "        request<LinkedObjectSet>(`/api/object-sets/search-around`, {",
+        '          method: "POST",',
+        '          headers: { "Content-Type": "application/json" },',
+        "          body: JSON.stringify(payload),",
+        "        }),",
         "      get: (id: string) => request<ObjectSetPayload>(`/api/object-sets/${encodeURIComponent(id)}`),",
         "    },",
         "    materializations: {",

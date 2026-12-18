@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 export interface DataTableColumn<T> {
   key: string;
-  header: string;
+  header: ReactNode;
   className?: string;
   isMono?: boolean;
   render: (row: T) => ReactNode;

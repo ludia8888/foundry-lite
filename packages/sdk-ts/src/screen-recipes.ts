@@ -837,6 +837,7 @@ export function createDatasetExplorerRecipe(
       client.datasets.versions(selection.namespace, selection.name),
     preview: (selection: DatasetExplorerSelection) =>
       client.datasets.preview(selection.namespace, selection.name, {
+        ...(selection.version ? { version: selection.version } : {}),
         limit: selection.previewLimit ?? 100,
       }),
     inspect: (selection: DatasetExplorerSelection) =>

@@ -4,7 +4,10 @@ import {
   type OsdkActionPayload,
   type OsdkActionType,
 } from "@foundry-lite/sdk";
-import { foundryLiteActionInputType, foundryLiteActionInputValue } from "@foundry-lite/sdk/action-values";
+import {
+  foundryLiteActionInputType,
+  foundryLiteActionInputValue,
+} from "@foundry-lite/sdk/action-values";
 import {
   foundryLiteActionFormView,
   useFoundryLiteMutation,
@@ -31,6 +34,7 @@ type InlineApplyRequest = {
 
 interface InlineActionCellProps {
   actionView: FoundryLiteOntologyActionView;
+  choices: FoundryLiteOntologyActionView[];
   binding: InlineActionBinding;
   object: GenericObject;
   property: FoundryLiteOntologyPropertyView;
@@ -56,18 +60,28 @@ export function inlineActionBinding(
 }
 
 export function InlineActionCell({
-  actionView,
-  binding,
+  actionView: defaultView,
+  choices,
+  binding: defaultBinding,
   object,
   property,
   children,
   onApplied,
 }: InlineActionCellProps) {
+  const [selection, setSelection] = useState("");
+  const actionView =
+    choices.find((item) => item.apiName === selection) ?? defaultView;
+  const binding = inlineActionBinding(actionView) ?? defaultBinding;
+  const needsSelection =
+    choices.length > 1 && !choices.some((item) => item.apiName === selection);
   const osdk = useFoundryLiteOsdkClient();
   const [isEditing, setIsEditing] = useState(false);
-  const [draft, setDraft] = useState(() => draftValue(object.properties[property.apiName]));
+  const [draft, setDraft] = useState(() =>
+    draftValue(object.properties[property.apiName]),
+  );
   const mutation = useFoundryLiteMutation(
-    (request: InlineApplyRequest) => osdk(request.actionType).applyAction(request.payload),
+    (request: InlineApplyRequest) =>
+      osdk(request.actionType).applyAction(request.payload),
     {
       onSuccess: () => {
         setIsEditing(false);
@@ -84,13 +98,17 @@ export function InlineActionCell({
   };
   const save = (event: MouseEvent) => {
     stop(event);
+    if (needsSelection || mutation.isRunning) return;
     const request = inlineApplyRequest(actionView, binding, object, draft);
     if (request) void mutation.execute(request);
   };
 
   if (!isEditing) {
     return (
-      <div className="group/inline flex min-w-24 items-center gap-1" onClick={stop}>
+      <div
+        className="group/inline flex min-w-24 items-center gap-1"
+        onClick={stop}
+      >
         <span className="min-w-0 flex-1 truncate">{children}</span>
         <Button
           type="button"
@@ -102,6 +120,7 @@ export function InlineActionCell({
           onClick={(event) => {
             stop(event);
             setDraft(draftValue(object.properties[property.apiName]));
+            setSelection("");
             setIsEditing(true);
           }}
         >
@@ -113,6 +132,24 @@ export function InlineActionCell({
 
   return (
     <div className="flex min-w-56 items-center gap-1" onClick={stop}>
+      {choices.length > 1 && (
+        <select
+          aria-label={property.displayName + " 편집 액션"}
+          className="h-7 max-w-56 rounded border px-1 text-xs"
+          value={selection}
+          disabled={mutation.isRunning}
+          onChange={(e) => setSelection(e.target.value)}
+        >
+          <option value="" disabled>
+            편집 액션 선택
+          </option>
+          {choices.map((option) => (
+            <option key={option.apiName} value={option.apiName}>
+              {option.displayName} · {option.apiName}
+            </option>
+          ))}
+        </select>
+      )}
       <InlineValueInput
         ariaLabel={`${property.displayName} 새 값`}
         parameterType={binding.parameterType}
@@ -125,7 +162,7 @@ export function InlineActionCell({
         variant="outline"
         className="size-7"
         aria-label={`인라인 저장: ${property.displayName} · ${object.objectId}`}
-        disabled={mutation.isRunning}
+        disabled={needsSelection || mutation.isRunning}
         onClick={save}
       >
         <Check className="size-3" />
@@ -142,7 +179,10 @@ export function InlineActionCell({
         <X className="size-3" />
       </Button>
       {mutation.error ? (
-        <span className="max-w-40 truncate text-[10px] text-destructive" title={mutation.error.message}>
+        <span
+          className="max-w-40 truncate text-[10px] text-destructive"
+          title={mutation.error.message}
+        >
           {mutation.error.code} · 새로고침 후 재시도
         </span>
       ) : null}
@@ -195,7 +235,9 @@ function inlineApplyRequest(
 ): InlineApplyRequest | null {
   const form = foundryLiteActionFormView(actionView, {
     targetObject: object,
-    params: { [binding.parameterApiName]: typedDraft(draft, binding.parameterType) },
+    params: {
+      [binding.parameterApiName]: typedDraft(draft, binding.parameterType),
+    },
     idempotencyKey: createIdempotencyKey(actionView.apiName, object.objectId),
     requireIdempotencyKey: true,
   });

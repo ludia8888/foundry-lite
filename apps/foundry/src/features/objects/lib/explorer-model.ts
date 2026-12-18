@@ -77,12 +77,37 @@ export function pillLabelParts(pill: FilterPill): PillLabelParts {
 export type LinkOrigin = {
   fromTypeName: string;
   linkApiName: string;
+  originId: string;
+  sourceFilter?: ObjectFilter;
 };
 
 /** 필터 undo/redo 히스토리 1스냅샷. */
 export type ExplorationSnapshot = {
   pills: FilterPill[];
   search: string;
+};
+
+export type ComparisonSpec = {
+  base: ExplorationSnapshot;
+  target:
+    | { kind: "all" }
+    | { kind: "saved"; id: string; name: string }
+    | { kind: "condition"; pill: FilterPill };
+  color: string;
+  side: "primary" | "secondary";
+};
+
+export type SavedScope = { id: string; name: string };
+
+export type ChartSpec = {
+  id: string;
+  kind: "bar" | "distribution" | "linked";
+  property: string;
+  link?: string;
+  target?: string;
+  stackBy?: string;
+  metric?: string;
+  wide: boolean;
 };
 
 /** 브라우저식 탐색 탭 1개: 타입·필터·검색·정렬을 독립 유지한다. */
@@ -94,6 +119,9 @@ export type Exploration = {
   history: ExplorationSnapshot[];
   historyIndex: number;
   linkOrigin: LinkOrigin | null;
+  comparison?: ComparisonSpec;
+  savedScope?: SavedScope;
+  charts?: ChartSpec[];
 };
 
 export function createExplorationId(): string {
@@ -154,7 +182,17 @@ export function groupableProperties(
 ): FoundryLiteOntologyPropertyView[] {
   return (objectView?.properties ?? []).filter(
     (property) =>
-      !property.isPrimaryKey && !isNumericDataType(property.dataType),
+      !property.isPrimaryKey &&
+      !isNumericDataType(property.dataType) &&
+      ![
+        "struct",
+        "array",
+        "map",
+        "object",
+        "vector",
+        "geopoint",
+        "geoshape",
+      ].includes(property.dataType.toLowerCase()),
   );
 }
 
@@ -163,6 +201,7 @@ function coercePillValue(pill: FilterPill): unknown {
     const numeric = Number(pill.value);
     return Number.isNaN(numeric) ? pill.value : numeric;
   }
+  if (pill.dataType.toLowerCase() === "boolean") return pill.value === "true";
   return pill.value;
 }
 
@@ -215,7 +254,7 @@ export function parseObjectFilterToPills(filter: unknown): FilterPill[] | null {
       property: node.property,
       op: node.op,
       value: String(node.value),
-      dataType: typeof node.value === "number" ? "double" : "string",
+      dataType: typeof node.value === "number" ? "double" : typeof node.value,
     });
   }
   return pills;

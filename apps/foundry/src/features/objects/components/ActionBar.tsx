@@ -25,7 +25,9 @@ import { cn } from "@/lib/utils";
 export type ExploreViewTab = "explore" | "results";
 
 interface ActionBarProps {
-  resultCount: number;
+  resultCount: number | null;
+  onLayout: (mode: "default" | "one" | "two") => void;
+  isCustomized: boolean;
   viewTab: ExploreViewTab;
   onViewTabChange: (tab: ExploreViewTab) => void;
   canUndo: boolean;
@@ -62,6 +64,8 @@ function OutlineMenuButton({
 /** 액션 바 (3행): undo/redo + 레이아웃 + 결과 카운트 필 + 탐색/결과 탭 + 액션·열기·내보내기. */
 export function ActionBar({
   resultCount,
+  onLayout,
+  isCustomized,
   viewTab,
   onViewTabChange,
   canUndo,
@@ -106,22 +110,33 @@ export function ActionBar({
             className="flex h-8 items-center gap-1.5 rounded px-2 text-[13px] text-[#1c2127] hover:bg-[#f0f3f5]"
           >
             <LayoutGrid className="size-4 text-[#5f6b7c]" />
-            레이아웃: <span className="font-semibold">기본</span>
+            레이아웃{" "}
+            <span className="font-semibold">
+              {isCustomized ? "사용자 지정" : "기본"}
+            </span>
             <ChevronDown className="size-3.5 text-[#5f6b7c]" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           <DropdownMenuLabel className="text-xs">레이아웃</DropdownMenuLabel>
-          <DropdownMenuItem disabled className="text-xs">
-            커스텀 레이아웃 · 준비 중
+          <DropdownMenuItem onSelect={() => onLayout("one")}>
+            한 열로 정렬
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onLayout("two")}>
+            두 열로 정렬
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onLayout("default")}>
+            기본 차트 복원
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <span className="mx-1 h-5 w-px bg-[#d5dce1]" />
       <span className="flex h-7 items-center rounded border border-[#accdea] bg-[#edf4fa] px-3 text-[13px] font-semibold text-[#215db0]">
-        {resultCount}개 결과
+        {resultCount == null
+          ? "집계 중"
+          : resultCount.toLocaleString("ko-KR") + "개 결과"}
       </span>
-      <div className="pointer-events-none absolute inset-x-0 flex h-full items-stretch justify-center gap-5">
+      <div className="pointer-events-none flex h-full flex-1 items-stretch justify-center gap-5">
         {(
           [
             { id: "explore", label: "탐색", icon: BarChart3 },
@@ -181,7 +196,7 @@ export function ActionBar({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuLabel className="text-xs">
-              객체 타입 액션
+              액션을 선택한 다음 대상 객체를 지정하세요
             </DropdownMenuLabel>
             {actions.length === 0 ? (
               <DropdownMenuItem disabled className="text-xs">
@@ -191,7 +206,7 @@ export function ActionBar({
               actions.map((action) => (
                 <DropdownMenuItem
                   key={action.apiName}
-                  disabled={!action.isEnabled}
+                  disabled={!action.isEnabled || !canExport}
                   className="text-xs"
                   onSelect={() => onRunAction(action)}
                 >
@@ -200,19 +215,6 @@ export function ActionBar({
                 </DropdownMenuItem>
               ))
             )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <OutlineMenuButton label="다음에서 열기" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled className="text-xs">
-              Quiver에서 열기 · 준비 중
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled className="text-xs">
-              Workshop에서 열기 · 준비 중
-            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <DropdownMenu>
@@ -226,9 +228,6 @@ export function ActionBar({
               onSelect={onExportCsv}
             >
               CSV 다운로드 (현재 페이지)
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled className="text-xs">
-              Excel 내보내기 · 준비 중
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

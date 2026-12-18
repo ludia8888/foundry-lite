@@ -18,6 +18,7 @@ from foundry_lite.application.ports import (
     DatasetVersionRow,
     TabularRow,
 )
+from foundry_lite.application.ports.compute_adapter import DatasetExplorationResult
 from foundry_lite.domain.errors import FoundryLiteError
 
 from foundry_lite_api import runtime
@@ -29,6 +30,7 @@ from foundry_lite_api.schemas import (
     DatasetQualityContractCheckUpdateRequest,
     DatasetQualityContractVersionCreateRequest,
 )
+from foundry_lite_api.schemas_dataset_preview import ExploreDatasetRequest
 
 router = APIRouter()
 
@@ -42,9 +44,23 @@ def list_datasets(request: Request) -> list[DatasetRow]:
 
 
 @router.get("/api/datasets/{namespace}/{name}/preview")
-def preview_dataset(request: Request, namespace: str, name: str, limit: int = 100) -> list[TabularRow]:
+def preview_dataset(
+    request: Request, namespace: str, name: str, limit: int = 100, version: str = "latest"
+) -> list[TabularRow]:
     try:
-        return runtime.foundry.datasets.preview(f"{namespace}.{name}", limit=limit, ctx=_ctx(request))
+        return runtime.foundry.datasets.preview(f"{namespace}.{name}", limit=limit, version=version, ctx=_ctx(request))
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.post("/api/datasets/{namespace}/{name}/explore")
+def explore_dataset(
+    request: Request, namespace: str, name: str, payload: ExploreDatasetRequest
+) -> DatasetExplorationResult:
+    try:
+        return runtime.foundry.datasets.explore(
+            f"{namespace}.{name}", payload.as_query(), version=payload.version, ctx=_ctx(request)
+        )
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
 

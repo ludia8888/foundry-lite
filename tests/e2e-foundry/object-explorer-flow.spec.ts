@@ -57,18 +57,27 @@ async function apiGet<T>(page: Page, path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function activateInlineAction(page: Page, suffix: string): Promise<string> {
+async function activateInlineAction(
+  page: Page,
+  suffix: string,
+): Promise<string> {
   const actionApiName = `InlineOperatorNote${suffix}`;
-  const branchResponse = await page.request.post(`${API_BASE_URL}/api/ontology/branches`, {
-    headers: {
-      ...DEMO_HEADERS,
-      "Content-Type": "application/json",
-      "Idempotency-Key": `inline-branch-${suffix}`,
+  const branchResponse = await page.request.post(
+    `${API_BASE_URL}/api/ontology/branches`,
+    {
+      headers: {
+        ...DEMO_HEADERS,
+        "Content-Type": "application/json",
+        "Idempotency-Key": `inline-branch-${suffix}`,
+      },
+      data: { name: `inline-edit-${suffix}` },
     },
-    data: { name: `inline-edit-${suffix}` },
-  });
+  );
   expect(branchResponse.ok()).toBe(true);
-  const branch = (await branchResponse.json()) as { id: string; contentFingerprint: string };
+  const branch = (await branchResponse.json()) as {
+    id: string;
+    contentFingerprint: string;
+  };
   const actionResponse = await page.request.post(
     `${API_BASE_URL}/api/ontology/branches/${encodeURIComponent(branch.id)}/action-types`,
     {
@@ -180,7 +189,9 @@ test("Object Explorer filters, aggregates, opens detail, and traverses linked ob
     page,
     "/api/objects/Order/O-1001/links/OrderCustomer",
   );
-  const linkedCustomer = links.find((link) => link.to.objectType === "Customer");
+  const linkedCustomer = links.find(
+    (link) => link.to.objectType === "Customer",
+  );
   expect(linkedCustomer, "Order O-1001 should link to a Customer").toBeTruthy();
 
   await page.goto("/objects");
@@ -220,7 +231,9 @@ test("Object Explorer filters, aggregates, opens detail, and traverses linked ob
 
   await page
     .getByRole("button", {
-      name: String(linkedCustomer!.to.properties.name ?? linkedCustomer!.to.objectId),
+      name: String(
+        linkedCustomer!.to.properties.name ?? linkedCustomer!.to.objectId,
+      ),
     })
     .click();
   await expect(page.locator("body")).toContainText(
@@ -232,13 +245,18 @@ test("Object Explorer filters, aggregates, opens detail, and traverses linked ob
   await expect(page.locator("body")).toContainText("O-1001");
 });
 
-test("Object Explorer inline edit executes only a compiler-approved Action", async ({ page }) => {
+test("Object Explorer inline edit executes only a compiler-approved Action", async ({
+  page,
+}) => {
   const suffix = `${Date.now()}${Math.random().toString(16).slice(2, 6)}`;
   const actionApiName = await activateInlineAction(page, suffix);
   const target = await apiGet<GenericObject>(page, "/api/objects/Order/O-1001");
   const nextNote = `inline-${suffix}`;
   const catalog = await apiGet<{
-    objectTypes: Array<{ apiName: string; actions: Array<Record<string, unknown>> }>;
+    objectTypes: Array<{
+      apiName: string;
+      actions: Array<Record<string, unknown>>;
+    }>;
   }>(page, "/api/ontology/catalog");
   const activeAction = catalog.objectTypes
     .find((item) => item.apiName === "Order")
@@ -277,21 +295,58 @@ test("Object Explorer inline edit executes only a compiler-approved Action", asy
     name: `인라인 편집: operatorNote · ${target.objectId}`,
   });
   await expect(editButton).toBeVisible();
-  await expect(editButton).toHaveAttribute("title", "운영 메모 인라인 편집 Action으로 편집");
+  await expect(editButton).toHaveAttribute(
+    "title",
+    "운영 메모 인라인 편집 Action으로 편집",
+  );
   await editButton.click();
-  await page.getByRole("textbox", { name: "operatorNote 새 값" }).fill(nextNote);
+  const available =
+    activeAction &&
+    catalog.objectTypes
+      .find((item) => item.apiName === "Order")
+      ?.actions.filter((action) => {
+        const schema = action.parameterSchema as
+          | Record<string, { isEligible: boolean; propertyApiName: string }>
+          | undefined;
+        const binding = schema?.["x-foundry-inline-eligibility"];
+        return (
+          action.enabled &&
+          binding?.isEligible &&
+          binding.propertyApiName === "operatorNote"
+        );
+      });
+  if (available && available.length > 1) {
+    await expect(
+      page.getByRole("button", {
+        name: `인라인 저장: operatorNote · ${target.objectId}`,
+      }),
+    ).toBeDisabled();
+    await page.getByLabel("operatorNote 편집 액션").selectOption(actionApiName);
+  }
+  await page
+    .getByRole("textbox", { name: "operatorNote 새 값" })
+    .fill(nextNote);
 
   const applyResponse = page.waitForResponse(
     (response) =>
-      response.url().endsWith(`/api/actions/${encodeURIComponent(actionApiName)}/apply`) &&
+      response
+        .url()
+        .endsWith(`/api/actions/${encodeURIComponent(actionApiName)}/apply`) &&
       response.request().method() === "POST",
   );
-  await page.getByRole("button", { name: `인라인 저장: operatorNote · ${target.objectId}` }).click();
+  await page
+    .getByRole("button", {
+      name: `인라인 저장: operatorNote · ${target.objectId}`,
+    })
+    .click();
   expect((await applyResponse).ok()).toBe(true);
 
   await expect
     .poll(async () => {
-      const object = await apiGet<GenericObject>(page, `/api/objects/Order/${target.objectId}`);
+      const object = await apiGet<GenericObject>(
+        page,
+        `/api/objects/Order/${target.objectId}`,
+      );
       return object.properties.operatorNote;
     })
     .toBe(nextNote);

@@ -9,6 +9,10 @@ import pytest
 from foundry_lite.application.ports import ComputeAdapter
 from foundry_lite.application.ports.adapter_failure import AdapterError
 from foundry_lite.application.ports.compute_adapter import (
+    DatasetExplorationPlan,
+    DatasetExplorationQuery,
+    PreviewFilter,
+    PreviewSort,
     PythonTransformPlan,
     SqlTransformPlan,
     TransformExecutionResult,
@@ -50,6 +54,44 @@ def test_compute_adapter_contract_csv_parquet_preview_inspect_and_rows(
     assert stats.row_count == 2
     assert stats.schema_json["primary_key"] == ["order_id"]
     assert stats.schema_json["columns"][0]["nullable"] is False
+
+
+def test_exploration_across_files_keeps_ties_stable_and_treats_values_as_literals(
+    adapter: ComputeAdapter, tmp_path: Path
+) -> None:
+    paths = [tmp_path / f"part-{i}.parquet" for i in range(2)]
+    for i, path in enumerate(paths):
+        pq.write_table(pa.table({"a.b": [i, i + 5], "region": ["O'Hare", None]}), path)
+    plan = DatasetExplorationPlan(
+        DatasetExplorationQuery(
+            filters=(PreviewFilter("region", "contains", "'"),),
+            sort=PreviewSort("region", "desc"),
+            profile="a.b",
+            offset=1,
+            limit=1,
+        ),
+        is_numeric_profile=True,
+    )
+    page = adapter.explore_parquet(paths, plan)
+    assert page["rowCount"] == 4 and page["filteredRowCount"] == 2
+    assert page["rows"] == [{"a.b": 1, "region": "O'Hare"}]
+    assert page["profile"] and page["profile"]["mean"] == 0.5
+    assert adapter.explore_parquet([], plan)["rows"] == []
+
+
+def test_exploration_represents_non_finite_values_without_breaking_json(
+    adapter: ComputeAdapter, tmp_path: Path
+) -> None:
+    import json
+
+    path = tmp_path / "measurements.parquet"
+    pq.write_table(pa.table({"x": [float("nan"), float("inf"), 1.0, None]}), path)
+    plan = DatasetExplorationPlan(DatasetExplorationQuery(profile="x"), is_numeric_profile=True)
+    result = adapter.explore_parquet([path], plan)
+    assert json.dumps(result, allow_nan=False)
+    assert [row["x"] for row in result["rows"]] == ["nan", "inf", 1.0, None]
+    assert result["profile"] and result["profile"]["nullCount"] == 1
+    assert result["profile"]["mean"] is None
 
 
 def test_csv_primary_key_preserves_leading_zeroes(

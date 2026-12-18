@@ -123,6 +123,14 @@ def transient_search_around_row(
     )
 
 
+def require_matching_result_type(declared: str, resolved: str) -> None:
+    if resolved != declared:
+        raise ValidationFailed(
+            "search-around result type does not match the stored object type",
+            details={"declared": declared, "resolved": resolved},
+        )
+
+
 def search_around_payload(
     result_type: str,
     from_object_type_api_name: str,

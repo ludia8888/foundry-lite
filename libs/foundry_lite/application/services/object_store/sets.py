@@ -35,6 +35,7 @@ from foundry_lite.application.services.object_store.set_protocols import (
 )
 from foundry_lite.application.services.object_store.set_rows import object_type_by_id
 from foundry_lite.application.services.object_store.set_search_around import (
+    require_matching_result_type,
     require_search_around_link_reads,
     resolve_search_around_result_type,
     search_around_parts,
@@ -56,7 +57,7 @@ from foundry_lite.application.services.object_store.set_validation import (
 )
 from foundry_lite.application.services.write_traffic_gate import require_write_open
 from foundry_lite.domain.context import RequestContext
-from foundry_lite.domain.errors import NotFound, ValidationFailed
+from foundry_lite.domain.errors import NotFound
 
 
 class ObjectSetsService(CoreService):
@@ -424,12 +425,11 @@ class ObjectSetsService(CoreService):
             from_object_ids=source_ids,
             hops=hops,
             link_types_by_api=link_types,
+            visible_intermediate_ids=lambda name, ids: self._visible_search_around_members(conn, ctx, name, ids, False)[
+                0
+            ],
         )
-        if resolved_type != object_type_api_name:
-            raise ValidationFailed(
-                "search-around result type does not match the stored object type",
-                details={"declared": object_type_api_name, "resolved": resolved_type},
-            )
+        require_matching_result_type(object_type_api_name, resolved_type)
         return self._visible_search_around_members(conn, ctx, object_type_api_name, object_ids, include_items)
 
     def _visible_search_around_members(
@@ -440,7 +440,9 @@ class ObjectSetsService(CoreService):
         object_ids: list[str],
         include_items: bool,
     ) -> ObjectSetMembers:
-        """Return only active, row-visible traversal targets; no dangling link leaks an id."""
+        self.osdk_application_service.require_resource_scope(
+            ctx, resource_type="object", resource_api_name=object_type_api_name, operation="read"
+        )
         records = {
             record["object_id"]: record
             for record in self.object_set_repository.active_object_records_by_ids(

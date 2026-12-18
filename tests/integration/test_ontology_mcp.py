@@ -1830,7 +1830,7 @@ def _mcp_initialize_params(protocol_version: str = "2025-06-18") -> dict[str, ob
     }
 
 
-def _mcp_application(foundry: Any) -> str:
+def _mcp_application(foundry: Any, *, include_customer: bool = False) -> str:
     resources = []
     for resource_type, name, operations in (
         ("object", "Order", ("read",)),
@@ -1841,6 +1841,14 @@ def _mcp_application(foundry: Any) -> str:
     ):
         resource_scopes = [f"osdk:{resource_type}:{name}:{operation}" for operation in operations]
         resources.append({"resourceType": resource_type, "resourceApiName": name, "scopes": resource_scopes})
+    if include_customer:
+        resources.append(
+            {
+                "resourceType": "object",
+                "resourceApiName": "Customer",
+                "scopes": ["osdk:object:Customer:read"],
+            }
+        )
     created = foundry.developer_console.create_osdk_application(
         app_api_name="OntologyMcpDining",
         display_name="Ontology MCP Dining",
@@ -2232,10 +2240,10 @@ def test_ontology_mcp_search_around_lands_on_a_different_type_and_needs_every_ho
 
     That is the point of `searchAround` — ask about Orders, get Customers back — and it is also
     why the grant check matters more here than on a single-object link read: the result set is
-    made entirely of objects the caller did not select. Each hop is gated on its own link scope.
+    made entirely of objects the caller did not select. Each hop requires link and target reads.
     """
     _prepare_v3_demo(foundry, tmp_path)
-    app_id = _mcp_application(foundry)
+    app_id = _mcp_application(foundry, include_customer=True)
     monkeypatch.setattr(api_runtime, "foundry", foundry)
     client = TestClient(app)
 
@@ -2243,7 +2251,7 @@ def test_ontology_mcp_search_around_lands_on_a_different_type_and_needs_every_ho
         foundry,
         monkeypatch,
         app_id,
-        scopes=(*_mcp_scopes(), "osdk:link:OrderCustomer:read"),
+        scopes=(*_mcp_scopes(), "osdk:link:OrderCustomer:read", "osdk:object:Customer:read"),
         suffix="around-granted",
     )
     session = client.post(
@@ -2265,6 +2273,29 @@ def test_ontology_mcp_search_around_lands_on_a_different_type_and_needs_every_ho
     assert around["objectType"] == "Customer"
     assert around["fromObjectType"] == "Order"
     assert around["objectIds"], around
+
+    link_only = _user_mcp_headers(
+        foundry,
+        monkeypatch,
+        app_id,
+        scopes=(*_mcp_scopes(), "osdk:link:OrderCustomer:read"),
+        suffix="around-no-customer",
+    )
+    limited_session = client.post(
+        f"/mcp/ontology/{app_id}",
+        headers=link_only,
+        json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": _mcp_initialize_params()},
+    )
+    forbidden = _call(
+        client,
+        app_id,
+        {**link_only, "Mcp-Session-Id": limited_session.headers["Mcp-Session-Id"]},
+        rpc_id="around-no-customer",
+        name="object.Order.searchAround",
+        arguments={"linkTypes": ["OrderCustomer"]},
+    )
+    assert forbidden["error"]["type"] == "PERMISSION_DENIED", forbidden
+    assert forbidden["error"]["details"]["requiredScope"] == "osdk:object:Customer:read"
 
     withheld = _user_mcp_headers(
         foundry,

@@ -33,6 +33,8 @@ export type SortSpec = {
 };
 
 interface ResultsRailProps {
+  resultCount: number | null;
+  color?: string;
   objectView: FoundryLiteOntologyObjectView;
   objects: GenericObject[];
   isLoading: boolean;
@@ -97,6 +99,8 @@ function ObjectCard({
 
 /** 우측 Results 레일: 결과 카드(정렬 + 객체 리스트 + 모든 결과 보기) + 연결된 객체 카드. */
 export function ResultsRail({
+  resultCount,
+  color,
   objectView,
   objects,
   isLoading,
@@ -117,9 +121,15 @@ export function ResultsRail({
     <div className="w-[280px] shrink-0 space-y-4">
       <div className="rounded border border-[#dde3e9] bg-white shadow-[0_1px_2px_rgba(17,20,24,0.04)]">
         <div className="flex h-12 items-center gap-2 border-b border-[#e4e9ed] px-4">
+          {color && (
+            <span
+              className="size-2.5 rounded-full"
+              style={{ background: color }}
+            />
+          )}
           <span className="text-[15px] font-bold text-[#1c2127]">결과</span>
           <span className="rounded bg-[#edf0f2] px-2 py-0.5 text-[12px] font-semibold text-[#404854]">
-            {objects.length}
+            {resultCount?.toLocaleString("ko-KR") ?? "…"}
           </span>
         </div>
         <div className="flex items-center gap-1 border-b border-[#e4e9ed] px-4 py-2">

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Literal, Protocol, TypedDict
 
 from foundry_lite.application.ports.adapter_failure import AdapterFailureContract
 from foundry_lite.application.ports.dataset_aggregation import (
@@ -97,6 +97,65 @@ TransformPlan = SqlTransformPlan | PythonTransformPlan
 """Union root for all logical transform plans."""
 
 
+PreviewValue = str | int | float | bool | None
+PreviewOperator = Literal["eq", "neq", "contains", "gt", "gte", "lt", "lte", "isNull", "isNotNull"]
+
+
+@dataclass(frozen=True)
+class PreviewFilter:
+    column: str
+    operator: PreviewOperator
+    value: PreviewValue = None
+
+
+@dataclass(frozen=True)
+class PreviewSort:
+    column: str
+    direction: Literal["asc", "desc"]
+
+
+@dataclass(frozen=True)
+class DatasetExplorationQuery:
+    filters: tuple[PreviewFilter, ...] = ()
+    sort: PreviewSort | None = None
+    profile: str | None = None
+    limit: int = 100
+    offset: int = 0
+
+
+@dataclass(frozen=True)
+class DatasetExplorationPlan:
+    query: DatasetExplorationQuery
+    is_numeric_profile: bool
+
+
+class PreviewFrequency(TypedDict):
+    value: object
+    count: int
+
+
+class PreviewProfile(TypedDict):
+    column: str
+    nullCount: int
+    distinctCount: int
+    min: object
+    max: object
+    mean: float | None
+    values: list[PreviewFrequency]
+
+
+class PreviewPage(TypedDict):
+    rows: list[TabularRow]
+    rowCount: int
+    filteredRowCount: int
+    profile: PreviewProfile | None
+
+
+class DatasetExplorationResult(PreviewPage):
+    versionId: str
+    datasetRef: str
+
+
 class ComputeAdapter(Protocol):
     """Compute boundary for local tabular file work and logical transforms."""
 
@@ -143,6 +202,10 @@ class ComputeAdapter(Protocol):
 
     def inspect_parquet(self, parquet_path: Path, primary_key: list[str]) -> StagedFileStats:
         """Return row count, schema, hash, and size for a Parquet file."""
+        ...
+
+    def explore_parquet(self, parquet_paths: Sequence[Path], plan: DatasetExplorationPlan) -> PreviewPage:
+        """Apply filters, ordering and a column profile before paging the committed file set."""
         ...
 
     def aggregate_parquet(
