@@ -12,7 +12,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { GroupActionForm } from "../../../objects/components/GroupActionForm";
 import { groupActionReason } from "../../../objects/lib/action-selection";
 import { humanActions, sourceTable } from "../../lib/action-bindings";
 import { activeIdFor } from "../../lib/table-selection";
@@ -29,7 +28,7 @@ import {
 } from "../../lib/business-display";
 import { useRuntimeDispatch, useRuntimeState } from "../../lib/runtime-state";
 import { actionsForObject } from "../../lib/ontology-context";
-import { RuntimeActionForm } from "../RuntimeActionForm";
+import { RuntimeActionForm, GroupActionForm } from "../action-form-loader";
 import { useWorkshopRuntimeDefinition } from "../runtime-application-context";
 import {
   actionViewFor,

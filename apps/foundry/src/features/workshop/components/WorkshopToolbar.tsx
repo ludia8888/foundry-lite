@@ -11,7 +11,7 @@ import {
   Save,
   Upload,
 } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router";
 
 import { StatusPill } from "@/components/shared/StatusPill";
@@ -20,7 +20,11 @@ import { cn } from "@/lib/utils";
 
 import { isRunnableApp } from "../lib/app-model";
 import type { WorkshopEditor } from "../lib/use-workshop-module";
-import { VersionsDialog, type VersionIntent } from "./VersionsDialog";
+import type { VersionIntent } from "./VersionsDialog";
+
+const VersionsDialog = lazy(async () => ({
+  default: (await import("./VersionsDialog")).VersionsDialog,
+}));
 
 type Props = {
   editor: WorkshopEditor;
@@ -277,12 +281,20 @@ export function WorkshopToolbar({
         </div>
       ) : null}
       {modal ? (
-        <VersionsDialog
-          editor={editor}
-          initial={modal}
-          onClose={() => setModal(null)}
-          onView={onView}
-        />
+        <Suspense
+          fallback={
+            <span role="status" className="px-4 text-xs text-slate-500">
+              버전 정보 불러오는 중…
+            </span>
+          }
+        >
+          <VersionsDialog
+            editor={editor}
+            initial={modal}
+            onClose={() => setModal(null)}
+            onView={onView}
+          />
+        </Suspense>
       ) : null}
     </>
   );

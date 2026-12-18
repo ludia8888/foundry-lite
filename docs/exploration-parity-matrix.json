@@ -338,6 +338,11 @@
       "id": "workshopInlineAction",
       "url": "https://www.palantir.com/docs/foundry/workshop-widgets/inline-action-form",
       "contract": "Embed an action in a module. Present input controls, show submission constraints and use an individual or multi-row layout to enter parameters."
+    },
+    {
+      "id": "workshopProfiler",
+      "url": "https://www.palantir.com/docs/foundry/workshop/performance-profiler",
+      "contract": "When examining module load time, inspect elapsed time from session start and when the relevant widgets and variables become available."
     }
   ],
   "capabilities": [
@@ -1963,7 +1968,64 @@
       "gaps": [
         "This path opens a dialog from a Workshop button. It supports existing objects, explicit scalar parameters, a fixed set of property updates and up to 500 targets. Object Explorer retains its shared-input workflow. Creation, deletion, functions, side effects and arbitrary parameter defaults are outside this contract.",
         "Checks include local required values and constraints. Server review is explicit. The local version, review hash, stable write order, all-or-nothing transaction and retry receipt are Foundry-lite choices. There is no claim of identical public limits or proprietary transaction internals.",
-        "This entry covers a table opened for a checked set. It does not cover CSV transfer, configurable inline presentation, arbitrary removal of rows or mapping an output object set to variables."
+        "This dialog opens from a checked set. The CSV path is described in workshop-checked-csv. Arbitrary row removal and mapping an output object set to variables are outside this contract."
+      ]
+    },
+    {
+      "id": "workshop-checked-csv",
+      "status": "partial",
+      "publicBehavior": "Import rows of Action table inputs from a CSV file. Review the changes before submitting an action against the pre-populated rows.",
+      "sourceIds": [
+        "workshopInlineAction",
+        "workshopUseActions",
+        "action-permissions",
+        "action-consistency"
+      ],
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/ActionTableCsv.tsx",
+        "apps/foundry/src/features/objects/lib/action-table-csv.ts",
+        "apps/foundry/src/features/objects/hooks/use-action-rows.ts",
+        "apps/foundry/src/features/objects/components/ActionRowsTable.tsx",
+        "apps/foundry/src/features/objects/components/ActionParameterInput.tsx",
+        "apps/foundry/src/features/objects/components/GroupActionForm.tsx",
+        "libs/foundry_lite/application/services/action_batch_validation.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-action-csv-flow.spec.ts",
+        "tests/unit/test_workshop_action_csv_properties.py",
+        "tests/integration/test_action_row_inputs.py"
+      ],
+      "gaps": [
+        "This browser path handles a UTF-8 comma-separated file with a complete header and exactly one row per checked object. Local bounds are 1 MiB, 500 existing objects and 64 editable scalar input columns. It cannot create objects, infer arbitrary column mappings or upload attachments.",
+        "Foundry-lite generates blank inputs next to object IDs and versions. It checks both locally, replaces the inputs only on confirmation and invalidates prior review. Only the usual review and submit requests carry the resulting inputs to the server. A stale version can still be rejected by the server. No parity with proprietary file formats or import limits is implied."
+      ]
+    },
+    {
+      "id": "workshop-published-loading",
+      "status": "partial",
+      "publicBehavior": "Load a published Workshop module for interaction, with editing and version history available separately in edit mode. Inspect the time until objects and actions are available.",
+      "sourceIds": [
+        "workshopMounting",
+        "workshopProfiler",
+        "workshopUseActions"
+      ],
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/WorkshopPage.tsx",
+        "apps/foundry/src/features/workshop/lib/use-workshop-module.ts",
+        "apps/foundry/src/features/workshop/components/WorkshopToolbar.tsx",
+        "apps/foundry/src/features/workshop/lib/workshop-reads.ts",
+        "apps/foundry/src/features/workshop/runtime/widgets/DisplayWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/action-form-loader.tsx"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-loading-flow.spec.ts",
+        "tests/e2e-foundry/workshop-action-csv-flow.spec.ts",
+        "tests/e2e-foundry/workshop-versions-flow.spec.ts"
+      ],
+      "gaps": [
+        "Module definition and ontology reads share only pending requests within the current mounted screen. A subsequent navigation requests data again. These are local optimizations. Network timings vary with the browser, module and build.",
+        "The profiler and its setup screenshots inform the measurement. Foundry-lite tests the browser request sequence. It does not yet offer a user-facing load timeline, compute profiling, eager widget controls or parity with internal loading behavior."
       ]
     }
   ]

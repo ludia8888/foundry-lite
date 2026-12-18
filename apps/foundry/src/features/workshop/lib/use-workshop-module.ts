@@ -9,7 +9,8 @@ import {
   type WorkshopPreferences,
 } from "@foundry-lite/sdk";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { shareRead } from "./workshop-reads";
 
 import {
   WORKSHOP_APP_RESOURCE_TYPE,
@@ -179,15 +180,20 @@ export function useWorkshopModule(sourceRef: string, published: boolean) {
     [client, sourceRef, closeForLostAccess],
   );
 
+  const current = useMemo(
+    () =>
+      shareRead(() =>
+        retryWithBackoff(() => client.workshop.get(sourceRef, { published })),
+      ),
+    [client, sourceRef, published],
+  );
   const load = useCallback(async () => {
     if (locked.current) return;
     const ticket = ++serial.current;
     setLoading(true);
     setError(null);
     try {
-      const data = await retryWithBackoff(() =>
-        client.workshop.get(sourceRef, { published }),
-      );
+      const data = await current();
       if (ticket !== serial.current) return;
       accept(data, false);
       setPending(null);
@@ -200,7 +206,7 @@ export function useWorkshopModule(sourceRef: string, published: boolean) {
     } finally {
       if (ticket === serial.current) setLoading(false);
     }
-  }, [accept, client, sourceRef, published]);
+  }, [accept, current]);
 
   useEffect(() => {
     void load();

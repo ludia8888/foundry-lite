@@ -1,7 +1,6 @@
 import type { WorkshopModule } from "@foundry-lite/sdk";
-import { useFoundryLiteProvidedOntologyWorkspaceShell } from "@foundry-lite/sdk/react";
 import { ArrowLeft, ExternalLink, TriangleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -13,11 +12,19 @@ import {
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 
-import { BuilderMode } from "./builder/BuilderMode";
-import { WorkshopToolbar } from "./components/WorkshopToolbar";
+import { useWorkshopCatalog } from "./lib/workshop-reads";
 import { WORKSHOP_APP_SOURCE_REF, type AppDefinition } from "./lib/app-model";
 import { useWorkshopModule, readDefinition } from "./lib/use-workshop-module";
-import { RuntimeMode } from "./runtime/RuntimeMode";
+
+const BuilderMode = lazy(async () => ({
+  default: (await import("./builder/BuilderMode")).BuilderMode,
+}));
+const WorkshopToolbar = lazy(async () => ({
+  default: (await import("./components/WorkshopToolbar")).WorkshopToolbar,
+}));
+const RuntimeMode = lazy(async () => ({
+  default: (await import("./runtime/RuntimeMode")).RuntimeMode,
+}));
 
 type Preview = { definition: AppDefinition; version: number } | "draft" | null;
 
@@ -44,9 +51,7 @@ function ModulePage({
 }) {
   const editor = useWorkshopModule(sourceRef, published);
   const [preview, setPreview] = useState<Preview>(null);
-  const workspace = useFoundryLiteProvidedOntologyWorkspaceShell({
-    key: ["workshop", "catalog", sourceRef],
-  });
+  const workspace = useWorkshopCatalog(sourceRef, published);
   const { record, definition, editable, loading, error } = editor;
   // A restore or access change must also leave any previously opened snapshot.
   useEffect(() => {
@@ -108,90 +113,103 @@ function ModulePage({
   const managed = record.operatingApplicationId;
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col bg-white">
-      {editable ? (
-        <WorkshopToolbar
-          editor={editor}
-          isPreview={Boolean(preview)}
-          missing={missing}
-          connected={Boolean(workspace.versionLabel)}
-          onEdit={() => setPreview(null)}
-          onPreview={() => setPreview("draft")}
-          onView={showSaved}
-        />
-      ) : null}
-      {editable && preview ? (
-        <div
-          role="status"
-          className={
-            "flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 text-xs " +
-            (isPublished
-              ? "border-slate-200 bg-slate-50 text-slate-700"
-              : "border-amber-200 bg-[#fff5e8] text-[#984c0c]")
-          }
-        >
-          {!isPublished ? <TriangleAlert className="size-4" /> : null}
-          <span className="min-w-0 flex-1">
-            {selectedVersion ? "버전 " + selectedVersion : "저장 전 편집본"} ·{" "}
-            {isPublished
-              ? "현재 게시된 버전입니다."
-              : "현재 게시된 화면과 다른 미리보기입니다."}{" "}
-            업무 데이터는 바뀌지 않습니다.
-          </span>
-          {!isPublished && record.publishedVersion ? (
-            <Button asChild size="sm" variant="outline">
-              <Link to="?view=published" target="_blank" rel="noopener">
-                게시된 화면 보기
+      <Suspense
+        fallback={
+          <div role="status" className="p-4">
+            <span className="sr-only">Workshop 화면 불러오는 중</span>
+            <LoadingState rowCount={6} />
+          </div>
+        }
+      >
+        {editable ? (
+          <WorkshopToolbar
+            editor={editor}
+            isPreview={Boolean(preview)}
+            missing={missing}
+            connected={Boolean(workspace.versionLabel)}
+            onEdit={() => setPreview(null)}
+            onPreview={() => setPreview("draft")}
+            onView={showSaved}
+          />
+        ) : null}
+        {editable && preview ? (
+          <div
+            role="status"
+            className={
+              "flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 text-xs " +
+              (isPublished
+                ? "border-slate-200 bg-slate-50 text-slate-700"
+                : "border-amber-200 bg-[#fff5e8] text-[#984c0c]")
+            }
+          >
+            {!isPublished ? <TriangleAlert className="size-4" /> : null}
+            <span className="min-w-0 flex-1">
+              {selectedVersion ? "버전 " + selectedVersion : "저장 전 편집본"} ·{" "}
+              {isPublished
+                ? "현재 게시된 버전입니다."
+                : "현재 게시된 화면과 다른 미리보기입니다."}{" "}
+              업무 데이터는 바뀌지 않습니다.
+            </span>
+            {!isPublished && record.publishedVersion ? (
+              <Button asChild size="sm" variant="outline">
+                <Link to="?view=published" target="_blank" rel="noopener">
+                  게시된 화면 보기
+                  <ExternalLink />
+                </Link>
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setPreview(null)}
+            >
+              <ArrowLeft />
+              편집으로 돌아가기
+            </Button>
+          </div>
+        ) : null}
+        {!editable && managed ? (
+          <div className="flex flex-wrap items-center gap-3 border-b bg-slate-50 px-4 py-2 text-xs">
+            <span className="flex-1">
+              게시된 화면입니다. 업무 처리는 승인된 앱에서 진행하세요.
+            </span>
+            <Button asChild variant="outline" size="sm">
+              <Link to={"/apps/" + encodeURIComponent(managed)}>
+                업무 앱 열기
                 <ExternalLink />
               </Link>
             </Button>
-          ) : null}
-          <Button size="sm" variant="outline" onClick={() => setPreview(null)}>
-            <ArrowLeft />
-            편집으로 돌아가기
-          </Button>
+          </div>
+        ) : null}
+        <div className="min-h-0 min-w-0 flex-1">
+          {editing ? (
+            <BuilderMode
+              definition={definition}
+              objectViews={workspace.objectViews}
+              actionViews={workspace.actionViews}
+              selectedSectionId={editor.selection}
+              onSelectSection={editor.setSelection}
+              onChange={editor.edit}
+            />
+          ) : missing ? (
+            <OntologyRequiredState className="h-full" />
+          ) : (
+            <RuntimeMode
+              key={
+                sourceRef +
+                ":" +
+                (editable ? (selectedVersion ?? "draft") : "published")
+              }
+              ontologyVersion={workspace.catalog?.ontologyVersionId}
+              isPreview={previewOnly}
+              applicationId={managed}
+              definition={active}
+              objectViewsByApiName={workspace.objectViewsByApiName}
+              actionViews={workspace.actionViews}
+            />
+          )}
         </div>
-      ) : null}
-      {!editable && managed ? (
-        <div className="flex flex-wrap items-center gap-3 border-b bg-slate-50 px-4 py-2 text-xs">
-          <span className="flex-1">
-            게시된 화면입니다. 업무 처리는 승인된 앱에서 진행하세요.
-          </span>
-          <Button asChild variant="outline" size="sm">
-            <Link to={"/apps/" + encodeURIComponent(managed)}>
-              업무 앱 열기
-              <ExternalLink />
-            </Link>
-          </Button>
-        </div>
-      ) : null}
-      <div className="min-h-0 min-w-0 flex-1">
-        {editing ? (
-          <BuilderMode
-            definition={definition}
-            objectViews={workspace.objectViews}
-            actionViews={workspace.actionViews}
-            selectedSectionId={editor.selection}
-            onSelectSection={editor.setSelection}
-            onChange={editor.edit}
-          />
-        ) : missing ? (
-          <OntologyRequiredState className="h-full" />
-        ) : (
-          <RuntimeMode
-            key={
-              sourceRef +
-              ":" +
-              (editable ? (selectedVersion ?? "draft") : "published")
-            }
-            ontologyVersion={workspace.catalog?.ontologyVersionId}
-            isPreview={previewOnly}
-            applicationId={managed}
-            definition={active}
-            objectViewsByApiName={workspace.objectViewsByApiName}
-            actionViews={workspace.actionViews}
-          />
-        )}
-      </div>
+      </Suspense>
     </div>
   );
 }

@@ -39,7 +39,7 @@ import { humanActions } from "../../lib/action-bindings";
 import { activeIdFor } from "../../lib/table-selection";
 import { useTableSelection } from "../use-table-selection";
 import { useRuntimeDispatch, useRuntimeState } from "../../lib/runtime-state";
-import { RuntimeActionForm } from "../RuntimeActionForm";
+import { RuntimeActionForm } from "../action-form-loader";
 import { useWorkshopRuntimeDefinition } from "../runtime-application-context";
 import {
   actionViewFor,

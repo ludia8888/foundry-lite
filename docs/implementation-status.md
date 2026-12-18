@@ -183,6 +183,14 @@ Object Explorer의 **SQL로 분석**은 위쪽에 탐색을 유지하고 아래�
 
 `test_action_row_inputs.py`는 두 번째 기록 저장 중 실패, 전체 취소와 재시도를 확인한다. `test_reviewed_rows_postgres_contract.py`는 반대 순서로 검토한 두 요청을 각각 두 번 동시에 보낸다. 성공과 거절 양쪽의 저장 기록 및 중복 응답을 대조한다. `workshop-action-table-flow.spec.ts`는 실제 저장, 권한 변경, 응답 유실 복구와 모바일 입력을 확인한다. 표의 페이지 이동은 예시 행을 추가한 브라우저 응답으로 검증한다. 이 대화상자는 기존 객체만 수정한다. 객체 생성·삭제와 외부 시스템 쓰기, 함수 실행, 사람의 개별 확인이 필요한 작업은 포함하지 않는다.
 
+### 선택한 항목에 CSV 입력과 게시 화면 초기 로딩 (partial)
+
+[Workshop의 Action table과 파일 업로드](https://www.palantir.com/docs/foundry/workshop-widgets/inline-action-form)를 참고했다. 체크한 항목의 ID와 버전이 담긴 빈 양식을 내려받아 행별 값을 채운다. 브라우저는 행과 열 순서가 바뀌어도 ID와 열 이름으로 연결하고 바뀔 칸을 보여 준다. 누락, 중복, 버전 차이, 형식 오류가 있으면 기존 입력을 유지한다. 사용자가 반영을 선택하면 빈칸을 포함해 입력값을 교체하고 기존 검토 결과를 지운다. 조건을 다시 확인하고 별도로 적용해야 저장된다. 파일 자체는 서버에 전송하지 않는다. UTF-8, 1 MiB, 500행, 입력 열 64개 제한과 버전 대조는 이 제품에서 정한 범위다. 임의의 열 매핑과 새 객체 생성은 지원하지 않는다.
+
+`test_workshop_action_csv_properties.py`는 Python으로 작성한 40가지 CSV 예시를 TypeScript로 다시 읽어 따옴표, 줄바꿈, 한글과 빈 값을 대조한다. `workshop-action-csv-flow.spec.ts`는 예외 처리, 기존 입력 보존, 검토 무효화와 실제 적용을 확인한다.
+
+[화면 표시 설정](https://www.palantir.com/docs/foundry/workshop/widget-display-optimization)과 [로딩 시간 측정](https://www.palantir.com/docs/foundry/workshop/performance-profiler)을 참고했다. 게시 화면은 편집기와 버전 창을 내려받지 않고 작업 입력 양식은 필요할 때 불러온다. 같은 화면에서 동시에 진행 중인 모듈과 카탈로그 조회만 공유한다. 성공과 실패 모두 응답이 끝나면 보관하지 않는다. `workshop-loading-flow.spec.ts`로 최초 요청 수와 재접속, 편집 중 버전 열기 및 미리보기를 확인한다. 별도의 빌드 비교에서 주문 세 줄과 첫 작업 버튼이 준비될 때까지 받은 자바스크립트는 55개에서 33개로 줄었다. 동일 Cloud의 새 Chromium 세션 각 6회에서 시간 중앙값은 1.43초와 1.34초였다. 이 수치는 로컬 비교값이다. 사용자용 성능 분석 화면과 상시 표시 설정은 아직 없다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

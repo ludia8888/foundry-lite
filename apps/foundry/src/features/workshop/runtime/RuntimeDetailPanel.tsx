@@ -11,7 +11,7 @@ import {
   objectTitleOf,
   statusIntentOf,
 } from "../lib/app-model";
-import { RuntimeActionForm } from "./RuntimeActionForm";
+import { RuntimeActionForm } from "./action-form-loader";
 
 type DetailTab = "overview" | "properties";
 
