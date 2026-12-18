@@ -243,6 +243,21 @@
       "id": "ontologyTypeGroups",
       "url": "https://www.palantir.com/docs/foundry/object-link-types/type-groups",
       "contract": "Manage named groups of object types from the Groups sidebar and individual types. Discover groups via search, filter the table and respect the containing project's viewer access."
+    },
+    {
+      "id": "explorer-home",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/getting-started",
+      "contract": "Preview a type, select a group, see related types and links on a graph, use favorites and choose a chart or table. Type-ahead covers properties and type metadata."
+    },
+    {
+      "id": "explorer-search",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/search-objects",
+      "contract": "Search across objects, types and saved artifacts. Switch between a sample of all categories and a specific category or scope."
+    },
+    {
+      "id": "explorer-lists",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/save-lists",
+      "contract": "Find saved lists from the home search and the Lists dropdown. Access to a list does not grant access to its underlying data."
     }
   ],
   "capabilities": [
@@ -1255,6 +1270,54 @@
         "Compared the published Discover cards, Customize homepage and Groups sidebar captures with the running desktop view. A 390 px layout uses a collapsed side menu. The existing /ontology entry still opens the object table. Discover uses ?section=overview. Empty sections point to the catalog because reliable prominence and per-type last edit metadata are unavailable.",
         "Cards use catalog property, action and link counts. The small diagram is a sample of up to six members. These counts do not estimate indexed rows or dependents. System log types are excluded from personal sections and membership.",
         "This implementation stores up to 40 recent types, 200 favorites per kind, 200 members per group and 12 configurable sections per person. The group owner or project editor needs ontology validation rights to save. Group editing is immediate, with version checks. Cross-project moves, deletion, historical tag migration, and ontology-branch change proposals for group definitions are outside this slice."
+      ]
+    },
+    {
+      "id": "object-explorer-home-and-search",
+      "status": "partial",
+      "sourceIds": [
+        "object-explorer",
+        "explorer-home",
+        "explorer-search",
+        "explorer-lists",
+        "ontologyTypeGroups",
+        "ontology-permissions"
+      ],
+      "publicBehavior": "Open Object Explorer on a start page, inspect object types without fetching member rows, select favorites or project groups, view internal and external links, and search types, properties, objects and saved items within a selected scope.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/lib/explorer-home.ts",
+        "apps/foundry/src/features/objects/components/ExplorerGroupGraph.tsx",
+        "apps/foundry/src/features/objects/components/ExplorerHome.tsx",
+        "apps/foundry/src/features/objects/components/ExplorerHomeCards.tsx",
+        "apps/foundry/src/features/objects/components/ExplorerHomeSearch.tsx",
+        "apps/foundry/src/features/objects/hooks/use-explorer-session.ts",
+        "apps/foundry/src/features/objects/components/ExplorationTabBar.tsx",
+        "apps/foundry/src/features/objects/ObjectExplorerPage.tsx",
+        "apps/foundry/src/features/objects/components/ObjectDetailView.tsx",
+        "apps/foundry/src/features/objects/components/FilterChipBar.tsx",
+        "apps/foundry/src/features/objects/components/ActionBar.tsx",
+        "libs/foundry_lite/application/services/quicksearch.py",
+        "libs/foundry_lite/application/services/quicksearch_results.py",
+        "apps/api/foundry_lite_api/routers/resources.py",
+        "libs/foundry_lite/application/ports/object_set_repository.py",
+        "libs/foundry_lite/application/services/object_store/set_rows.py",
+        "libs/foundry_lite/application/services/object_store/sets.py",
+        "apps/api/foundry_lite_api/routers/object_sets.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/object-home-flow.spec.ts",
+        "tests/sdk/object_home_model.mjs",
+        "tests/e2e-foundry/object-explorer-flow.spec.ts",
+        "tests/e2e-foundry/object-comparison-flow.spec.ts",
+        "tests/integration/test_object_set_exploration.py",
+        "tests/integration/test_quicksearch.py",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "Compared the official home, group graph, edge detail, type preview and search results images with the running desktop UI. The cards use local catalog icons. A narrow layout uses the scope picker instead of the results sidebar. Dragging and switching orientation do not save a graph layout.",
+        "Keyboard hints match type and property metadata. Submitted searches use allowed searchable text fields and identifiers on up to 250 types, 40 rows per type and 200 total. There is no full-text index, full syntax parser, or automatic pagination of further object matches.",
+        "This stage lists existing accessible object sets by name and type. These include dynamic and linked scopes as well as fixed lists. Summary responses omit owner, filter, definition and member IDs. Full module and comparison artifact search, favorites for lists and cross-application search-around menus are not covered."
       ]
     }
   ]

@@ -111,3 +111,51 @@ def test_files_follow_grants_favorites_and_trash_and_never_expose_raw_metadata(b
     )
     assert not browser.post(URL, json={"query": "Northwind"}).json()["items"]
     assert browser.post(URL, json={"onlyTrashed": True}).json()["items"][0]["rid"] == rid
+
+
+def test_scoped_object_search_limits_candidates_and_never_falls_back_to_files(
+    browser: TestClient, foundry: FoundryLite
+) -> None:
+    prepare_indexed_demo(foundry)
+    original = browser.get("/api/resources").json()
+
+    def results(key: str, types: list[str], **options: object) -> dict:
+        response = browser.post(URL, json={"query": key, "mode": "full", "objectTypes": types, **options})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    customers = results("blue river", ["Customer"])
+    assert customers["counts"] == {"datasets": 0, "objects": 1, "files": 0, "apps": 0}
+    assert customers["items"][0]["objectId"] == "C-101"
+    assert "properties" not in customers["items"][0]
+    for item in results("C-101", ["Order"])["items"]:
+        assert item["ref"] == "Order" and item["kind"] == "object"
+    assert results("Blue River", ["Order"])["items"] == []
+    assert results("clean.orders", ["Customer", "Order"])["items"] == []
+    assert results("Blue River", ["unknown"])["items"] == []
+    assert results("Blue River", ["[LOG] ApproveOrder"])["items"] == []
+    assert results("C-", ["Customer"], limit=1)["isLimited"]
+    assert browser.get("/api/resources").json() == original
+
+
+def test_explicit_object_search_rejects_accidental_broadening_and_ignores_hidden_types(
+    browser: TestClient, foundry: FoundryLite
+) -> None:
+    prepare_indexed_demo(foundry)
+    payload = {"query": "Acme", "mode": "full", "objectTypes": ["Customer"]}
+    for types in [None, [], [1], "Order", ["Order"] * 251]:
+        assert browser.post(URL, json={**payload, "objectTypes": types}).status_code == 422
+    overrides: list[dict[str, object]] = [
+        {"query": ""},
+        {"objectTypes": ["Customer", "Customer"]},
+        {"objectTypes": [" "]},
+        {"mode": "jump"},
+        {"projectId": "p"},
+        {"onlyFavorites": True},
+        {"onlyTrashed": True},
+    ]
+    for invalid in overrides:
+        assert browser.post(URL, json={**payload, **invalid}).status_code == 400
+    for headers in [{"X-Tenant-ID": "other"}, {"X-Roles": "unknown"}]:
+        response = browser.post(URL, headers=headers, json=payload)
+        assert response.status_code == 200 and response.json()["items"] == []

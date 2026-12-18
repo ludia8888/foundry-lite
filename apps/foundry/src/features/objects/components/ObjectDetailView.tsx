@@ -83,14 +83,16 @@ function PropertyRow({
 }) {
   const value = object.properties[name];
   return (
-    <div className="flex items-center gap-4 py-2 text-[13px]">
-      <span className="w-44 shrink-0 truncate text-[#5f6b7c]">{name}</span>
+    <div className="flex min-w-0 items-start gap-2 py-2 text-[13px] md:gap-4">
+      <span className="w-1/2 shrink-0 break-words text-[#5f6b7c] md:w-44">
+        {name}
+      </span>
       {name === "status" && typeof value === "string" ? (
         <StatusPill intent={statusIntentFor(value)}>{value}</StatusPill>
       ) : (
         <span
           className={cn(
-            "truncate text-[#1c2127]",
+            "min-w-0 break-words text-[#1c2127]",
             typeof value === "number" && "tabular-nums",
           )}
         >
@@ -213,7 +215,7 @@ export function ObjectDetailView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-[#d5dce1] bg-white px-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-[#d5dce1] bg-white px-2 pt-2 md:h-14 md:flex-nowrap md:px-3 md:pt-0">
         <Button
           size="sm"
           variant="ghost"
@@ -225,14 +227,18 @@ export function ObjectDetailView({
         </Button>
         <span
           className={cn(
-            "flex size-9 items-center justify-center rounded text-[15px] font-bold text-white",
+            "flex size-9 shrink-0 items-center justify-center rounded text-[15px] font-bold text-white",
             objectTypeIconClass(objectRef.objectType),
           )}
         >
           {objectRef.objectType.slice(0, 1).toUpperCase()}
         </span>
-        <div className="min-w-0">
-          <div className="truncate text-[14px] leading-tight font-bold text-[#1c2127]">
+        <div className="min-w-0 max-md:flex-1">
+          <div
+            role="heading"
+            aria-level={2}
+            className="truncate text-[14px] leading-tight font-bold text-[#1c2127]"
+          >
             {object ? objectTitle(object, objectView) : objectRef.objectId}
           </div>
           <div className="truncate font-mono text-[10px] leading-tight text-muted-foreground">
@@ -240,7 +246,7 @@ export function ObjectDetailView({
             {object ? ` · v${object.objectVersion}` : null}
           </div>
         </div>
-        <div className="ml-6 flex h-full items-stretch gap-5">
+        <div className="order-last flex h-9 basis-full items-stretch justify-center gap-5 whitespace-nowrap md:order-none md:ml-6 md:h-full md:basis-auto">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -265,7 +271,7 @@ export function ObjectDetailView({
             </button>
           ))}
         </div>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           <Button
             size="sm"
             variant="ghost"
@@ -274,9 +280,14 @@ export function ObjectDetailView({
           >
             <RotateCw />
           </Button>
-          <Button size="sm" variant="outline" onClick={onClose}>
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label="목록으로"
+            onClick={onClose}
+          >
             <X />
-            목록으로
+            <span className="hidden sm:inline">목록으로</span>
           </Button>
         </div>
       </div>

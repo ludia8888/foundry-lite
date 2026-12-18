@@ -17,6 +17,7 @@ from foundry_lite.application.services.quicksearch_results import (
     SearchHit,
     SearchOptions,
     SearchResults,
+    checked_object_scope,
     dataset_hit,
     file_hit,
     object_hit,
@@ -50,13 +51,14 @@ class QuicksearchService(CoreService):
     def query_quicksearch(self, options: SearchOptions, *, ctx: RequestContext) -> QuicksearchResult:
         if len(options.query) > 256 or not 1 <= options.limit <= 200:
             raise ValidationFailed("invalid quicksearch query length or limit")
+        scope = checked_object_scope(options)
         results = SearchResults(options)
         # Application credentials must never obtain the tenant-wide file or dataset registry.
-        if ctx.application_id is None:
+        if ctx.application_id is None and scope is None:
             files = self._visible_files(ctx, results)
             self._datasets(ctx, results, files)
         if not options.requires_catalog_item:
-            self._objects(ctx, results)
+            self._objects(ctx, results, scope)
         return results.payload()
 
     def _visible_files(self, ctx: RequestContext, results: SearchResults) -> dict[str, SearchHit]:
@@ -116,7 +118,7 @@ class QuicksearchService(CoreService):
         masked = self.policy.masked_column_names(ctx)
         return [name for name in fields if name not in masked]
 
-    def _objects(self, ctx: RequestContext, results: SearchResults) -> None:
+    def _objects(self, ctx: RequestContext, results: SearchResults, scope: frozenset[str] | None) -> None:
         if not self.policy.decide(ctx, "object:read").allowed:
             return
         try:
@@ -124,14 +126,27 @@ class QuicksearchService(CoreService):
         except (NotFound, PermissionDenied):
             return
         types = [item for item in catalog["objectTypes"] if not item["config"].get("isSystem")]
+        if scope is not None:
+            types = [item for item in types if item["apiName"] in scope]
+        self._search_types(ctx, results, types, is_scoped=scope is not None)
+
+    def _search_types(
+        self,
+        ctx: RequestContext,
+        results: SearchResults,
+        types: Sequence[OntologyCatalogObject],
+        *,
+        is_scoped: bool,
+    ) -> None:
         scanned = 0
         for item in types:
             try:
                 self.object_query_service._require_object_read_scope(ctx, item["apiName"])
-                results.add(object_type_hit(item))
+                if not is_scoped:
+                    results.add(object_type_hit(item))
                 if not results.options.query:
                     continue
-                if scanned >= MAX_OBJECT_TYPES:
+                if not is_scoped and scanned >= MAX_OBJECT_TYPES:
                     results.is_limited = True
                     continue
                 self._object_instances(ctx, results, item)

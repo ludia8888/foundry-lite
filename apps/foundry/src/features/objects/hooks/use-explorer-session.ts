@@ -54,7 +54,7 @@ function atHistoryIndex(exploration: Exploration, index: number): Exploration {
 
 /** Object Explorer / ObjectSet: 객체 탐색·필터·집계 + linked object + 액션 실행. */
 export function useExplorerSession() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const [badLink, setBadLink] = useState(false);
   const [actionTarget, setActionTarget] = useState<GenericObject | null>(null);
@@ -78,7 +78,7 @@ export function useExplorerSession() {
     useState<FoundryLiteOntologyActionView | null>(null);
   const [isLive, setIsLive] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
-  const [openedDeepLink, setOpenedDeepLink] = useState<string | null>(null);
+  const openedTabs = useRef(new Map<string, string>());
 
   const activeExploration =
     explorations.find(
@@ -125,26 +125,44 @@ export function useExplorerSession() {
       if (!setId || target.error) setBadLink(true);
       return;
     }
-    if (!deepLinkType) {
-      appliedLink.current = null;
-      setOpenedDeepLink(null);
-      setBadLink(false);
-      if (explorations.length === 0) {
-        const first = createExploration(workspace.objectViews[0].apiName);
-        setExplorations([first]);
-        setActiveExplorationId(first.id);
-      }
+    const deepLink = location.key + location.search + location.hash;
+    if (appliedLink.current === deepLink) return;
+    appliedLink.current = deepLink;
+    setIsObjectSetOpen(false);
+    setPendingAction(null);
+    setActionTarget(null);
+    setIsLive(false);
+    setCursors([]);
+    setDetailStack([]);
+    setBadLink(false);
+    const local = explorations.find(
+      (item) => item.id === location.state?.explorerTabId,
+    );
+    if (
+      local &&
+      !location.hash &&
+      !searchParams.has("objectId") &&
+      (local.linkOrigin
+        ? searchParams.get("view") === "linked" && !deepLinkType
+        : local.typeName === deepLinkType &&
+          (local.savedScope?.id ?? null) === setId)
+    ) {
+      setActiveExplorationId(local.id);
+      setViewTab(location.state?.results ? "results" : "explore");
       return;
     }
-    const deepLink = location.key + location.search + location.hash;
-    if (
-      (openedDeepLink === deepLink && explorations.length) ||
-      (appliedLink.current === deepLink && openedDeepLink !== deepLink)
-    )
+    if (!deepLinkType) {
+      setActiveExplorationId(null);
+      if (
+        searchParams.has("objectId") ||
+        searchParams.get("view") === "linked" ||
+        searchParams.has("objectType") ||
+        location.hash
+      )
+        setBadLink(true);
       return;
-    appliedLink.current = deepLink;
+    }
     const view = workspace.objectViewsByApiName[deepLinkType];
-    setOpenedDeepLink(deepLink);
     if (!view) {
       setBadLink(true);
       return;
@@ -157,32 +175,35 @@ export function useExplorerSession() {
           searchParams.has("objectId"))
       )
         throw new Error("저장한 목록에 다른 탐색 조건이 포함되어 있습니다.");
+      const existing = openedTabs.current.get(deepLink);
       const next = openExploration(view, location.hash);
       if (saved) next.savedScope = { id: saved.id, name: saved.name };
       const objectId = searchParams.get("objectId");
-      setExplorations((previous) => [...previous, next]);
-      setActiveExplorationId(next.id);
+      if (!existing) {
+        openedTabs.current.set(deepLink, next.id);
+        setExplorations((previous) => [...previous, next]);
+      }
+      setActiveExplorationId(existing ?? next.id);
       setDetailStack(objectId ? [{ objectType: deepLinkType, objectId }] : []);
-      setBadLink(false);
-      setIsLive(false);
-      setPageCursor(null);
-      setViewTab("explore");
+      setViewTab(
+        searchParams.get("view") === "results" ? "results" : "explore",
+      );
     } catch {
       setBadLink(true);
     }
   }, [
-    openedDeepLink,
     deepLinkType,
     setId,
     target.error,
     saved,
     searchParams,
     location.key,
+    location.state,
+    explorations,
     location.hash,
     location.search,
     workspace.objectViewsByApiName,
     workspace.objectViews,
-    explorations.length,
   ]);
 
   const handleQueryChanged = () => {
@@ -192,11 +213,36 @@ export function useExplorerSession() {
     setActionTarget(null);
   };
 
-  const handleSelectExploration = (explorationId: string) => {
-    if (explorationId === activeExplorationId) return;
-    setActiveExplorationId(explorationId);
+  const returnHome = (savedOnly = false) => {
+    setActiveExplorationId(null);
     setIsLive(false);
     handleQueryChanged();
+    setIsObjectSetOpen(false);
+    setSearchParams(savedOnly ? { view: "lists" } : {});
+  };
+  const startFromHome = (objectType: string, results: boolean) => {
+    setSearchParams({ objectType, ...(results ? { view: "results" } : {}) });
+  };
+
+  function activate(item: Exploration, results: boolean, replace = false) {
+    // Keep transient filters and linked source values out of browser URLs.
+    const params = new URLSearchParams();
+    if (item.linkOrigin) params.set("view", "linked");
+    else {
+      if (item.savedScope) params.set("objectSet", item.savedScope.id);
+      else params.set("objectType", item.typeName);
+      if (results) params.set("view", "results");
+    }
+    setSearchParams(params, {
+      state: { explorerTabId: item.id, results },
+      replace,
+    });
+  }
+
+  const handleSelectExploration = (explorationId: string) => {
+    if (explorationId === activeExplorationId) return;
+    const item = explorations.find((tab) => tab.id === explorationId);
+    if (item) activate(item, viewTab === "results");
   };
 
   const handleOpenExploration = (
@@ -209,11 +255,8 @@ export function useExplorerSession() {
     next.savedScope = scope;
     next.pills = initialPills;
     next.history = [{ search: "", pills: initialPills }];
-    setViewTab("explore");
     setExplorations((previous) => [...previous, next]);
-    setActiveExplorationId(next.id);
-    setIsLive(false);
-    handleQueryChanged();
+    activate(next, false);
   };
 
   const openLink = (
@@ -240,10 +283,14 @@ export function useExplorerSession() {
       (exploration) => exploration.id !== explorationId,
     );
     setExplorations(remaining);
-    if (explorationId === activeExplorationId) {
-      setActiveExplorationId(remaining[0]?.id ?? null);
-      setIsLive(false);
-      handleQueryChanged();
+    for (const [key, id] of openedTabs.current)
+      if (id === explorationId) openedTabs.current.delete(key);
+    if (!remaining.length && explorationId === activeExplorationId) {
+      returnHome();
+      return;
+    }
+    if (explorationId === activeExplorationId && remaining[0]) {
+      activate(remaining[0], viewTab === "results", true);
     }
   };
 
@@ -311,6 +358,10 @@ export function useExplorerSession() {
     });
   }
   return {
+    returnHome,
+    startFromHome,
+    savedOnly: searchParams.get("view") === "lists",
+    isOpening: !activeExploration && (setId !== null || !!deepLinkType),
     actionTarget,
     setActionTarget,
     explorations,

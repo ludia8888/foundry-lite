@@ -2442,6 +2442,12 @@ await expectSdkCall("object-sets.search-around", () => client.objectSets.searchA
 await expectSdkCall("object-sets.list", () => client.objectSets.list({ objectType: "Order Item" }), {
   path: "/api/object-sets?objectType=Order%20Item",
 });
+await expectSdkCall("object-sets.list", () => client.objectSets.summaries({ objectType: "Order Item" }), {
+  path: "/api/object-sets?view=summary&objectType=Order%20Item",
+});
+await expectSdkCall("object-sets.list", () => client.objectSets.summaries(), {
+  path: "/api/object-sets?view=summary",
+});
 await expectSdkCall(
   "object-sets.create",
   () =>
@@ -4402,6 +4408,13 @@ await expectSdkCall("resources.items.quicksearch", () => client.resources.items.
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: quicksearchPayload,
+});
+const objectQuery = {query: "C-101", mode: "full", objectTypes: ["Customer"], limit: 120};
+await expectSdkCall("resources.items.quicksearch", () => client.resources.items.quicksearch(objectQuery), {
+  path: "/api/resources/quicksearch",
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: objectQuery,
 });
 await expectSdkCall(
   "resources.items.search",

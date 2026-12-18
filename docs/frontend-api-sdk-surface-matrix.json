@@ -1198,7 +1198,7 @@
       "productArea": "object-explorer",
       "sdkSurface": "objectSets.list",
       "rawRequestPolicy": "named-sdk-only",
-      "operatorEvidence": "Object set reads preserve tenant/user accessScope, lifecycle, visibility compatibility, and request_id failures.",
+      "operatorEvidence": "Object set reads preserve tenant/user accessScope, lifecycle, visibility compatibility, and request_id failures. objectSets.summaries requests view=summary and omits object identifiers, membership and saved predicates.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],

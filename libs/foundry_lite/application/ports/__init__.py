@@ -241,6 +241,8 @@ from foundry_lite.application.ports.object_set_repository import (
     ObjectSetRecord,
     ObjectSetRepository,
     ObjectSetRow,
+    ObjectSetSummaries,
+    ObjectSetSummary,
 )
 from foundry_lite.application.ports.ontology_repository import (
     ActionMutationDefinition,

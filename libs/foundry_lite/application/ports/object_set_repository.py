@@ -37,6 +37,20 @@ class ObjectSetObjectTypeRow(TypedDict):
     config: Mapping[str, object]
 
 
+class ObjectSetSummary(TypedDict):
+    id: str
+    name: str
+    objectType: str
+    setType: str
+    accessScope: str
+    lifecycle: str
+    createdAt: str
+
+
+class ObjectSetSummaries(TypedDict):
+    items: list[ObjectSetSummary]
+
+
 class ObjectSetPayload(TypedDict):
     id: str
     name: str

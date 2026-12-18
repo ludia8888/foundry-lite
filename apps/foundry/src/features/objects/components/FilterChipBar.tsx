@@ -32,6 +32,7 @@ import {
 
 interface FilterChipBarProps {
   share: ReactNode;
+  detailVisible: boolean;
   savedName?: string;
   onClearScope: () => void;
   onHome: () => void;
@@ -183,6 +184,7 @@ export function FilterChipBar({
   objectView,
   explorationName,
   share,
+  detailVisible,
   savedName,
   onClearScope,
   onHome,
@@ -201,19 +203,24 @@ export function FilterChipBar({
   const hasConditions = pills.length > 0 || appliedSearch.length > 0;
 
   return (
-    <div className="flex h-14 shrink-0 items-center gap-3 border-b border-[#d5dce1] bg-white px-3">
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-2 border-b border-[#d5dce1] bg-white px-2 max-md:flex-wrap max-md:py-2 md:h-14 md:gap-3 md:px-3",
+        detailVisible && "max-md:hidden",
+      )}
+    >
       <button
         type="button"
         aria-label="Object Explorer 홈"
         onClick={onHome}
         title="새 탐색으로 돌아가기"
-        className="flex size-9 shrink-0 items-center justify-center rounded bg-[#ece9fb] hover:bg-[#e0dbf7]"
+        className="hidden size-9 shrink-0 items-center justify-center rounded bg-[#ece9fb] md:flex hover:bg-[#e0dbf7]"
       >
         <Search className="size-4.5 text-[#7961db]" />
       </button>
-      <span className="h-9 w-px shrink-0 bg-[#e4e9ed]" />
+      <span className="hidden h-9 w-px shrink-0 bg-[#e4e9ed] md:block" />
       {objectView ? (
-        <div className="flex min-w-0 shrink-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5 max-md:flex-1 md:shrink-0">
           <span
             className={cn(
               "flex size-9 shrink-0 items-center justify-center rounded text-[15px] font-bold text-white",
@@ -232,7 +239,7 @@ export function FilterChipBar({
           </span>
         </div>
       ) : null}
-      <div className="flex h-10 min-w-0 flex-1 items-center gap-1.5 overflow-x-auto rounded border border-[#d3d8de] bg-[#f6f8fa] px-2">
+      <div className="flex h-10 min-w-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap max-md:order-last max-md:basis-full md:flex-1 rounded border border-[#d3d8de] bg-[#f6f8fa] px-2">
         {savedName && (
           <button
             type="button"

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Query, Request
-from foundry_lite.application.ports import ObjectSetPayload, ObjectSetQueryResult
+from foundry_lite.application.ports import ObjectSetPayload, ObjectSetQueryResult, ObjectSetSummaries
 from foundry_lite.domain.errors import FoundryLiteError
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -46,8 +48,11 @@ def search_around(request: Request, payload: SearchAroundRequest) -> LinkedObjec
 def query_object_sets(
     request: Request,
     object_type: str | None = Query(default=None, alias="objectType"),
-) -> ObjectSetQueryResult:
+    view: Literal["summary", "members"] = "members",
+) -> ObjectSetQueryResult | ObjectSetSummaries:
     try:
+        if view == "summary":
+            return runtime.foundry.objects.query_set_summaries(ctx=_ctx(request), object_type_api_name=object_type)
         return runtime.foundry.objects.query_sets(ctx=_ctx(request), object_type_api_name=object_type)
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc

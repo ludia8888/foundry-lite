@@ -11,6 +11,7 @@ from foundry_lite.application.ports.object_read_repository import ObjectQueryIte
 from foundry_lite.application.ports.ontology_definitions import OntologyCatalogObject
 from foundry_lite.application.ports.resource_catalog_repository import ProjectRole
 from foundry_lite.application.services.resource_catalog_policy import can_read
+from foundry_lite.domain.errors import ValidationFailed
 
 SearchCategory = Literal["apps", "objects", "datasets", "files"]
 SearchMode = Literal["jump", "full"]
@@ -24,10 +25,25 @@ class SearchOptions:
     project_id: str | None = None
     is_favorites_only: bool = False
     is_trash_only: bool = False
+    object_types: tuple[str, ...] | None = None
 
     @property
     def requires_catalog_item(self) -> bool:
         return self.is_favorites_only or self.is_trash_only or bool(self.project_id)
+
+
+def checked_object_scope(options: SearchOptions) -> frozenset[str] | None:
+    """Explicit scopes search object rows only. An empty scope must never broaden to every resource."""
+    if options.object_types is None:
+        return None
+    if options.requires_catalog_item or not options.query.strip() or options.mode != "full":
+        raise ValidationFailed("objectTypes requires a full object query without file filters")
+    requested = frozenset(options.object_types)
+    if not 1 <= len(requested) <= 250 or len(requested) != len(options.object_types):
+        raise ValidationFailed("choose between one and 250 distinct object types")
+    if any(not name.strip() or len(name) > 160 for name in requested):
+        raise ValidationFailed("invalid object type name")
+    return requested
 
 
 class SearchHit(TypedDict):

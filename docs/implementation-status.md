@@ -89,6 +89,14 @@ ChatGPT Pilot 생성의 현재 경계: `project:<id>`를 선택한 Builder MCP �
 
 홈 카드는 실제 카탈로그 속성 수를 표시한다. 최초 이용자의 최근 수정·주요 객체 추천, 그룹 삭제와 프로젝트 간 이동은 남아 있다. 그룹 미리보기에는 구성원 여섯 개까지의 연결을 표시한다. 공개 화면을 기준으로 한 동작 비교이며 내부 구현과 픽셀 일치는 검증 범위에 포함되지 않는다.
 
+### Object Explorer 시작 화면과 범위 검색 (partial)
+
+[공식 시작 화면](https://www.palantir.com/docs/foundry/object-explorer/getting-started)의 그룹 그래프·연결선·타입 미리보기와 [검색 결과](https://www.palantir.com/docs/foundry/object-explorer/search-objects)를 실행 화면과 대조했다. `/objects`에서는 프로젝트의 객체 타입 그룹, 즐겨찾기, 타입과 속성에 먼저 접근한다. 그래프에 표시되는 연결선에서 링크 이름과 방향을 확인하고 온톨로지로 이동한다. 차트와 표 중에서 시작 방식을 고를 수 있다. 연결된 다른 그룹은 숨기거나 해당 그룹으로 이동할 수 있다.
+
+`apps/foundry/src/features/objects/components/ExplorerHome.tsx`에서 검색어를 입력할 때는 카탈로그로 타입과 속성을 추천한다. 사용자가 검색을 실행하면 `libs/foundry_lite/application/services/quicksearch.py`가 선택한 타입과 현재 권한을 확인한다. 모르는 타입만 전달해도 다른 타입이나 파일로 검색 범위를 넓히지 않는다. 검색 가능한 텍스트와 식별자 기준으로 앞의 250개 타입, 타입당 최대 40건, 전체 200건까지 표시한다. 저장한 목록의 요약에는 식별자 목록이나 저장 조건을 넣지 않는다. 목록 링크를 직접 열 때도 접근 권한을 다시 확인한다.
+
+`tests/sdk/object_home_model.mjs`에서 그룹 밖 연결·양방향 관계·고립된 타입의 배치와 검색을 점검한다. `tests/e2e-foundry/object-home-flow.spec.ts`에서 실제 예시 데이터로 주문과 고객 사이의 이동, 뒤로 가기, 사용자별 목록 접근, 검색 응답 순서, 390픽셀 고객 상세를 확인한다. 전체 검색 문법과 모듈·비교 화면 검색, 그래프 배치 저장은 남아 있다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

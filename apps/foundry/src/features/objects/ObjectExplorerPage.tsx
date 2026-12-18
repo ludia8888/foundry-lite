@@ -6,6 +6,7 @@ import {
   isActiveOntologyMissingError,
 } from "@/components/shared/OntologyRequiredState";
 
+import { ExplorerHome } from "./components/ExplorerHome";
 import { ActionBar } from "./components/ActionBar";
 import { ComparisonBar } from "./components/ComparisonBar";
 import { ActionTargetPicker } from "./components/ActionTargetPicker";
@@ -25,6 +26,10 @@ import { useExplorerSession } from "./hooks/use-explorer-session";
 
 export default function ObjectExplorerPage() {
   const {
+    returnHome,
+    startFromHome,
+    savedOnly,
+    isOpening,
     actionTarget,
     setActionTarget,
     explorations,
@@ -125,18 +130,42 @@ export default function ObjectExplorerPage() {
       </div>
     );
 
+  const tabs = (
+    <ExplorationTabBar
+      objectViews={workspace.objectViews}
+      explorations={explorations}
+      activeExplorationId={activeExplorationId}
+      onSelectExploration={handleSelectExploration}
+      onOpenExploration={(typeName) => handleOpenExploration(typeName)}
+      onCloseExploration={handleCloseExploration}
+      onOpenObjectSets={() =>
+        activeExploration ? setIsObjectSetOpen(true) : returnHome(true)
+      }
+      onHome={() => returnHome()}
+    />
+  );
+  if (!activeExploration)
+    return (
+      <div className="flex h-full min-h-0 min-w-0 overflow-x-auto flex-col">
+        {tabs}
+        {isOpening || !workspace.catalog ? (
+          <LoadingState rowCount={6} />
+        ) : (
+          <ExplorerHome
+            key={savedOnly ? "lists" : "home"}
+            catalog={workspace.catalog}
+            savedOnly={savedOnly}
+            onStart={startFromHome}
+            reload={workspace.reload}
+          />
+        )}
+      </div>
+    );
   return (
     <div className="flex h-full min-h-0 min-w-0 overflow-x-auto flex-col">
-      <ExplorationTabBar
-        objectViews={workspace.objectViews}
-        explorations={explorations}
-        activeExplorationId={activeExplorationId}
-        onSelectExploration={handleSelectExploration}
-        onOpenExploration={(typeName) => handleOpenExploration(typeName)}
-        onCloseExploration={handleCloseExploration}
-        onOpenObjectSets={() => setIsObjectSetOpen(true)}
-      />
+      {tabs}
       <FilterChipBar
+        detailVisible={!!activeDetail}
         key={activeExplorationId}
         share={
           activeExploration ? (
@@ -150,9 +179,7 @@ export default function ObjectExplorerPage() {
             savedScope: undefined,
           }))
         }
-        onHome={() => {
-          if (activeView) handleOpenExploration(activeView.apiName);
-        }}
+        onHome={() => returnHome()}
         objectView={activeView}
         explorationName={explorationName}
         linkOrigin={activeExploration?.linkOrigin ?? null}

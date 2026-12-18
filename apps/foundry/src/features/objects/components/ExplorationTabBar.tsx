@@ -1,4 +1,5 @@
 import type { FoundryLiteOntologyObjectView } from "@foundry-lite/sdk/react";
+import { Popover as PopoverPrimitive } from "radix-ui";
 import { ChevronDown, CirclePlus, Layers, Search, X } from "lucide-react";
 
 import {
@@ -18,6 +19,7 @@ interface ExplorationTabBarProps {
   onOpenExploration: (typeName: string) => void;
   onCloseExploration: (explorationId: string) => void;
   onOpenObjectSets: () => void;
+  onHome: () => void;
 }
 
 function TypeIcon({
@@ -56,18 +58,19 @@ function TypePickerContent({
         </div>
       ) : (
         objectViews.map((view) => (
-          <button
-            key={view.apiName}
-            type="button"
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-accent"
-            onClick={() => onOpenExploration(view.apiName)}
-          >
-            <TypeIcon apiName={view.apiName} />
-            <span className="flex-1 truncate">{view.displayName}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">
-              속성 {view.propertyCount}
-            </span>
-          </button>
+          <PopoverPrimitive.Close asChild key={view.apiName}>
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-accent"
+              onClick={() => onOpenExploration(view.apiName)}
+            >
+              <TypeIcon apiName={view.apiName} />
+              <span className="flex-1 truncate">{view.displayName}</span>
+              <span className="font-mono text-[10px] text-muted-foreground">
+                속성 {view.propertyCount}
+              </span>
+            </button>
+          </PopoverPrimitive.Close>
         ))
       )}
     </>
@@ -83,13 +86,23 @@ export function ExplorationTabBar({
   onOpenExploration,
   onCloseExploration,
   onOpenObjectSets,
+  onHome,
 }: ExplorationTabBarProps) {
   const viewsByApiName = new Map(
     objectViews.map((view) => [view.apiName, view]),
   );
 
   return (
-    <div className="flex h-10 shrink-0 items-stretch border-b border-[#d5dce1] bg-[#ecf1f5]">
+    <div className="flex h-10 min-w-0 shrink-0 items-stretch overflow-x-auto whitespace-nowrap border-b border-[#d5dce1] bg-[#ecf1f5]">
+      <button
+        type="button"
+        aria-label="탐색 시작 화면"
+        aria-pressed={!activeExplorationId}
+        onClick={onHome}
+        className="flex shrink-0 items-center gap-2 border-r px-3 text-xs font-medium hover:bg-slate-200 aria-pressed:bg-white"
+      >
+        <Search size={15} className="text-violet-600" />홈
+      </button>
       {explorations.map((exploration) => {
         const view = viewsByApiName.get(exploration.typeName);
         const isActive = exploration.id === activeExplorationId;
@@ -97,7 +110,7 @@ export function ExplorationTabBar({
           <div
             key={exploration.id}
             className={cn(
-              "flex items-center gap-2 border-r border-[#d5dce1] pr-1.5 pl-3",
+              "flex shrink-0 items-center gap-2 border-r border-[#d5dce1] pr-1.5 pl-3",
               isActive
                 ? "-mb-px bg-white"
                 : "text-[#404854] hover:bg-[#e2e9ee]",
@@ -145,7 +158,7 @@ export function ExplorationTabBar({
           />
         </PopoverContent>
       </Popover>
-      <div className="ml-auto flex items-center gap-2 pr-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2 pr-2">
         <Popover>
           <PopoverTrigger asChild>
             <button

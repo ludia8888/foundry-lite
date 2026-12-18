@@ -549,7 +549,7 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
             "artifactByDownloadToken",
         ],
     }
-    assert ts_surface["objectSets"] == ["list", "create", "get", "searchAround"]
+    assert ts_surface["objectSets"] == ["list", "create", "get", "searchAround", "summaries"]
     assert ts_surface["actions"] == {
         "_self": [
             "list",

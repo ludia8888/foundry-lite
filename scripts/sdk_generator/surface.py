@@ -225,7 +225,7 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
             OperationClientSurface("generic", ("execute",)),
             *(OperationClientSurface(item.api_name, ("execute",)) for item in ontology.functions),
         ),
-        object_sets=("list", "create", "get", "searchAround"),
+        object_sets=("list", "create", "get", "searchAround", "summaries"),
         virtual_tables=(
             "register",
             "discover",

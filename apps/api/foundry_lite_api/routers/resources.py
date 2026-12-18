@@ -277,6 +277,7 @@ class QuicksearchRequest(BaseModel):
     project_id: str | None = Field(default=None, alias="projectId", min_length=1, max_length=256)
     is_favorites_only: bool = Field(default=False, alias="onlyFavorites")
     is_trash_only: bool = Field(default=False, alias="onlyTrashed")
+    object_types: list[str] = Field(default_factory=list, alias="objectTypes", min_length=1, max_length=250)
 
 
 @router.post("/api/resources/quicksearch")
@@ -288,6 +289,7 @@ def quicksearch(request: Request, payload: QuicksearchRequest) -> JsonObject:
         project_id=payload.project_id,
         is_favorites_only=payload.is_favorites_only,
         is_trash_only=payload.is_trash_only,
+        object_types=tuple(payload.object_types) if payload.object_types else None,
     )
     try:
         return dict(runtime.foundry.resources.quicksearch(options, ctx=_ctx(request)))

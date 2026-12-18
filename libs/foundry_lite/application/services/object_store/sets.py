@@ -12,6 +12,7 @@ from foundry_lite.application.ports import (
     ObjectSetQueryResult,
     ObjectSetRecord,
     ObjectSetRow,
+    ObjectSetSummaries,
     ObjectTypeRow,
     TransactionContext,
 )
@@ -33,7 +34,11 @@ from foundry_lite.application.services.object_store.set_protocols import (
     SetOntologyLookup,
     SetRuntimeBoundary,
 )
-from foundry_lite.application.services.object_store.set_rows import object_type_by_id
+from foundry_lite.application.services.object_store.set_rows import (
+    object_set_summaries,
+    object_set_summary,
+    object_type_by_id,
+)
 from foundry_lite.application.services.object_store.set_search_around import (
     require_matching_result_type,
     require_search_around_link_reads,
@@ -47,14 +52,13 @@ from foundry_lite.application.services.object_store.set_semantics import (
     NormalizedObjectSetDefinition,
     ObjectSetMembers,
     can_read_object_set,
-    object_set_access_scope,
     object_set_is_expired,
-    object_set_lifecycle,
 )
 from foundry_lite.application.services.object_store.set_validation import (
     normalize_object_set_definition,
     validate_object_set_definition,
 )
+from foundry_lite.application.services.workspace_identity import require_workspace_user
 from foundry_lite.application.services.write_traffic_gate import require_write_open
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import NotFound
@@ -222,6 +226,15 @@ class ObjectSetsService(CoreService):
                 raise NotFound("object set not found", details={"object_set_id": set_id})
             return self._object_set_payload_from_row(conn, ctx, row, include_items=include_items)
 
+    def query_object_set_summaries(
+        self, *, ctx: RequestContext, object_type_api_name: str | None = None
+    ) -> ObjectSetSummaries:
+        require_workspace_user(ctx)
+        self.policy.require(ctx, "object:read")
+        with self.engine.begin() as conn:
+            rows = self._visible_object_set_rows(conn, ctx, object_type_api_name=object_type_api_name)
+            return object_set_summaries(self.object_set_repository, conn, ctx, rows)
+
     def query_object_sets(
         self,
         *,
@@ -296,12 +309,7 @@ class ObjectSetsService(CoreService):
         )
 
     def _object_set_payload(
-        self,
-        conn: TransactionContext,
-        ctx: RequestContext,
-        set_id: str,
-        *,
-        include_items: bool,
+        self, conn: TransactionContext, ctx: RequestContext, set_id: str, *, include_items: bool
     ) -> ObjectSetPayload:
         row = self._visible_object_set_row(conn, ctx, set_id)
         if row is None:
@@ -319,17 +327,11 @@ class ObjectSetsService(CoreService):
         object_type = object_type_by_id(self.object_set_repository, conn, ctx, row["object_type_id"])
         object_ids, items = self._object_set_members(conn, ctx, object_type["api_name"], row, include_items)
         payload: ObjectSetPayload = {
-            "id": row["id"],
-            "name": row["name"],
-            "objectType": object_type["api_name"],
-            "setType": row["set_type"],
+            **object_set_summary(row, object_type["api_name"]),
             "definition": row["definition"],
             "visibility": row["visibility"],
-            "accessScope": object_set_access_scope(row["visibility"]),
-            "lifecycle": object_set_lifecycle(row),
             "ownerUserId": row["owner_user_id"],
             "expiresAt": row["expires_at"],
-            "createdAt": row["created_at"],
             "objectIds": object_ids,
         }
         if include_items:
@@ -467,10 +469,7 @@ class ObjectSetsService(CoreService):
         return visible_ids, items
 
     def _visible_object_set_row(
-        self,
-        conn: TransactionContext,
-        ctx: RequestContext,
-        set_id: str,
+        self, conn: TransactionContext, ctx: RequestContext, set_id: str
     ) -> ObjectSetRow | None:
         normalized = self.object_set_repository.object_set_by_id(
             transaction=conn,
