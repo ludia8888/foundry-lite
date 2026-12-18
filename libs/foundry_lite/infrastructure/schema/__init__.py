@@ -45,6 +45,14 @@ from foundry_lite.infrastructure.schema.ai import (
     ai_usage_ledger,
 )
 from foundry_lite.infrastructure.schema.base import POSTGRES_TENANT_SETTING, metadata
+from foundry_lite.infrastructure.schema.code_repositories import (
+    code_branch_checks,
+    code_branches,
+    code_commits,
+    code_pull_requests,
+    code_review_events,
+    code_tags,
+)
 from foundry_lite.infrastructure.schema.core import (
     audit_events,
     tenants,
@@ -209,6 +217,12 @@ __all__ = [
     "governed_release_live_attestations",
     "materialization_runs",
     "materializations",
+    "code_branches",
+    "code_commits",
+    "code_pull_requests",
+    "code_review_events",
+    "code_branch_checks",
+    "code_tags",
     "transform_runs",
     "transforms",
     "dead_letter_events",

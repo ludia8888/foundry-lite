@@ -9,7 +9,15 @@ import {
 } from "lucide-react";
 import { useRef, useState, useEffect, type KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
-import { isDirty, tokenizeSql, unreferencedInputs } from "../code-model";
+import {
+  addInput,
+  datasetRef,
+  draftProblems,
+  inputRefs,
+  isDirty,
+  tokenizeSql,
+  unreferencedInputs,
+} from "../code-model";
 import type { CodeTabs } from "../use-code-tabs";
 import type { CodeRepositoryState } from "../use-code-repository";
 const TOKEN_CLASS: Record<string, string> = {
@@ -34,7 +42,7 @@ export function SqlEditor({
   const { draft, file } = current;
   const tabBar = useRef<HTMLDivElement>(null);
   const disabled = code.submit.isRunning;
-  const readonly = !!file?.runId;
+  const readonly = !!file?.runId || tabs.readonly;
   const [settings, setSettings] = useState(!file);
   useEffect(() => {
     tabBar.current
@@ -42,6 +50,13 @@ export function SqlEditor({
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [current.id]);
   const unused = unreferencedInputs(draft.sql, draft.inputs);
+  const missing = [...inputRefs(draft.sql)].filter(
+    (ref) => !Object.values(draft.inputs).includes(ref),
+  );
+  const connectable = missing.filter((ref) =>
+    code.datasets.some((d) => datasetRef(d) === ref),
+  );
+  const issue = draftProblems(draft)[0];
   return (
     <div className="relative flex h-full min-h-0 min-w-0 flex-col bg-card">
       <div className="flex h-8 shrink-0 border-b bg-[#e8eef3] dark:bg-muted">
@@ -99,7 +114,7 @@ export function SqlEditor({
         <button
           className="ide-icon mx-0.5"
           title="새 파일"
-          disabled={disabled}
+          disabled={disabled || tabs.readonly}
           onClick={() => tabs.create()}
         >
           <Plus size={15} />
@@ -116,14 +131,31 @@ export function SqlEditor({
       {readonly && (
         <div className="flex shrink-0 items-center gap-2 border-b bg-sky-50 px-2 py-1 text-sky-900 dark:bg-sky-950 dark:text-sky-200">
           <LockKeyhole size={13} />
-          과거 빌드 · 읽기 전용
-          <button
-            className="ml-auto font-medium underline"
-            disabled={disabled}
-            onClick={() => tabs.create(draft)}
-          >
-            사본에서 편집
-          </button>
+          {file?.runId
+            ? "과거 빌드 · 읽기 전용"
+            : code.repo.pinned
+              ? "고정한 커밋 · 읽기 전용"
+              : "읽기 전용"}
+          {code.repo.pinned ? (
+            <button
+              className="ml-auto font-medium underline"
+              onClick={() =>
+                code.repo.editBranch(code.repo.branchId, file?.apiName)
+              }
+            >
+              최신 코드 열기
+            </button>
+          ) : (
+            !tabs.readonly && (
+              <button
+                className="ml-auto font-medium underline"
+                disabled={disabled}
+                onClick={() => tabs.create(draft)}
+              >
+                사본에서 편집
+              </button>
+            )
+          )}
         </div>
       )}
       {settings && (
@@ -135,6 +167,12 @@ export function SqlEditor({
             <input
               className="h-[25px] min-w-0 flex-1 rounded-[2px] border bg-card px-1.5 font-mono text-[12px] outline-none focus:border-primary"
               value={draft.apiName}
+              readOnly={!!code.repo.branch && !!file}
+              title={
+                code.repo.branch && file
+                  ? "새 이름을 쓰려면 사본을 만드세요."
+                  : undefined
+              }
               onChange={(e) => edit({ apiName: e.target.value })}
               disabled={disabled || readonly}
             />
@@ -198,6 +236,28 @@ export function SqlEditor({
           </span>
           <Settings2 size={12} />
         </button>
+      )}
+      {!readonly && issue && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-y border-amber-200 bg-amber-50 px-3 py-1 text-amber-950">
+          <span>{issue}</span>
+          {!!connectable.length && (
+            <button
+              className="font-medium underline"
+              disabled={disabled}
+              onClick={() =>
+                edit({ inputs: connectable.reduce(addInput, draft.inputs) })
+              }
+            >
+              누락된 입력 {connectable.length}개 연결
+            </button>
+          )}
+          <button
+            className="ml-auto underline"
+            onClick={() => code.setPanel("issues")}
+          >
+            문제 보기
+          </button>
+        </div>
       )}
       <CodeArea
         key={current.id}

@@ -1,6 +1,12 @@
 import type { TransformSqlFile } from "@foundry-lite/sdk";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useSearchParams } from "react-router";
 import {
   addInput,
@@ -12,11 +18,25 @@ import {
   type Draft,
 } from "./code-model";
 
-export function useCodeTabs() {
+import type { ReviewWorkspace } from "./use-review-workspace";
+
+export function useCodeTabs(repo: ReviewWorkspace) {
+  const { scope, cache, branchId, pinned } = repo;
+  const cached = cache.current.get(scope);
+  const wasRestored = useRef(!!cached);
+  const seedFile = useRef(
+    repo.details?.changed[0] ?? repo.details?.files[0]?.apiName,
+  );
+  const readonly = !repo.canEdit;
   const client = useFoundryLiteClient();
   const [params, setParams] = useSearchParams();
-  const [tabs, setTabs] = useState<CodeTab[]>(() => [exampleTab()]);
-  const [selected, setSelected] = useState("example");
+  const [tabs, setTabs] = useState<CodeTab[]>(
+    () => cached?.tabs ?? [exampleTab()],
+  );
+  const [selected, setSelected] = useState(cached?.selected ?? "example");
+  useLayoutEffect(() => {
+    if (!pinned) cache.current.set(scope, { tabs, selected });
+  }, [cache, scope, tabs, selected, pinned]);
   const current = tabs.find((t) => t.id === selected) ?? tabs[0];
   const [discard, setDiscard] = useState<CodeTab | null>(null);
   const [opening, setOpening] = useState("");
@@ -28,19 +48,21 @@ export function useCodeTabs() {
     );
   }
   function edit(change: Partial<Draft>) {
-    if (current.file?.runId) return;
+    if (current.file?.runId || readonly || repo.busy) return;
     patch(current.id, { draft: { ...current.draft, ...change } });
   }
   const navigateTo = useCallback(
     (tab: CodeTab) => {
       const search = new URLSearchParams();
+      if (branchId) search.set("branchId", branchId);
+      if (pinned) search.set("commitId", pinned);
       if (tab.file) {
         search.set("file", tab.file.apiName);
         if (tab.file.runId) search.set("runId", tab.file.runId);
       }
       setParams(search, { replace: true });
     },
-    [setParams],
+    [setParams, branchId, pinned],
   );
   function select(tab: CodeTab) {
     serial.current++;
@@ -76,10 +98,17 @@ export function useCodeTabs() {
     setOpening(apiName);
     setOpenError(null);
     try {
-      const data = await client.transforms.getSqlFile(apiName, runId);
+      const data = branchId
+        ? await client.code.getFile(branchId, apiName, repo.details?.commit.id)
+        : await client.transforms.getSqlFile(apiName, runId);
       if (serial.current !== token) return;
       const tab = fileTab(data);
       if (existing && !isDirty(existing)) acceptFile(existing.id, data);
+      else if (branchId && !existing)
+        setTabs((prev) => [
+          ...prev.filter((t) => t.id !== "example" || !!t.file || isDirty(t)),
+          tab,
+        ]);
       else setTabs((prev) => [...prev, tab]);
       select(
         existing && !isDirty(existing) ? { ...tab, id: existing.id } : tab,
@@ -91,23 +120,17 @@ export function useCodeTabs() {
     }
   }
   const initialFile = params.get("file");
-  const initialRun = params.get("runId");
+  const initialRun = branchId ? null : params.get("runId");
   useEffect(() => {
+    if (repo.page !== "code") return;
     if (initialFile) void open(initialFile, initialRun || undefined);
+    else if (branchId && !wasRestored.current && seedFile.current)
+      void open(seedFile.current);
+    else if (current.file) navigateTo(current);
     return () => {
       serial.current++;
     };
-  }, [initialFile, initialRun]);
-  const hasChanges = tabs.some(isDirty);
-  useEffect(() => {
-    if (!hasChanges) return;
-    function warn(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = true;
-    }
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [hasChanges]);
+  }, [initialFile, initialRun, repo.page]);
   function close(tab: CodeTab, confirmed = false) {
     if (!confirmed && isDirty(tab)) {
       setDiscard(tab);
@@ -120,6 +143,8 @@ export function useCodeTabs() {
     setDiscard(null);
   }
   function create(from?: Draft) {
+    if (readonly || repo.busy) return;
+    seedFile.current = undefined;
     const base = from ? from.apiName + "_copy" : "new_transform";
     let name = base;
     for (let i = 2; tabs.some((t) => t.draft.apiName === name); i++)
@@ -149,6 +174,7 @@ export function useCodeTabs() {
   }
   return {
     tabs,
+    readonly,
     current,
     patch,
     edit,

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import {
-  Braces,
+  GitPullRequest,
+  GitCommitHorizontal,
   CalendarClock,
   CheckCheck,
   Code2,
@@ -10,7 +11,6 @@ import {
   FastForward,
   FilePlus2,
   Files,
-  GitBranch,
   Hammer,
   History,
   Loader2,
@@ -26,7 +26,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
+import { RepoHeader, BranchMenu } from "./RepositoryNavigation";
 import type { CodeRepositoryState } from "../use-code-repository";
 import type { CodeTabs } from "../use-code-tabs";
 import { isDirty, sourceLink, type CodePanel } from "../code-model";
@@ -48,13 +48,26 @@ export function CodeToolbar({
   const [q, setQ] = useState("");
   const { file, draft } = tabs.current;
   const busy = code.submit.isRunning;
+  const { repo } = code;
+  const { branch, currentPull } = repo;
+  const canCheck =
+    !!branch &&
+    branch.status === "open" &&
+    !repo.pinned &&
+    !!repo.details?.changed.length &&
+    !busy &&
+    !isDirty(tabs.current);
+  const canPropose =
+    branch && repo.canEdit && !currentPull && !!repo.details?.changed.length;
   const canSave = canRun && (!file || isDirty(tabs.current));
   function copyFileLink() {
     if (!file) return;
-    void navigator.clipboard.writeText(location.origin + sourceLink(file)).then(
-      () => toast.success("저장된 SQL 링크를 복사했습니다."),
-      () => toast.error("클립보드에 접근할 수 없습니다."),
-    );
+    void navigator.clipboard
+      .writeText(branch ? location.href : location.origin + sourceLink(file))
+      .then(
+        () => toast.success("저장된 SQL 링크를 복사했습니다."),
+        () => toast.error("클립보드에 접근할 수 없습니다."),
+      );
   }
   const show = (panel: CodePanel) => () => code.setPanel(panel);
   const commands = [
@@ -73,16 +86,16 @@ export function CodeToolbar({
       name: "새 SQL 파일",
       icon: FilePlus2,
       run: () => tabs.create(),
-      disabled: busy,
+      disabled: busy || tabs.readonly,
     },
     {
       name: "사본 만들기",
       icon: Files,
       run: () => tabs.create(draft),
-      disabled: busy,
+      disabled: busy || tabs.readonly,
     },
     {
-      name: "저장",
+      name: branch ? "커밋" : "저장",
       icon: Save,
       key: "⌘ S",
       run: () => void code.persist(false),
@@ -99,7 +112,7 @@ export function CodeToolbar({
       name: "빌드",
       icon: Hammer,
       run: () => void code.persist(true),
-      disabled: !canRun,
+      disabled: !canRun || !!branch,
     },
     { name: "변경 내용", icon: Code2, run: show("changes") },
     { name: "입력 및 검사", icon: CheckCheck, run: show("inputs") },
@@ -108,6 +121,7 @@ export function CodeToolbar({
       name: "입력 변경 감지 및 실행",
       icon: CalendarClock,
       run: show("scheduler"),
+      disabled: !!branch,
     },
     {
       name: "저장된 코드 링크 복사",
@@ -121,6 +135,7 @@ export function CodeToolbar({
   );
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (repo.action) return;
       if (event.key === "F1") {
         event.preventDefault();
         setPalette(!palette);
@@ -149,48 +164,14 @@ export function CodeToolbar({
     ref: draft.outputDatasetRef,
     tab: "logic",
   });
-  if (output) lineage.set("versionId", output);
+  if (output) lineage.set("version", output);
   return (
     <>
       <header className="flex shrink-0 flex-col bg-card">
-        <div className="flex h-10 items-center gap-2 border-b px-2">
-          <Braces className="mx-1 hidden size-5 shrink-0 text-teal-700 md:block" />
-          <div className="hidden min-w-0 shrink items-center gap-1.5 truncate font-medium sm:flex">
-            <span className="hidden text-muted-foreground xl:inline">
-              Code Repositories
-            </span>
-            <span className="hidden text-muted-foreground xl:inline">/</span>
-            <strong className="truncate">supply-chain-transforms</strong>
-          </div>
-          <nav className="flex h-full shrink-0 items-stretch sm:ml-auto">
-            {(
-              [
-                { label: "Code", key: null },
-                { label: "빌드 이력", key: "history" },
-                { label: "검사", key: "inputs" },
-                { label: "스케줄", key: "scheduler" },
-              ] as const
-            ).map(({ label, key }) => (
-              <button
-                key={label}
-                className={cn(
-                  "border-b-2 border-transparent px-2.5 text-muted-foreground hover:bg-muted",
-                  ((key === null &&
-                    !["history", "inputs", "scheduler"].includes(
-                      code.panel || "",
-                    )) ||
-                    (key && code.panel === key)) &&
-                    "border-[#2b72c5] font-semibold text-[#2b72c5]",
-                )}
-                onClick={() => code.setPanel(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-            {file && (
-              <>
+        <RepoHeader repo={repo}>
+          {file && (
+            <>
+              {!branch && (
                 <Link
                   title="데이터 계보 열기"
                   className="ide-action text-muted-foreground"
@@ -199,27 +180,27 @@ export function CodeToolbar({
                   <Network size={14} />
                   <span className="hidden lg:inline">데이터 계보</span>
                 </Link>
-                <button
-                  className="ide-icon"
-                  title="저장된 코드 링크 복사"
-                  onClick={copyFileLink}
-                >
-                  <Copy size={14} />
-                </button>
-              </>
-            )}
-            <button
-              title="명령 팔레트 (F1)"
-              className="ide-action text-muted-foreground"
-              onClick={() => {
-                setPalette(true);
-                setQ("");
-              }}
-            >
-              <Command size={14} /> F1
-            </button>
-          </div>
-        </div>
+              )}
+              <button
+                className="ide-icon"
+                title="저장된 코드 링크 복사"
+                onClick={copyFileLink}
+              >
+                <Copy size={14} />
+              </button>
+            </>
+          )}
+          <button
+            title="명령 팔레트 (F1)"
+            className="ide-action text-muted-foreground"
+            onClick={() => {
+              setPalette(true);
+              setQ("");
+            }}
+          >
+            <Command size={14} /> F1
+          </button>
+        </RepoHeader>
         <div className="flex h-[34px] items-center gap-1 overflow-x-auto border-b bg-muted/35 px-2">
           <button
             className="ide-icon"
@@ -228,16 +209,38 @@ export function CodeToolbar({
           >
             <Files size={15} />
           </button>
-          <span
-            className="flex shrink-0 items-center gap-1.5 px-2 font-medium"
-            title="현재 실행 기준"
-          >
-            <GitBranch size={14} />
-            main
-          </span>
+          <BranchMenu repo={repo} disabled={busy} />
+          {branch && (
+            <button
+              className="ide-icon"
+              title="커밋 이력"
+              onClick={() => repo.go("commits")}
+            >
+              <GitCommitHorizontal size={15} />
+            </button>
+          )}
+          {currentPull && (
+            <button
+              className="ide-action"
+              onClick={() => repo.showPull(currentPull)}
+            >
+              <GitPullRequest size={13} />
+              검토 보기
+            </button>
+          )}
+          {canPropose && (
+            <button
+              className="ide-action"
+              disabled={busy}
+              onClick={() => repo.prompt({ kind: "propose", branch })}
+            >
+              <GitPullRequest size={13} />
+              검토 요청
+            </button>
+          )}
           <button
             className="ide-icon"
-            disabled={busy}
+            disabled={busy || tabs.readonly}
             title="현재 코드로 사본 만들기"
             onClick={() => tabs.create(draft)}
           >
@@ -259,26 +262,46 @@ export function CodeToolbar({
             </button>
             <button
               className="ide-action font-medium"
-              title="SQL 정의만 저장 (⌘/Ctrl + S)"
+              title={
+                branch
+                  ? "현재 브랜치에 커밋 (⌘/Ctrl + S)"
+                  : "SQL 정의만 저장 (⌘/Ctrl + S)"
+              }
               disabled={!canSave}
               onClick={() => void code.persist(false)}
             >
               <Save size={14} />
-              저장
+              {branch ? "커밋" : "저장"}
             </button>
-            <button
-              className="ide-action font-semibold text-[#166a4b] dark:text-green-400"
-              title="현재 SQL을 저장하고 최신 입력으로 빌드"
-              disabled={!canRun}
-              onClick={() => void code.persist(true)}
-            >
-              {busy ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <Hammer size={14} />
-              )}
-              빌드
-            </button>
+            {branch ? (
+              <button
+                className="ide-action font-semibold text-[#166a4b] dark:text-green-400"
+                disabled={!canCheck}
+                title={
+                  isDirty(tabs.current)
+                    ? "변경을 커밋한 후 검사하세요."
+                    : "커밋한 SQL 검사"
+                }
+                onClick={() => repo.check(branch)}
+              >
+                <CheckCheck size={14} />
+                검사 실행
+              </button>
+            ) : (
+              <button
+                className="ide-action font-semibold text-[#166a4b] dark:text-green-400"
+                title="현재 SQL을 저장하고 최신 입력으로 빌드"
+                disabled={!canRun}
+                onClick={() => void code.persist(true)}
+              >
+                {busy ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Hammer size={14} />
+                )}
+                빌드
+              </button>
+            )}
             <button
               className="ide-action font-medium"
               onClick={show("changes")}

@@ -238,7 +238,7 @@ function Changes({ tabs, code }: Omit<Props, "canRun">) {
         </span>
         <span className="text-green-700">+{added}</span>
         <span className="text-red-700">−{removed}</span>
-        {isDirty(tab) && !tab.file?.runId && (
+        {isDirty(tab) && !tabs.readonly && !tab.file?.runId && (
           <button
             className="ide-action ml-auto border"
             disabled={code.submit.isRunning}

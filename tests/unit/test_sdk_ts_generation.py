@@ -551,6 +551,20 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
         "ApproveOrder": ["apply", "validate", "plan", "dryRun", "applyBatch", "uploadParameter"],
     }
     assert ts_surface["materializations"] == ["run", "list"]
+    assert ts_surface["code"] == [
+        "workspace",
+        "getBranch",
+        "getFile",
+        "getPullRequest",
+        "createBranch",
+        "commit",
+        "check",
+        "tag",
+        "archive",
+        "propose",
+        "review",
+        "merge",
+    ]
     assert ts_surface["transforms"] == ["registerSql", "run", "previewDue", "tick", "getSqlFile", "previewSql"]
     assert ts_surface["pipelines"] == {
         "_self": ["deploy", "nodeTypes", "trainedModels"],

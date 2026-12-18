@@ -35,7 +35,10 @@ type OutputPreview = {
   versionId: string;
   rows: TabularRow[];
 };
-export function useCodeRepository(tabs: CodeTabs) {
+import type { ReviewWorkspace } from "./use-review-workspace";
+export function useCodeRepository(tabs: CodeTabs, repo: ReviewWorkspace) {
+  const branch = repo.branch;
+  const isBranch = !!repo.branchId;
   const client = useFoundryLiteClient();
   const [panel, setPanel] = useState<CodePanel | null>(null);
   const [sampleRows, setSampleRows] = useState(100);
@@ -52,6 +55,7 @@ export function useCodeRepository(tabs: CodeTabs) {
   const transformsQuery = useFoundryLiteQuery(
     ["code", "transforms", "due"],
     () => client.transforms.previewDue({ maxRuns: TRANSFORM_LIST_LIMIT }),
+    { enabled: !isBranch },
   );
 
   const datasetsQuery = useFoundryLiteQuery(["code", "datasets"], () =>
@@ -61,14 +65,33 @@ export function useCodeRepository(tabs: CodeTabs) {
   const schedulerTick = useFoundryLiteMutation<
     TransformSchedulerTickResult,
     undefined
-  >(() => client.transforms.tick({ maxRuns: TRANSFORM_LIST_LIMIT }), {
-    onSuccess: () => {
-      void transformsQuery.reload();
-      void datasetsQuery.reload();
+  >(
+    async () => {
+      if (isBranch) throw new Error("스케줄러는 main에서 실행하세요.");
+      return client.transforms.tick({ maxRuns: TRANSFORM_LIST_LIMIT });
     },
-  });
+    {
+      onSuccess: () => {
+        void transformsQuery.reload();
+        void datasetsQuery.reload();
+      },
+    },
+  );
 
   const registeredTransforms = useMemo<RegisteredTransform[]>(() => {
+    if (isBranch)
+      return (
+        repo.details?.files.map((f) => ({
+          apiName: f.apiName,
+          transformId: f.apiName,
+          outputDatasetRef: f.outputDatasetRef,
+          mode: "sql",
+          reason: "",
+          due: false,
+          activeRunId: null,
+          lastSuccessfulRunId: null,
+        })) ?? []
+      );
     const due = transformsQuery.data?.due ?? [];
     const skipped = transformsQuery.data?.skipped ?? [];
     const decisions = [...due, ...skipped];
@@ -79,7 +102,7 @@ export function useCodeRepository(tabs: CodeTabs) {
     return [...byApiName.values()].sort((a, b) =>
       a.apiName.localeCompare(b.apiName),
     );
-  }, [transformsQuery.data]);
+  }, [transformsQuery.data, isBranch, repo.details]);
 
   const datasets = useMemo<Dataset[]>(
     () => datasetsQuery.data ?? [],
@@ -87,7 +110,8 @@ export function useCodeRepository(tabs: CodeTabs) {
   );
 
   function refresh() {
-    void transformsQuery.reload();
+    if (isBranch) void repo.reload();
+    else void transformsQuery.reload();
     void datasetsQuery.reload();
   }
   const preview = useFoundryLiteMutation(
@@ -120,6 +144,7 @@ export function useCodeRepository(tabs: CodeTabs) {
       tab: CodeTab;
       build: boolean;
     }): Promise<StoredBuild> => {
+      if (isBranch) throw new Error("브랜치 편집은 커밋으로 저장하세요.");
       const payload = definition(tab);
       let revision = tab.file?.revision;
       if (!revision || isDirty(tab)) {
@@ -153,9 +178,38 @@ export function useCodeRepository(tabs: CodeTabs) {
       onError: () => setPhase("failed"),
     },
   );
+  const seen = repo.details?.files.find(
+    (f) => f.apiName === tabs.current.draft.apiName.trim(),
+  );
+  const stale =
+    isBranch &&
+    (seen?.revision !== tabs.current.file?.revision ||
+      (!!tabs.current.file && seen?.apiName !== tabs.current.file.apiName));
   async function persist(build: boolean) {
     const tab = tabs.current;
-    if (tab.file?.runId || activeWrite.current) return;
+    if (tab.file?.runId || activeWrite.current || tabs.readonly || repo.busy)
+      return;
+    if (isBranch) {
+      if (!branch || !repo.details?.canEdit || stale) return;
+      if (build) {
+        repo.check(branch);
+        return;
+      }
+      repo.prompt({
+        kind: "commit",
+        tab,
+        branch,
+        saved: async (commitId) => {
+          const next = await client.code.getFile(
+            branch.id,
+            tab.draft.apiName.trim(),
+            commitId,
+          );
+          tabs.acceptFile(tab.id, next);
+        },
+      });
+      return;
+    }
     activeWrite.current = true;
     setOutputPreview(null);
     setPanel("build");
@@ -199,7 +253,7 @@ export function useCodeRepository(tabs: CodeTabs) {
     run,
     requestId: visible ? save.requestId : null,
     error: visible && phase === "failed" ? save.error : null,
-    isRunning: save.isRunning,
+    isRunning: save.isRunning || repo.busy,
     revision:
       visible && ["succeeded", "saved"].includes(phase)
         ? save.result?.revision
@@ -207,6 +261,8 @@ export function useCodeRepository(tabs: CodeTabs) {
   };
   return {
     transformsQuery,
+    repo,
+    stale,
     datasetsQuery,
     registeredTransforms,
     datasets,

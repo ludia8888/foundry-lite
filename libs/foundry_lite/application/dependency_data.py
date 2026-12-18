@@ -24,6 +24,7 @@ from foundry_lite.application.ports import (
     TransformRepository,
 )
 from foundry_lite.application.ports.code_execution import CodeExecutionAdapter
+from foundry_lite.application.ports.code_repository import CodeRepository
 from foundry_lite.application.ports.ontology_branch_repository import OntologyBranchRepository
 from foundry_lite.application.ports.ontology_definition_reader import OntologyDefinitionReader
 from foundry_lite.application.ports.pipeline_execution_repository import PipelineExecutionRepository
@@ -38,6 +39,7 @@ class DataDependencies:
     pipeline_execution_repository: PipelineExecutionRepository
     resource_catalog_repository: ResourceCatalogRepository
     transform_repository: TransformRepository
+    code_repository: CodeRepository
     materialization_repository: MaterializationRepository
     dataset_quality_repository: DatasetQualityRepository
     compute_adapter: ComputeAdapter
@@ -73,6 +75,10 @@ class DataDependencyAccessors:
     @property
     def pipeline_execution_repository(self) -> PipelineExecutionRepository:
         return self.data.pipeline_execution_repository
+
+    @property
+    def code_repository(self) -> CodeRepository:
+        return self.data.code_repository
 
     @property
     def transform_repository(self) -> TransformRepository:

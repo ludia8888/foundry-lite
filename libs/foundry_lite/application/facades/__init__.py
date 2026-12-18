@@ -5,6 +5,7 @@ from __future__ import annotations
 from foundry_lite.application.facades.action_gateway import ActionGateway
 from foundry_lite.application.facades.aip_workspace import AipWorkspace
 from foundry_lite.application.facades.auth_gateway import AuthGateway
+from foundry_lite.application.facades.code_repositories import CodeRepositories
 from foundry_lite.application.facades.connector_workspace import ConnectorWorkspace
 from foundry_lite.application.facades.dataset_workspace import DatasetWorkspace
 from foundry_lite.application.facades.developer_console import DeveloperConsole
@@ -32,6 +33,7 @@ __all__ = [
     "ActionGateway",
     "AipWorkspace",
     "AuthGateway",
+    "CodeRepositories",
     "ConnectorWorkspace",
     "DatasetWorkspace",
     "DeveloperConsole",

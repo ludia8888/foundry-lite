@@ -128,19 +128,27 @@ class DatasetRegistryService(CoreService):
             self._audit_dataset_created(conn, ctx, fields.dataset_id, dataset_ref)
         return self.get_dataset(dataset_ref, ctx=ctx)
 
+    def _insert_code_output(self, conn: TransactionContext, ctx: RequestContext, dataset_ref: str) -> None:
+        """Create an empty registry entry as part of an approved SQL code merge."""
+        self.policy.require(ctx, "dataset:write")
+        fields = self._dataset_create_fields(ctx, dataset_ref)
+        self._insert_dataset_record(conn, ctx, dataset_ref, fields)
+        self._upsert_dataset_resource(conn, ctx, dataset_ref, fields)
+        self._audit_dataset_created(conn, ctx, fields.dataset_id, dataset_ref)
+
     def _dataset_create_fields(
         self,
         ctx: RequestContext,
         dataset_ref: str,
         *,
-        primary_key: list[str] | None,
-        storage_kind: str,
-        description: str | None,
-        owner_team: str | None,
-        classification: str | None,
-        partition_spec: list[str] | None,
-        sort_order: list[str] | None,
-        target_file_size_bytes: int | None,
+        primary_key: list[str] | None = None,
+        storage_kind: str = "parquet_manifest",
+        description: str | None = None,
+        owner_team: str | None = None,
+        classification: str | None = None,
+        partition_spec: list[str] | None = None,
+        sort_order: list[str] | None = None,
+        target_file_size_bytes: int | None = None,
     ) -> _DatasetCreateFields:
         dataset_id = _new_id("ds")
         namespace, name = _dataset_ref_parts(dataset_ref)

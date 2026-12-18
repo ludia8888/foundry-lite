@@ -64,6 +64,7 @@ from foundry_lite.application.ports import (
 from foundry_lite.application.ports.action_notification_policy_repository import ActionNotificationPolicyRepository
 from foundry_lite.application.ports.backup_artifact_store import BackupArtifactStore
 from foundry_lite.application.ports.citation_source import CitationSourceVerifier
+from foundry_lite.application.ports.code_repository import CodeRepository
 from foundry_lite.application.ports.completion_model import CompletionModelAdapter
 from foundry_lite.application.ports.content_index import ContentIndexAdapter
 from foundry_lite.application.ports.context_provider import ContextProvider
@@ -216,6 +217,11 @@ SERVICE_COLLABORATORS: Mapping[str, str] = {
     "transform_dlq_replay_service": "TransformDlqReplayService",
     "transform_graph_service": "TransformGraphService",
     "transform_run_service": "TransformRunService",
+    "code_source_service": "CodeSourceService",
+    "code_branch_service": "CodeBranchService",
+    "code_review_service": "CodeReviewService",
+    "code_check_service": "CodeCheckService",
+    "transform_workspace_service": "TransformWorkspaceService",
     "transform_scheduler_service": "TransformSchedulerService",
     "transform_service": "TransformService",
     "visual_builder_service": "VisualBuilderService",
@@ -318,6 +324,7 @@ class CoreService:
     pipeline_execution_repository: PipelineExecutionRepository
     resource_catalog_repository: ResourceCatalogRepository
     transform_repository: TransformRepository
+    code_repository: CodeRepository
     transform_source_store: TransformSourceStore
     osdk_release_artifact_store: OsdkReleaseArtifactStore
     osdk_download_token_signer: OsdkDownloadTokenSigner

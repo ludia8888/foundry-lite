@@ -1178,6 +1178,158 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "code.workspace",
+      "route": "GET /api/code/branches",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.workspace",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Browse branch status, reviews, tags and identity-scoped capabilities.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.getBranch",
+      "route": "GET /api/code/branches/{branch_id}",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.getBranch",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Read the accessible tree, revision list and sampled checks.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.getFile",
+      "route": "GET /api/code/branches/{branch_id}/files/{api_name}",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.getFile",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Open the authorized SQL file at a branch head or immutable commit.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.getPullRequest",
+      "route": "GET /api/code/pull-requests/{pull_id}",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.getPullRequest",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Read secured before and after code with activity and current main conflicts.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.createBranch",
+      "route": "POST /api/code/branches",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.createBranch",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Freeze the visible main SQL tree in an isolated branch. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.commit",
+      "route": "POST /api/code/branches/{branch_id}/commits",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.commit",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Append a versioned SQL definition. A changed review head clears any approval. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.check",
+      "route": "POST /api/code/branches/{branch_id}/checks",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.check",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Persist sampled query and column-change evidence for the exact branch head. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.tag",
+      "route": "POST /api/code/branches/{branch_id}/tags",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.tag",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Tag an immutable SQL commit without modifying the serving definition. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.archive",
+      "route": "POST /api/code/branches/{branch_id}/archive",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.archive",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Archive only an owned open branch without an active review. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.propose",
+      "route": "POST /api/code/branches/{branch_id}/pull-requests",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.propose",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Request an independent review of a committed SQL change. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.review",
+      "route": "POST /api/code/pull-requests/{pull_id}/reviews",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.review",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Annotate a changed line, request changes, close or approve a checked revision. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.merge",
+      "route": "POST /api/code/pull-requests/{pull_id}/merge",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.merge",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Merge the checked and independently approved revision after checking main and input versions. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "transforms.getSqlFile",
       "route": "GET /api/transforms/{api_name}/source",
       "productArea": "pipeline-builder",

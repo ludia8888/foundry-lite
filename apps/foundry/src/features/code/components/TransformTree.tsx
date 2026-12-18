@@ -42,7 +42,7 @@ export function TransformTree({
         <button
           className="ide-icon"
           title="새 SQL 파일"
-          disabled={isBusy}
+          disabled={isBusy || tabs.readonly}
           onClick={() => tabs.create()}
         >
           <FilePlus2 size={14} />
@@ -122,7 +122,9 @@ export function TransformTree({
                     type="button"
                     key={d.id}
                     title={datasetRef(d) + " 입력에 추가"}
-                    disabled={isBusy || !!tabs.current.file?.runId}
+                    disabled={
+                      isBusy || tabs.readonly || !!tabs.current.file?.runId
+                    }
                     onClick={() => tabs.addDataset(datasetRef(d))}
                     className="flex h-[24px] w-full items-center gap-1.5 pr-2 pl-9 text-left hover:bg-black/5 disabled:opacity-60"
                   >

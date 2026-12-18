@@ -6,6 +6,16 @@ import {
   ResizablePanel,
   ResizableHandle,
 } from "@/components/ui/resizable";
+import {
+  useReviewWorkspace,
+  type ReviewWorkspace,
+} from "./use-review-workspace";
+import { ReviewDialog } from "./components/ReviewDialog";
+import { RepoHeader } from "./components/RepositoryNavigation";
+import { Branches, PullList, CommitList } from "./components/RepositoryLists";
+import { PullReview } from "./components/PullReview";
+import { ReviewChecks } from "./components/ReviewChecks";
+import "./reviews.css";
 import { draftProblems } from "./code-model";
 import { useCodeTabs } from "./use-code-tabs";
 import { useCodeRepository } from "./use-code-repository";
@@ -17,13 +27,62 @@ import { CodeInspector } from "./components/CodeInspector";
 import "./code.css";
 
 export default function CodeRepositoriesPage() {
-  const tabs = useCodeTabs();
-  const code = useCodeRepository(tabs);
+  const repo = useReviewWorkspace();
+  const { page } = repo;
+  const error =
+    repo.workspace.error ??
+    (page === "code" && repo.branchId ? repo.branchQuery.error : null);
+  const editorReady = page === "code" && (!repo.branchId || repo.details);
+  return (
+    <div className="code-workspace flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-card">
+      {!editorReady && <RepoHeader repo={repo} />}
+      {error && <ErrorState error={error} onRetry={() => void repo.reload()} />}
+      {repo.error != null && !repo.action && (
+        <div className="flex max-h-36 items-start overflow-auto border-b p-2">
+          <ErrorState className="flex-1" error={repo.error} />
+          <button className="cr-btn" onClick={repo.clearError}>
+            닫기
+          </button>
+        </div>
+      )}
+      {repo.data?.isLimited && (
+        <p className="border-b bg-muted px-3 py-1">
+          종류별로 최근 200개 항목을 표시합니다.
+        </p>
+      )}
+      {editorReady ? (
+        <Editor key={repo.scope} repo={repo} />
+      ) : page === "code" ? (
+        !error && <p className="p-4">코드 불러오는 중…</p>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-auto bg-muted/55">
+          {page === "checks" ? (
+            <ReviewChecks repo={repo} />
+          ) : page === "commits" ? (
+            <CommitList repo={repo} />
+          ) : page === "pulls" ? (
+            <PullList repo={repo} />
+          ) : page === "review" ? (
+            <PullReview repo={repo} />
+          ) : (
+            <Branches repo={repo} />
+          )}
+        </div>
+      )}
+      {repo.action && <ReviewDialog action={repo.action} repo={repo} />}
+    </div>
+  );
+}
+function Editor({ repo }: { repo: ReviewWorkspace }) {
+  const tabs = useCodeTabs(repo);
+  const code = useCodeRepository(tabs, repo);
   const [files, setFiles] = useState(() => window.innerWidth >= 680);
   const [expanded, setExpanded] = useState(false);
   const [cursor, setCursor] = useState("Ln 1, Col 1");
   const canRun =
     !draftProblems(tabs.current.draft).length &&
+    !tabs.readonly &&
+    !code.stale &&
     !tabs.current.file?.runId &&
     !tabs.opening &&
     !code.submit.isRunning &&
@@ -43,6 +102,23 @@ export default function CodeRepositoriesPage() {
         toggleFiles={() => setFiles(!files)}
         revealFiles={() => setFiles(true)}
       />
+      {code.stale && (
+        <div
+          role="alert"
+          className="flex items-center gap-3 border-b bg-amber-100 px-3 py-1 text-amber-950"
+        >
+          현재 파일과 브랜치의 최신 버전이 다릅니다. 편집 내용을 유지한 채 최신
+          파일을 열어 비교하세요.
+          <button
+            className="cr-link"
+            onClick={() =>
+              void tabs.open(tabs.current.draft.apiName, undefined, true)
+            }
+          >
+            최신 파일 열기
+          </button>
+        </div>
+      )}
       {tabs.opening && (
         <div role="status" className="flex gap-2 bg-muted px-3 py-1">
           <Loader2 size={13} className="animate-spin" />

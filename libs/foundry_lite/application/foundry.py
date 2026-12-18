@@ -13,6 +13,7 @@ from foundry_lite.application.facades import (
     ActionGateway,
     AipWorkspace,
     AuthGateway,
+    CodeRepositories,
     ConnectorWorkspace,
     DatasetWorkspace,
     DeveloperConsole,
@@ -200,6 +201,7 @@ class FoundryLite:
 
     def _attach_data_facades(self, services: CoreServices) -> None:
         self.datasets = DatasetWorkspace(services.dataset)
+        self.code = CodeRepositories(services.transform.code.reader, services.transform.code.command)
         self.transforms = TransformPipeline(services.transform.entrypoint, services.transform.workspace)
         self.pipelines = PipelineWorkspace(services.pipelines.entrypoint)
         self.resources = ResourceWorkspace(services.resources, services.quicksearch)

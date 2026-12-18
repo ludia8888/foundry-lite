@@ -67,6 +67,7 @@ class SdkClientSurface:
     virtual_tables: tuple[str, ...]
     materializations: tuple[str, ...]
     aip: tuple[OperationClientSurface, ...]
+    code: tuple[str, ...]
     transforms: tuple[str, ...]
     pipelines: tuple[OperationClientSurface, ...]
     operations: tuple[OperationClientSurface, ...]
@@ -236,6 +237,20 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
             OperationClientSurface("evals", ("run",)),
             OperationClientSurface("releases", ("promote",)),
         ),
+        code=(
+            "workspace",
+            "getBranch",
+            "getFile",
+            "getPullRequest",
+            "createBranch",
+            "commit",
+            "check",
+            "tag",
+            "archive",
+            "propose",
+            "review",
+            "merge",
+        ),
         transforms=("registerSql", "run", "previewDue", "tick", "getSqlFile", "previewSql"),
         pipelines=(
             OperationClientSurface(
@@ -387,6 +402,7 @@ def render_client_surface_json(surface: SdkClientSurface) -> str:
         "operations": _methods_payload(surface.operations),
         "pipelines": _operation_surface_payload(surface.pipelines),
         "system": list(surface.system),
+        "code": list(surface.code),
         "transforms": list(surface.transforms),
     }
     return json.dumps(payload, sort_keys=True, separators=(",", ":"))

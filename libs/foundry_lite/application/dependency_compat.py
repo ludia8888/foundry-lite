@@ -68,6 +68,7 @@ CORE_DEPENDENCY_BUNDLE_FIELDS: Mapping[str, tuple[str, ...]] = {
         "pipeline_execution_repository",
         "resource_catalog_repository",
         "transform_repository",
+        "code_repository",
         "materialization_repository",
         "dataset_quality_repository",
         "compute_adapter",

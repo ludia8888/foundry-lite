@@ -118,6 +118,7 @@ from foundry_lite.application.ports import (
     RuntimeRepository,
 )
 from foundry_lite.application.ports.backup_artifact_store import BackupArtifactStore
+from foundry_lite.application.ports.code_repository import CodeRepository
 from foundry_lite.application.ports.connector_adapter import ConnectorAdapter
 from foundry_lite.application.ports.connector_registry_repository import ConnectorRegistryRepository
 from foundry_lite.application.ports.erasure_repository import ErasureRepository
@@ -164,6 +165,7 @@ class CoreDependencies(ActionDependencyAccessors, DataDependencyAccessors, Gover
     pipeline_repository: PipelineRepository
     pipeline_execution_repository: PipelineExecutionRepository
     transform_repository: TransformRepository
+    code_repository: CodeRepository
     resource_catalog_repository: ResourceCatalogRepository
     materialization_repository: MaterializationRepository
     dataset_quality_repository: DatasetQualityRepository

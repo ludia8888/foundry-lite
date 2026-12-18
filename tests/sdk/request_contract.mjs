@@ -2445,6 +2445,86 @@ await expectSdkCall(
 await expectSdkCall("object-sets.get", () => client.objectSets.get("set/1"), {
   path: "/api/object-sets/set%2F1",
 });
+await expectSdkCall("code.workspace", () =>
+  client.code.workspace(), {
+  path: "/api/code/branches",
+});
+await expectSdkCall("code.getBranch", () =>
+  client.code.getBranch("branchId 1", "commit/1"), {
+  path: "/api/code/branches/branchId%201?commitId=commit%2F1",
+});
+await expectSdkCall("code.getFile", () =>
+  client.code.getFile("branchId 1", "apiName 1", "commit/1"), {
+  path: "/api/code/branches/branchId%201/files/apiName%201?commitId=commit%2F1",
+});
+await expectSdkCall("code.getPullRequest", () =>
+  client.code.getPullRequest("pullId 1"), {
+  path: "/api/code/pull-requests/pullId%201",
+});
+await expectSdkCall("code.createBranch", () =>
+  client.code.createBranch({"name":"pricing"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/branches",
+  method: "POST", body: {"name":"pricing"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.createBranch", () =>
+  client.code.createBranch({"name":"pricing"}), "code.createBranch");
+await expectSdkCall("code.commit", () =>
+  client.code.commit("branchId 1", {"expectedCommit":"c1","apiName":"price","sql":"SELECT 1","inputs":{},"outputDatasetRef":"sales.output","message":"price changes"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/branches/branchId%201/commits",
+  method: "POST", body: {"expectedCommit":"c1","apiName":"price","sql":"SELECT 1","inputs":{},"outputDatasetRef":"sales.output","message":"price changes"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.commit", () =>
+  client.code.commit("branchId 1", {"expectedCommit":"c1","apiName":"price","sql":"SELECT 1","inputs":{},"outputDatasetRef":"sales.output","message":"price changes"}), "code.commit");
+await expectSdkCall("code.check", () =>
+  client.code.check("branchId 1", {"expectedCommit":"c1"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/branches/branchId%201/checks",
+  method: "POST", body: {"expectedCommit":"c1"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.check", () =>
+  client.code.check("branchId 1", {"expectedCommit":"c1"}), "code.check");
+await expectSdkCall("code.tag", () =>
+  client.code.tag("branchId 1", {"expectedCommit":"c1","name":"v2"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/branches/branchId%201/tags",
+  method: "POST", body: {"expectedCommit":"c1","name":"v2"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.tag", () =>
+  client.code.tag("branchId 1", {"expectedCommit":"c1","name":"v2"}), "code.tag");
+await expectSdkCall("code.archive", () =>
+  client.code.archive("branchId 1", {"expectedCommit":"c1"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/branches/branchId%201/archive",
+  method: "POST", body: {"expectedCommit":"c1"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.archive", () =>
+  client.code.archive("branchId 1", {"expectedCommit":"c1"}), "code.archive");
+await expectSdkCall("code.propose", () =>
+  client.code.propose("branchId 1", {"expectedCommit":"c1","title":"Review pricing"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/branches/branchId%201/pull-requests",
+  method: "POST", body: {"expectedCommit":"c1","title":"Review pricing"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.propose", () =>
+  client.code.propose("branchId 1", {"expectedCommit":"c1","title":"Review pricing"}), "code.propose");
+await expectSdkCall("code.review", () =>
+  client.code.review("pullId 1", {"expectedCommit":"c1","kind":"comment","message":"Question","apiName":"price","lineNumber":1}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/pull-requests/pullId%201/reviews",
+  method: "POST", body: {"expectedCommit":"c1","kind":"comment","message":"Question","apiName":"price","lineNumber":1},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.review", () =>
+  client.code.review("pullId 1", {"expectedCommit":"c1","kind":"comment","message":"Question","apiName":"price","lineNumber":1}), "code.review");
+await expectSdkCall("code.merge", () =>
+  client.code.merge("pullId 1", {"expectedCommit":"c1"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/pull-requests/pullId%201/merge",
+  method: "POST", body: {"expectedCommit":"c1"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.merge", () =>
+  client.code.merge("pullId 1", {"expectedCommit":"c1"}), "code.merge");
 await expectSdkCall("transforms.getSqlFile", () => client.transforms.getSqlFile("clean orders","run/1"), {
   path: "/api/transforms/clean%20orders/source?runId=run%2F1"
 });

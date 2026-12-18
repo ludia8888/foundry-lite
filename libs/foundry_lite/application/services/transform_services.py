@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from foundry_lite.application.dependencies import CoreDependencies
 from foundry_lite.application.services.base import CoreService, build_service
+from foundry_lite.application.services.code_services import CodeServices
 from foundry_lite.application.services.transform_definition_service import TransformDefinitionService
 from foundry_lite.application.services.transform_dlq_replay_service import TransformDlqReplayService
 from foundry_lite.application.services.transform_graph import TransformGraphService
@@ -26,6 +27,7 @@ class TransformServices:
     run: TransformRunService
     scheduler: TransformSchedulerService
     workspace: TransformWorkspaceService
+    code: CodeServices
 
     @classmethod
     def create(cls, dependencies: CoreDependencies) -> TransformServices:
@@ -37,7 +39,17 @@ class TransformServices:
             run=build_service(TransformRunService, dependencies),
             scheduler=build_service(TransformSchedulerService, dependencies),
             workspace=build_service(TransformWorkspaceService, dependencies),
+            code=CodeServices.create(dependencies),
         )
 
     def items(self) -> tuple[CoreService, ...]:
-        return (self.definition, self.dlq_replay, self.entrypoint, self.graph, self.run, self.scheduler, self.workspace)
+        return (
+            self.definition,
+            self.dlq_replay,
+            self.entrypoint,
+            self.graph,
+            self.run,
+            self.scheduler,
+            self.workspace,
+            *self.code.items(),
+        )
