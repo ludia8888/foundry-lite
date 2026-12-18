@@ -126,8 +126,40 @@ def _id_counts(rows: Iterator[Row]) -> Counter[str]:
     return Counter(str(row["id"]) for row in rows if isinstance(row.get("id"), str))
 
 
+def _check_header_size(value: object, minimum: int, maximum: int) -> None:
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValidationFailed("invalid Workshop module header size")
+
+
+def _check_module_header(layout: Row) -> None:
+    header = layout.get("header")
+    if not isinstance(header, dict) or "module" not in header:
+        return
+    _check_header_options(header["module"])
+    shell = layout.get("shell")
+    if not isinstance(shell, dict) or shell.get("navigation") not in ("sidebar", "topbar"):
+        raise ValidationFailed("invalid Workshop module navigation")
+    if not isinstance(header.get("title"), str) or type(header.get("visible")) is not bool:
+        raise ValidationFailed("invalid Workshop module header title or visibility")
+
+
+def _check_header_options(options: object) -> None:
+    names = {"heightPx", "widthPx", "collapsible", "collapsedByDefault", "tone"}
+    if not isinstance(options, dict) or set(options) != names:
+        raise ValidationFailed("invalid Workshop module header options")
+    _check_header_size(options["heightPx"], 40, 144)
+    _check_header_size(options["widthPx"], 160, 420)
+    if options["tone"] not in ("white", "mist", "navy") or any(
+        type(options[k]) is not bool for k in ("collapsible", "collapsedByDefault")
+    ):
+        raise ValidationFailed("invalid Workshop module header appearance")
+    if options["collapsedByDefault"] and not options["collapsible"]:
+        raise ValidationFailed("Workshop module header cannot start collapsed")
+
+
 def require_bindings(layout: Row, *, is_publication: bool) -> None:
     """Allow a draft to reference a temporarily missing widget, but never publish such a reference."""
+    _check_module_header(layout)
     widgets = list(_widgets(layout))
     tables = _index_tables(widgets)
     if not is_publication:

@@ -366,7 +366,12 @@ export function setAppName(
   return {
     ...definition,
     name,
-    header: { ...definition.header, title: name },
+    header: {
+      ...definition.header,
+      title: definition.header.module && definition.header.title !== definition.name
+        ? definition.header.title
+        : name,
+    },
   };
 }
 

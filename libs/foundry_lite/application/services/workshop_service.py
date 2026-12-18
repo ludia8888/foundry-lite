@@ -75,7 +75,31 @@ class WorkshopService(CoreService):
             )
             if receipt["rid"] != row["rid"] or receipt["projectId"] != row["project_id"]:
                 raise ConflictDetected("the Workshop location has changed since the request")
+            return self._publication_response(conn, row, receipt)
+
+    def _publication_response(self, conn: TransactionContext, row: ResourceRow, receipt: Payload) -> Payload:
+        """Keep the catalog response intact without storing its layout in a second command log."""
+        item = receipt.get("resource")
+        if not isinstance(item, dict):
             return receipt
+        metadata = item.get("metadata")
+        number = receipt.get("publishedVersion")
+        if not isinstance(metadata, dict) or type(number) is not int:
+            raise ConflictDetected("invalid Workshop publication receipt")
+        if "definition" in metadata:
+            return receipt  # Earlier receipts already include the published snapshot.
+        version = self.workshop_repository.get_version(
+            transaction=conn, tenant_id=row["tenant_id"], resource_id=row["id"], version=number
+        )
+        if version is None:
+            raise ConflictDetected("published Workshop version no longer available")
+        definition = version["definition"]
+        resource = {
+            **item,
+            "displayName": item.get("displayName", str(definition["name"]).strip()),
+            "metadata": {**metadata, "definition": definition},
+        }
+        return {**receipt, "resource": resource}
 
     def _apply(
         self,
@@ -104,7 +128,11 @@ class WorkshopService(CoreService):
         proof = self._proof(row, module, change)
         self._record(conn, ctx, row["rid"], change.action, proof, key)
         if isinstance(change.command, SaveLayout) and change.command.should_publish:
-            return {**proof, "resource": resource_payload(updated)}
+            metadata = {name: value for name, value in updated["metadata"].items() if name != "definition"}
+            item = resource_payload({**updated, "metadata": metadata})
+            if not metadata.get("customName"):
+                item.pop("displayName")
+            return {**proof, "resource": item}
         return proof
 
     def _proof(self, row: ResourceRow, module: Module, change: WorkshopChange) -> Payload:

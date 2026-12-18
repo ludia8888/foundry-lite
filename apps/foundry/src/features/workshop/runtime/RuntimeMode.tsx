@@ -42,6 +42,7 @@ import {
 import { WorkshopRuntimeApplicationProvider } from "./runtime-application-context";
 import { PageObjectsProvider } from "./page-objects";
 import { useActionAccess } from "../../actions/lib/use-action-access";
+import { ModuleLayout } from "./ModuleLayout";
 import { WidgetRenderer } from "./widgets/registry";
 
 interface RuntimeModeProps {
@@ -72,6 +73,21 @@ export function RuntimeMode({ definition, objectViewsByApiName, actionViews, app
         <PageObjectsProvider pageId={selectedPage.id}>
           <RuntimeDispatchProvider value={dispatch}>
             <main data-workshop-runtime aria-label={`${definition.name} 업무 앱`} className="flex h-full min-h-0 overflow-hidden bg-[var(--workshop-canvas)] font-sans text-[var(--workshop-ink)]" style={themeVariables(definition.theme.preset)}>
+              {definition.header.module ? (
+                <>
+                  <ModuleLayout
+                    definition={definition}
+                    options={definition.header.module}
+                    page={selectedPage}
+                    onSelect={setSelectedPageId}
+                    iconFor={pageIcon}
+                    renderWidget={widget => <RuntimeWidget widget={widget} bindings={bindings} />}
+                  >
+                    <RuntimeSections sections={selectedPage.sections} bindings={bindings} compact />
+                  </ModuleLayout>
+                  <RuntimeOverlay overlays={definition.overlays} bindings={bindings} />
+                </>
+              ) : <>
               <RuntimeSidebar definition={definition} selectedPage={selectedPage} onSelect={setSelectedPageId} />
               <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
                 <MobileProductBar definition={definition} isOpen={isNavigationOpen} onToggle={() => setIsNavigationOpen((current) => !current)} />
@@ -88,6 +104,7 @@ export function RuntimeMode({ definition, objectViewsByApiName, actionViews, app
                 </div>
                 <MobileBottomNavigation pages={definition.pages} selectedPage={selectedPage} onSelect={setSelectedPageId} />
               </div>
+              </>}
             </main>
           </RuntimeDispatchProvider>
         </PageObjectsProvider>
@@ -214,8 +231,8 @@ function RuntimeHeaderSlots({ definition, bindings }: { definition: AppDefinitio
   return <div className="grid gap-4 border-t border-[var(--workshop-line)] bg-white px-4 py-4 lg:grid-cols-3 lg:px-7">{slots.map((section) => <RuntimeSection key={section.id} section={section} bindings={bindings} isHeader />)}</div>;
 }
 
-function RuntimeSections({ sections, bindings }: { sections: AppSection[]; bindings: RuntimeBindings }) {
-  return <div className="grid content-start gap-4 p-4 md:p-7 lg:grid-cols-12">{sections.map((section) => <div key={section.id} className={cn("min-w-0", spanClass(section.span))}><RuntimeSection section={section} bindings={bindings} /></div>)}</div>;
+function RuntimeSections({ sections, bindings, compact }: { sections: AppSection[]; bindings: RuntimeBindings; compact?: boolean }) {
+  return <div className={cn("grid content-start lg:grid-cols-12", compact ? "gap-3 p-2 md:p-4 md:[&_[data-workshop-widget=objectTable]]:min-h-0" : "gap-4 p-4 md:p-7")}>{sections.map((section) => <div key={section.id} className={cn("min-w-0", spanClass(section.span))}><RuntimeSection section={section} bindings={bindings} /></div>)}</div>;
 }
 
 function RuntimeSection({ section, bindings, isHeader = false }: { section: AppSection; bindings: RuntimeBindings; isHeader?: boolean }) {

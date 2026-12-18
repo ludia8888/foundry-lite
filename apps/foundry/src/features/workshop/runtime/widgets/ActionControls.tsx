@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { useHeaderPosition } from "../module-header-context";
 import type { WidgetConfig } from "../../lib/app-model";
 
 function actionButtonStyle(apiName: string): { bg: string; icon: LucideIcon } {
@@ -45,6 +46,7 @@ function DirectButton({
   option: ButtonOption;
   onClick: Props["onClick"];
 }) {
+  const icons = useHeaderPosition() === "icons";
   const { action, name, reason } = option;
   const { icon: Icon, bg } = actionButtonStyle(action.apiName);
   return (
@@ -52,24 +54,29 @@ function DirectButton({
       type="button"
       disabled={!!reason}
       title={reason ?? name}
+      aria-label={name}
       onClick={() => onClick(action)}
       className={cn(
         "inline-flex min-h-9 max-w-full items-center gap-2 rounded px-3 py-1.5 text-xs font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50",
         bg,
+        icons && "size-9 justify-center gap-0 p-0",
       )}
     >
       <Icon className="size-3.5 shrink-0" />
-      <span className="truncate">{name}</span>
+      {!icons && <span className="truncate">{name}</span>}
     </button>
   );
 }
 
 export function ActionControls({ options, layout, onClick }: Props) {
+  const icons = useHeaderPosition() === "icons";
   const inline =
     layout === "menu" ? [] : layout === "split" ? options.slice(0, 1) : options;
   const menu = options.slice(inline.length);
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div
+      className={cn("flex flex-wrap items-center gap-1.5", icons && "flex-col")}
+    >
       {inline.map((option) => (
         <DirectButton
           key={option.action.apiName}
@@ -82,9 +89,13 @@ export function ActionControls({ options, layout, onClick }: Props) {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="inline-flex min-h-9 items-center gap-2 rounded border bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+              aria-label={inline.length ? "다른 작업" : "작업 선택"}
+              className={cn(
+                "inline-flex min-h-9 items-center gap-2 rounded border bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50",
+                icons && "size-9 justify-center p-0",
+              )}
             >
-              {inline.length ? "다른 작업" : "작업 선택"}
+              {!icons && (inline.length ? "다른 작업" : "작업 선택")}
               <ChevronDown className="size-4" />
             </button>
           </DropdownMenuTrigger>

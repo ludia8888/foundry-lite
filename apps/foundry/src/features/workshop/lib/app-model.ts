@@ -279,7 +279,25 @@ export type AppHeaderSlots = {
   right: AppSection;
 };
 
+export type ModuleHeaderOptions = {
+  heightPx: number;
+  widthPx: number;
+  collapsible: boolean;
+  collapsedByDefault: boolean;
+  tone: "white" | "mist" | "navy";
+};
+
+export const DEFAULT_MODULE_HEADER: ModuleHeaderOptions = {
+  heightPx: 56,
+  widthPx: 200,
+  collapsible: true,
+  collapsedByDefault: false,
+  tone: "white",
+};
+
 export type AppHeader = {
+  /** Older modules retain their product navigation until the editor opts in. */
+  module?: ModuleHeaderOptions;
   visible: boolean;
   title: string;
   slots: AppHeaderSlots;
@@ -752,6 +770,7 @@ export function migrateAppDefinition(value: unknown): AppDefinition | null {
             ? value.header.title
             : value.name,
         slots: headerSlots,
+        ...readModuleHeader(value.header.module),
       }
     : { visible: true, title: value.name, slots: headerSlots };
 
@@ -843,6 +862,22 @@ function migrateVariable(value: unknown): AppVariable | null {
     name: typeof value.name === "string" ? value.name : "공유 조건",
     type,
     defaultValue,
+  };
+}
+
+function readModuleHeader(value: unknown): Pick<AppHeader, "module"> {
+  if (!isRecord(value)) return {};
+  const size = (v: unknown, min: number, max: number, fallback: number) =>
+    typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : fallback;
+  const collapsible = value.collapsible === true;
+  return {
+    module: {
+      heightPx: size(value.heightPx, 40, 144, DEFAULT_MODULE_HEADER.heightPx),
+      widthPx: size(value.widthPx, 160, 420, DEFAULT_MODULE_HEADER.widthPx),
+      collapsible,
+      collapsedByDefault: collapsible && value.collapsedByDefault === true,
+      tone: value.tone === "mist" || value.tone === "navy" ? value.tone : "white",
+    },
   };
 }
 

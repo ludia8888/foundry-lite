@@ -92,6 +92,70 @@ def evidence(foundry: FoundryLite, actions: list[str]) -> None:
         assert MARKER not in str(records) and NOTE not in str(records)
 
 
+def _module_header(layout: dict) -> dict:
+    settings = {"widthPx": 200, "heightPx": 56, "collapsible": True, "collapsedByDefault": True, "tone": "white"}
+    layout["header"] = {"title": MARKER, "visible": True, "module": settings}
+    layout["shell"] = {"navigation": "sidebar"}
+    return settings
+
+
+def test_module_header_is_versioned_and_replay_does_not_publish_a_second_version(
+    api: TestClient,
+    foundry: FoundryLite,
+) -> None:
+    first = publication()
+    layout = first["metadata"]["definition"]
+    settings = _module_header(layout)
+    result = write(api, REGISTER, "header", first)
+    assert result["publishedVersion"] == 1
+    assert write(api, REGISTER, "header", first) == result
+    assert result["resource"]["metadata"]["definition"]["header"] == layout["header"]
+    assert api.get(BASE + "?published=true").json()["definition"]["header"]["module"] == settings
+    draft = save(1)
+    _module_header(draft["definition"])
+    draft["definition"]["header"].update(visible=False, module={**settings, "tone": "navy", "widthPx": 420})
+    draft["definition"]["shell"]["navigation"] = "topbar"
+    write(api, SAVE, "hidden", draft)
+    assert api.get(BASE).json()["definition"]["header"] == draft["definition"]["header"]
+    assert api.get(BASE + "?published=true").json()["definition"]["header"] == layout["header"]
+    newer = write(api, REGISTER, "next-header", publication(2, "Another title"))
+    assert newer["publishedVersion"] == 3
+    assert write(api, REGISTER, "header", first) == result
+    assert api.get(BASE + "?published=true").json()["definition"]["name"] == "Another title"
+    evidence(foundry, ["save_and_publish", "save", "save_and_publish"])
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("widthPx", 159),
+        ("widthPx", 421),
+        ("widthPx", True),
+        ("heightPx", 39),
+        ("heightPx", 145),
+        ("heightPx", 55.5),
+        ("collapsible", False),
+        ("collapsedByDefault", 1),
+        ("tone", "url(unsupported)"),
+        ("tracking", True),
+        ("navigation", "popup"),
+        ("title", False),
+        ("visible", "yes"),
+    ],
+)
+def test_invalid_header_settings_do_not_replace_the_draft(api: TestClient, field: str, value: object) -> None:
+    write(api, REGISTER, "base", publication())
+    draft = save(1)
+    layout = draft["definition"]
+    options = _module_header(layout)
+    owner = layout["shell"] if field == "navigation" else layout["header"] if field in ("title", "visible") else options
+    owner[field] = value
+    write(api, SAVE, "bad-header", draft, status=400)
+    state = api.get(BASE).json()
+    assert state["revision"] == state["publishedVersion"] == 1
+    assert "header" not in state["definition"]
+
+
 def test_new_draft_is_not_a_publication_and_viewers_never_see_the_head(api: TestClient, foundry: FoundryLite) -> None:
     assert api.get(BASE).json()["headVersion"] == 0
     pid, grant = project(api)

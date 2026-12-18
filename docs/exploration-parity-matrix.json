@@ -343,6 +343,11 @@
       "id": "workshopProfiler",
       "url": "https://www.palantir.com/docs/foundry/workshop/performance-profiler",
       "contract": "When examining module load time, inspect elapsed time from session start and when the relevant widgets and variables become available."
+    },
+    {
+      "id": "workshopLayouts",
+      "url": "https://www.palantir.com/docs/foundry/workshop/concepts-layouts",
+      "contract": "Place a persistent title, page navigation and widgets across module pages. Configure height for a horizontal header or width and initial collapse for a vertical header. Use the header title as the tab title. Collapsed headers retain tab and action icons."
     }
   ],
   "capabilities": [
@@ -2071,6 +2076,47 @@
         "The input takes one configured action for existing objects from one table on the same page. The common layout submits the same parameters to the checked set. Links, multiple actions in one frame, arbitrary pasted rows, creation or removal of rows, outputs to other variables and multi-table parameter mappings are outside this slice.",
         "Switching between shared and per-object inputs preserves separate drafts during the session. The first edit or review fixes the selection. A change to the selected IDs or versions blocks submission until the selection is restored or the draft is discarded. These are local safeguards. Navigating away can discard unsaved input.",
         "Per-object server review is explicit. Pilot applications, designer previews and actions that need individual confirmation cannot use this batch path. An optional success drawer opens on refresh of a confirmed receipt. A single action on an active row follows the existing action flow."
+      ]
+    },
+    {
+      "id": "workshop-module-header",
+      "status": "partial",
+      "sourceIds": [
+        "workshopLayouts",
+        "workshopButtons",
+        "workshopMounting",
+        "workshopVersions"
+      ],
+      "publicBehavior": "Place a horizontal module header at the top or a vertical one on the left. Keep search, actions and page switches available as the page scrolls. Set the title shown in the browser tab. Collapse the left header to icons and expand it to show more widgets.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/lib/app-model.ts",
+        "apps/foundry/src/features/workshop/lib/app-edit.ts",
+        "apps/foundry/src/features/workshop/builder/InspectorPanel.tsx",
+        "libs/foundry_lite/application/services/workshop_bindings.py",
+        "apps/foundry/src/features/workshop/runtime/RuntimeMode.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionControls.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/InputWidgets.tsx",
+        "apps/foundry/src/features/workshop/builder/ModuleHeaderSettings.tsx",
+        "apps/foundry/src/features/workshop/runtime/module-header-context.ts",
+        "apps/foundry/src/features/workshop/runtime/ModuleLayout.tsx",
+        "apps/foundry/src/features/workshop/builder/StructurePanel.tsx",
+        "apps/foundry/src/features/workshop/components/VersionChanges.tsx",
+        "libs/foundry_lite/application/services/workshop_service.py",
+        "libs/foundry_lite/infrastructure/repositories/workshop_repository.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-header-flow.spec.ts",
+        "tests/e2e-foundry/workshop-server-persistence-flow.spec.ts",
+        "tests/e2e-foundry/workshop-selection-flow.spec.ts",
+        "tests/integration/test_workshop_versions.py",
+        "tests/contracts/test_workshop_postgres_contract.py"
+      ],
+      "gaps": [
+        "The module header is an opt-in layout. Existing product shells and templates retain their previous menus. Height and width ranges, three background colors and a compact page picker when hidden are local choices. Under 1024px the vertical layout uses a wrapping top toolbar.",
+        "Page tabs come from the page list. Extra widgets use three existing slots and may wrap or scroll. The collapsed layout retains built-in page navigation and action button icons. It does not reproduce programmable tab events, custom header images, a per-header favorite option or a shared Carbon workspace.",
+        "Button groups retain the same permission checks and execution contract. Search state is shared in the module. Switching pages unmounts page widgets and can discard local inputs. No claim of pixel or proprietary performance parity.",
+        "New explicit Workshop publication receipts omit the layout. A retry checks the current editor role and location, then obtains the original saved version. Existing command records are not rewritten. The published Compass item and Workshop version retain the layout."
       ]
     }
   ]

@@ -16,6 +16,7 @@ import { groupActionReason } from "../../../objects/lib/action-selection";
 import { humanActions, sourceTable } from "../../lib/action-bindings";
 import { activeIdFor } from "../../lib/table-selection";
 import { InlineActionTable } from "./InlineActionTable";
+import { useHeaderPosition } from "../module-header-context";
 import { ActionControls, type ButtonOption } from "./ActionControls";
 import {
   useWorkshopPreview,
@@ -284,6 +285,7 @@ function batchBlock(batch: boolean, preview: boolean, managed: boolean) {
 
 /** A form holds the exact visible row versions that the user clicked. A fresh query must not silently replace them. */
 export function ButtonGroupWidget(props: WidgetRuntimeProps) {
+  const header = useHeaderPosition();
   const { widget, ontologyVersion: version } = props;
   const { config } = widget;
   const objectType = config.objectApiName ?? null;
@@ -357,6 +359,37 @@ export function ButtonGroupWidget(props: WidgetRuntimeProps) {
     if (refresh) dispatch({ type: "bumpData" });
     if (applied && config.successOverlayId)
       dispatch({ type: "openOverlay", overlayId: config.successOverlayId });
+  }
+  if (header) {
+    return (
+      <div
+        role="group"
+        aria-label={config.title || "헤더 작업"}
+        className="max-w-full"
+      >
+        {hint && (
+          <p className="sr-only" role="status">
+            {hint}
+          </p>
+        )}
+        <ActionControls
+          options={visible}
+          layout={config.actionLayout}
+          onClick={open}
+        />
+        {access.error && (
+          <button
+            type="button"
+            aria-label="권한 다시 확인"
+            className="rounded bg-white p-1 text-xs text-blue-800"
+            onClick={() => void access.reload()}
+          >
+            {header === "icons" ? "↻" : "권한 다시 확인"}
+          </button>
+        )}
+        {launch && <ButtonForm launch={launch} close={close} />}
+      </div>
+    );
   }
   const label =
     table?.config.title ||
