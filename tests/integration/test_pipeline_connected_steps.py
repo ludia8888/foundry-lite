@@ -149,3 +149,136 @@ def test_two_sources_join_then_project_matches_preview_and_preserves_nulls(
     _review_and_run(foundry, ctx, branch_id, "match_test")
     actual = foundry.datasets.preview("clean.match", ctx=ctx)
     assert sorted(actual, key=lambda row: row["order_id"]) == expected
+
+
+def _conditional_graph() -> dict[str, object]:
+    return {
+        "schemaVersion": 2,
+        "nodes": [
+            _node("sales", "source.dataset", datasetRef="raw.sales"),
+            _node(
+                "active",
+                "transform.filter",
+                outputDatasetRef="work.active",
+                match="any",
+                conditions=[
+                    {"column": "account", "operator": "contains", "valueType": "string", "value": "O'Hara"},
+                    {"column": "state", "operator": "eq", "valueType": "string", "value": "OPEN"},
+                ],
+            ),
+            _node(
+                "split",
+                "transform.split",
+                outputDatasetRef="work.threshold",
+                match="all",
+                conditions=[
+                    {"column": "amount", "operator": "ge", "valueType": "number", "value": 1000},
+                    {"column": "account", "operator": "not_null"},
+                ],
+            ),
+            _node("high", "output.dataset", outputDatasetRef="clean.large"),
+            _node("rest", "output.dataset", outputDatasetRef="clean.other"),
+        ],
+        "edges": [
+            _edge("sales", "active"),
+            _edge("active", "split"),
+            {**_edge("split", "rest"), "sourcePortId": "false"},
+            {**_edge("split", "high"), "sourcePortId": "true"},
+        ],
+        "layout": {},
+        "outputContract": {"columns": []},
+        "tests": [],
+        "schedule": None,
+    }
+
+
+def test_filter_and_split_preview_ports_agree_with_persisted_datasets(
+    foundry: FoundryLite,
+    tmp_path: Path,
+) -> None:
+    ctx = demo_admin_context()
+    path = tmp_path / "sales.csv"
+    path.write_text(
+        "order_id,amount,account,state\n"
+        "A,1000,O'Hara,CLOSED\n"
+        "B,999,Kim,OPEN\n"
+        "C,,Lee,OPEN\n"
+        "D,1001,,OPEN\n"
+        "E,1100,Song,CLOSED\n"
+        "F,1200,Song,OPEN\n",
+        encoding="utf-8",
+    )
+    foundry.datasets.ensure("raw.sales", ctx=ctx)
+    foundry.datasets.upload_csv("raw.sales", path, ctx=ctx)
+    graph = _conditional_graph()
+    branch = foundry.pipelines.create_branch(
+        pipeline_id="split_test", name="edits", idempotency_key="split-branch", ctx=ctx
+    )
+    branch_id = str(branch["id"])
+    queued = foundry.pipelines.create_preview_run(
+        branch_id,
+        graph=graph,
+        target_node_id="split",
+        limits={"tableRows": 10},
+        idempotency_key="preview-both-outputs",
+        ctx=ctx,
+    )
+    preview = foundry.pipelines.execute_preview_run(str(queued["id"]), ctx=ctx)
+    assert preview["status"] == "SUCCEEDED", preview.get("error")
+    assert preview["commitForbidden"] and not preview["servingVersionCreated"]
+    results = {output["sourcePortId"]: output["items"] for output in preview["outputs"]}
+    assert {k: [item["order_id"] for item in v] for k, v in results.items()} == {
+        "true": ["A", "F"],
+        "false": ["B", "C", "D"],
+    }
+    assert len({a["artifactId"] for a in preview["artifacts"] if a["nodeId"] == "split"}) == 2
+    for node_id, port in (("rest", "false"), ("high", "true")):
+        queued = foundry.pipelines.create_preview_run(
+            branch_id,
+            graph=graph,
+            target_node_id=node_id,
+            limits={"tableRows": 10},
+            idempotency_key="preview-" + port,
+            ctx=ctx,
+        )
+        part = foundry.pipelines.execute_preview_run(str(queued["id"]), ctx=ctx)
+        assert part["outputs"][0]["items"] == results[port]
+    foundry.pipelines.update_graph(
+        branch_id,
+        graph=graph,
+        expected_fingerprint=str(branch["graphFingerprint"]),
+        idempotency_key="persist-split",
+        ctx=ctx,
+    )
+    _review_and_run(foundry, ctx, branch_id, "split_test")
+    for ref, port in (("clean.large", "true"), ("clean.other", "false")):
+        actual = foundry.datasets.preview(ref, ctx=ctx)
+        assert sorted(actual, key=lambda row: row["order_id"]) == results[port]
+    assert len(foundry.datasets.preview("raw.sales", ctx=ctx)) == 6
+    replay = foundry.pipelines.run("split_test", idempotency_key="test-run", ctx=ctx)
+    evidence = {step["nodeId"]: step for step in replay["nodeRuns"]}
+    assert len(evidence) == 6
+    steps = {key: item for key, item in evidence.items() if key.startswith("split_")}
+    assert len(steps) == 2
+    assert {node["inputArtifacts"][0]["versionId"] for node in steps.values()} == {
+        evidence["active"]["outputArtifacts"][0]["versionId"]
+    }
+    assert {node["outputArtifacts"][0]["versionId"] for node in steps.values()} == {
+        evidence[name]["inputArtifacts"][0]["versionId"] for name in ["high", "rest"]
+    }
+    assert all(item["attemptCount"] == 1 for item in evidence.values())
+    target = foundry.pipelines.run(
+        "split_test",
+        idempotency_key="only-large",
+        target_node_ids=["high"],
+        ctx=ctx,
+    )
+    assert target["status"] == "succeeded"
+    assert target["outputDatasetRef"] == "clean.large"
+    assert {step["nodeId"] for step in target["nodeRuns"]} == {
+        "sales",
+        "active",
+        "high",
+        next(key for key in steps if key.startswith("split_true_")),
+    }
+    assert foundry.datasets.preview("clean.other", ctx=ctx) == results["false"]

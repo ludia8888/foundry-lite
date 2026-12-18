@@ -3,6 +3,8 @@ import {
   Blend,
   ChevronRight,
   CirclePlus,
+  Filter,
+  Split,
   Columns3,
   Combine,
   Database,
@@ -24,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  nodeDataOf,
   nodeDatasetRef,
   nodeLabel,
   type PipelineCanvasGraph,
@@ -41,6 +44,8 @@ import {
   type ConnectedEdit,
   type StepForm,
 } from "../connected-step";
+import { ConditionBuilder } from "./ConditionBuilder";
+import { readPredicate } from "../row-conditions";
 import { FieldMapping } from "./StepOptions";
 import { PairInputs } from "./PairInputs";
 import { ConnectedPreview } from "./ConnectedPreview";
@@ -48,6 +53,8 @@ import { stepInputs, restoreLink } from "../step-inputs";
 import { emptyLink } from "../join-columns";
 
 const icons = {
+  filter: Filter,
+  split: Split,
   select_cast: Columns3,
   join: Blend,
   union: Combine,
@@ -61,13 +68,30 @@ export function StepTrigger({
   node: PipelineCanvasNode;
   choose: (request: StepRequest) => void;
 }) {
+  const editKind =
+    node.type === "join" ||
+    node.type === "union" ||
+    node.type === "filter" ||
+    node.type === "split"
+      ? node.type
+      : null;
+  const editLabels = {
+    join: "이 결합 편집",
+    union: "행 합치기 편집",
+    filter: "필터 조건 편집",
+    split: "분기 조건 편집",
+  };
   if (!datasetPort(node)) return null;
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="nodrag nopan absolute -right-3.5 bottom-0 z-10 flex size-6 items-center justify-center rounded-full border border-slate-300 bg-white text-blue-700 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:bg-blue-50 focus:opacity-100 data-[state=open]:opacity-100 group-data-[selected=true]:opacity-100"
+          className={
+            "nodrag nopan absolute -right-3.5 " +
+            (node.type === "split" ? "-top-2 " : "bottom-0 ") +
+            " z-10 flex size-6 items-center justify-center rounded-full border border-slate-300 bg-white text-blue-700 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:bg-blue-50 focus:opacity-100 data-[state=open]:opacity-100 group-data-[selected=true]:opacity-100"
+          }
           aria-label={nodeLabel(node) + " 다음 단계 추가"}
           title="다음 단계 추가"
           onClick={(event) => event.stopPropagation()}
@@ -81,19 +105,19 @@ export function StepTrigger({
         sideOffset={5}
         onClick={(event) => event.stopPropagation()}
       >
-        {(node.type === "join" || node.type === "union") && (
+        {editKind && (
           <>
             <DropdownMenuItem
               className="text-xs"
               onSelect={() =>
                 choose({
-                  kind: node.type === "join" ? "join" : "union",
+                  kind: editKind,
                   sourceId: node.id,
                   editing: true,
                 })
               }
             >
-              {node.type === "join" ? "이 결합 편집" : "행 합치기 편집"}
+              {editLabels[editKind]}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>
@@ -153,9 +177,28 @@ export function ConnectedStepDialog({
   const [form, setForm] = useState<StepForm>(() => ({
     label: editing ? nodeLabel(selected) : STEP_LABELS[kind],
     output: template ? (nodeDatasetRef(template) ?? "") : "",
+    predicate: readPredicate(
+      editing ? nodeDataOf(selected) : {},
+      source.schema,
+    ),
+    ports: editing
+      ? Object.fromEntries(
+          graph.edges
+            .filter((edge) => edge.target === selected.id)
+            .map((edge) => [edge.source, edge.sourceHandle ?? "true"]),
+        )
+      : {},
     columns: initialFields(source),
     link: editing ? restoreLink(selected, prior) : emptyLink(),
   }));
+  const splitInputs = graph.nodes.filter(
+    (node) =>
+      node.type === "split" &&
+      [source.id, form.link.secondId, ...form.link.unionOthers].includes(
+        node.id,
+      ),
+  );
+  const conditional = kind === "filter" || kind === "split";
   const [preview, setPreview] = useState(false);
   const [rejected, setStale] = useState(false);
   const stale = rejected || graph !== initialGraph;
@@ -173,7 +216,12 @@ export function ConnectedStepDialog({
       }}
     >
       <DialogContent
-        className="flex max-h-[92vh] flex-col gap-0 overflow-hidden rounded-md p-0 text-xs sm:max-w-[min(900px,95vw)]"
+        className={
+          "flex max-h-[94vh] flex-col gap-0 overflow-hidden rounded-md p-0 text-xs " +
+          (conditional && preview
+            ? "h-[min(890px,94vh)] sm:max-w-[min(1160px,96vw)]"
+            : "sm:max-w-[min(900px,95vw)]")
+        }
         onKeyDown={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
       >
@@ -193,7 +241,27 @@ export function ConnectedStepDialog({
             ? "입력과 결과를 다시 확인한 뒤 적용하면 기존 단계와 연결을 함께 수정합니다."
             : "미리보기로 결과를 확인할 수 있습니다. 적용하면 이 단계와 연결이 초안에 함께 추가됩니다."}
         </DialogDescription>
-        {preview && edit ? (
+        {conditional && preview ? (
+          <>
+            <div className="max-h-[min(35vh,280px)] shrink-0 overflow-auto border-b">
+              <ConditionBuilder
+                value={form.predicate}
+                columns={source.schema}
+                change={(predicate) => setForm({ ...form, predicate })}
+                split={kind === "split"}
+              />
+            </div>
+            {edit && !stale ? (
+              <ConnectedPreview edit={edit} branchId={branchId} compact />
+            ) : (
+              <div className="grid min-h-24 flex-1 place-items-center text-muted-foreground">
+                {stale
+                  ? "초안이 변경되었습니다."
+                  : "조건을 확인하면 결과를 미리 볼 수 있습니다."}
+              </div>
+            )}
+          </>
+        ) : preview && edit ? (
           <ConnectedPreview edit={edit} branchId={branchId} />
         ) : (
           <div className="min-h-0 overflow-auto">
@@ -209,7 +277,7 @@ export function ConnectedStepDialog({
                 />
               </label>
               <label>
-                출력 데이터셋
+                {kind === "split" ? "두 출력의 공통 이름" : "출력 데이터셋"}
                 <input
                   className={control + " font-mono"}
                   value={form.output}
@@ -219,6 +287,47 @@ export function ConnectedStepDialog({
                 />
               </label>
             </div>
+            {splitInputs.map((input) => (
+              <label
+                key={input.id}
+                className="flex flex-wrap items-center gap-2 border-b bg-slate-50 px-4 py-2"
+              >
+                <Split className="size-3.5 text-teal-700" />
+                {nodeLabel(input)}에서 사용할 결과
+                <select
+                  aria-label={nodeLabel(input) + " 입력 갈래"}
+                  className="h-8 rounded-sm border bg-white px-2"
+                  value={form.ports[input.id] ?? "true"}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      ports: { ...form.ports, [input.id]: event.target.value },
+                    })
+                  }
+                >
+                  <option value="true">참 · 조건을 만족하는 행</option>
+                  <option value="false">거짓 · 나머지 행</option>
+                </select>
+              </label>
+            ))}
+            {(kind === "filter" || kind === "split") && (
+              <ConditionBuilder
+                value={form.predicate}
+                columns={source.schema}
+                change={(predicate) => setForm({ ...form, predicate })}
+                split={kind === "split"}
+              />
+            )}
+            {kind === "split" && (
+              <div className="flex flex-wrap gap-4 border-t px-4 py-3 text-xs">
+                <div className="min-w-0 text-emerald-800">
+                  참 <code className="break-all">{form.output}_true</code>
+                </div>
+                <div className="min-w-0 text-amber-800">
+                  거짓 <code className="break-all">{form.output}_false</code>
+                </div>
+              </div>
+            )}
             {kind === "select_cast" && (
               <FieldMapping
                 columns={form.columns}
@@ -268,7 +377,7 @@ export function ConnectedStepDialog({
             type="button"
             size="sm"
             variant="outline"
-            disabled={!edit || stale}
+            disabled={!preview && (!edit || stale)}
             onClick={() => setPreview(!preview)}
           >
             {preview ? "설정으로 돌아가기" : "적용 전 미리보기"}

@@ -2309,7 +2309,7 @@ def render_typescript(ontology: OntologyDef) -> str:
         "};",
         (
             'export type PipelineNodeType = "dataset" | "sql" | "python" | "join" | "union" | '
-            '"select_cast" | "output_dataset";'
+            '"filter" | "split" | "select_cast" | "output_dataset";'
         ),
         "export type PipelineSchemaColumn = {",
         "  name: string;",

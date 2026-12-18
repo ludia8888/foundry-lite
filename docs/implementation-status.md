@@ -43,6 +43,10 @@ ChatGPT Pilot 생성의 현재 경계: `project:<id>`를 선택한 Builder MCP �
 
 [공식 모델 가져오기](https://www.palantir.com/docs/foundry/pipeline-builder/transforms-trained-model)를 참고해 상단 재사용 메뉴에 모델 목록을 연결했다. 등록된 모델은 이름, 브랜치, 버전으로 검색하고 입력과 출력, 할당 자원을 확인한 뒤 현재 초안에 가져온다. 사용 중인 모델은 제거할 수 없다. 브랜치를 바꾸면 검색 상태만 유지하고 가져온 모델은 새 그래프에서 읽는다. `pipeline-library-flow.spec.ts`, `pipeline-builder-flow.spec.ts`와 `trained_model_sidecar_container_live.py`로 저장과 재편집, 격리 실행을 검증한다. 현재 지원 범위는 등록된 모델의 배치 실행과 자원 조회다. 실시간 모델 처리, 실행 자원 변경과 모델 등록은 지원하지 않는다.
 
+**Pipeline Builder · 행 필터와 조건 분기 (partial)**
+
+입력 표에서 조건을 모두 만족하거나 하나 이상 만족하는 행을 걸러낼 수 있다. 분기 한 단계에서 참·거짓 결과를 미리 보고 다음 단계의 입력을 고른다. `tests/unit/test_pipeline_conditions.py`는 조건과 빈 값, 중복 행, 입력 제한, 시스템 열과 쿼리 삽입 차단을 검사한다. `tests/integration/test_pipeline_connected_steps.py`는 임시 CSV에서 미리 본 두 갈래와 검토 후 실행해 저장한 두 표를 비교한다. `tests/e2e-foundry/pipeline-conditions-flow.spec.ts`는 조건 편집, 실행 취소, 결과 전환, 다시 열기를 검증한다. `tests/integration/test_pipeline_graph_v2_run_runtime.py`에서는 로컬 모의 모델에 선택한 행만 전달되고 입력의 접근 등급이 유지된다. `pipeline_split_plan.py`는 단일 분기를 연결된 결과별 실행 기록으로 나누며, 초안에서는 하나의 설정으로 유지한다. 현재 32개까지 같은 묶음에 넣을 수 있다. 분기에서 조건이 참으로 판정되지 않는 행은 나머지 쪽으로 보낸다. 이 규칙은 빈 값에 대한 로컬 처리 방침이다. 다중 출력 동시 확정과 스트리밍은 보장하지 않는다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

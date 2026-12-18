@@ -2263,7 +2263,7 @@ export type TransformSchedulerTickResult = {
   skipped: TransformSchedulerDecision[];
   maxRuns: number;
 };
-export type PipelineNodeType = "dataset" | "sql" | "python" | "join" | "union" | "select_cast" | "output_dataset";
+export type PipelineNodeType = "dataset" | "sql" | "python" | "join" | "union" | "filter" | "split" | "select_cast" | "output_dataset";
 export type PipelineSchemaColumn = {
   name: string;
   type: string;

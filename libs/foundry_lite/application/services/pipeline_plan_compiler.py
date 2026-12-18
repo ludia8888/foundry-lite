@@ -41,6 +41,7 @@ from foundry_lite.application.services.pipeline_source_contracts import (
 from foundry_lite.application.services.pipeline_source_validation import (
     validate_pipeline_graph_with_sources,
 )
+from foundry_lite.application.services.pipeline_split_plan import split_execution_graph
 from foundry_lite.domain.errors import ValidationFailed
 
 DEFAULT_PIPELINE_COMPILER_VERSION = "pipeline-plan-v2.0"
@@ -81,6 +82,8 @@ class PipelinePlanCompiler:
     ) -> PipelineExecutionPlan:
         canonical, warnings = _validated_canonical_graph(graph, source_resolution)
         targets = _normalized_targets(target_node_ids, canonical["nodes"])
+        graph_fingerprint = pipeline_graph_fingerprint(canonical)
+        canonical, targets = split_execution_graph(canonical, targets)
         selected = _selected_node_ids(canonical, targets)
         nodes = self._plan_nodes(canonical, selected)
         edges = _plan_edges(canonical["edges"], selected)
@@ -92,7 +95,6 @@ class PipelinePlanCompiler:
             source_resolution,
             require_source_contracts=require_source_contracts,
         )
-        graph_fingerprint = pipeline_graph_fingerprint(canonical)
         return _build_execution_plan(
             compiler_version=self._compiler_version,
             graph_fingerprint=graph_fingerprint,
@@ -466,12 +468,9 @@ def _relevant_warnings(
     warnings: Sequence[JsonObject],
     selected: frozenset[str],
 ) -> tuple[Mapping[str, object], ...]:
-    relevant: list[Mapping[str, object]] = []
-    for warning in warnings:
-        node_id = warning.get("nodeId")
-        if not isinstance(node_id, str) or node_id in selected:
-            relevant.append(warning)
-    return tuple(relevant)
+    return tuple(
+        warning for warning in warnings if not isinstance(warning.get("nodeId"), str) or warning["nodeId"] in selected
+    )
 
 
 def _sorted_model_refs(model_refs: Sequence[ModelRef]) -> tuple[ModelRef, ...]:

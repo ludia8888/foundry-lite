@@ -188,6 +188,21 @@
       "id": "pipelineTrainedModel",
       "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-trained-model",
       "contract": "Use Reusables to find and import a trained model to the current pipeline. Select a model and inspect the inputs, outputs, version and resource requirements."
+    },
+    {
+      "id": "pipelineFilter",
+      "url": "https://www.palantir.com/docs/foundry/pb-functions-transform/filterV1",
+      "contract": "Retain only records for which the selected condition is true. Missing boolean values do not satisfy it."
+    },
+    {
+      "id": "pipelineSplit",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-split",
+      "contract": "Select one table, configure a condition, preview either result and select the true or false output for subsequent transforms."
+    },
+    {
+      "id": "pipelineSplitFunction",
+      "url": "https://www.palantir.com/docs/foundry/pb-functions-transform/splitOnConditionV1",
+      "contract": "Partition a batch or faster pipeline input into true and false outputs by a boolean expression."
     }
   ],
   "capabilities": [
@@ -923,6 +938,56 @@
       "gaps": [
         "Only the registered batch model path with the warm pool off has been exercised. Streaming model execution, editable resource allocation, model registration and the full set of reusable function types remain outside this editor.",
         "Tests use synthetic data with the isolated container profile. The owner preview is a local demonstration and makes no production or private implementation claim."
+      ]
+    },
+    {
+      "id": "pipeline-filter-split",
+      "status": "partial",
+      "publicBehavior": "Filter one table or partition its rows using typed comparisons, including an all/any mode and optional null-safe equality. Inspect both named split outputs from a single preview run. Connect either result to a downstream operation and edit the condition without changing outgoing edges. Change a threshold above the sample table and invalidate obsolete previews. Apply a selected port before a governed model step with inherited input restrictions.",
+      "sourceIds": [
+        "pipelineFilter",
+        "pipelineSplit",
+        "pipelineSplitFunction",
+        "pipelineTransform",
+        "pipelineNullHandling",
+        "pipelineDataPreview"
+      ],
+      "implementationEvidence": [
+        "apps/foundry/src/features/pipelines/components/ConditionBuilder.tsx",
+        "apps/foundry/src/features/pipelines/components/ConnectedStepDialog.tsx",
+        "apps/foundry/src/features/pipelines/components/PreviewPanel.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineNodeCard.tsx",
+        "apps/foundry/src/features/pipelines/components/NodeInspector.tsx",
+        "apps/foundry/src/features/pipelines/pipeline-preview-model.ts",
+        "apps/foundry/src/features/pipelines/connected-step.ts",
+        "apps/foundry/src/features/pipelines/row-conditions.ts",
+        "libs/foundry_lite/application/services/pipeline_conditions.py",
+        "libs/foundry_lite/application/services/pipeline_graph_contracts.py",
+        "libs/foundry_lite/application/services/pipeline_graph_v2_validation.py",
+        "libs/foundry_lite/application/services/pipeline_preview_executor.py",
+        "libs/foundry_lite/application/services/pipeline_preview_transforms.py",
+        "libs/foundry_lite/application/services/pipeline_compiler_service.py",
+        "libs/foundry_lite/application/services/pipeline_generated_sql.py",
+        "scripts/sdk_generator/typescript.py",
+        "packages/sdk-ts/src/generated.ts",
+        "libs/foundry_lite/application/services/pipeline_split_plan.py",
+        "libs/foundry_lite/application/services/pipeline_plan_compiler.py",
+        "libs/foundry_lite/application/services/pipeline_graph_v2_runtime_plan.py",
+        "libs/foundry_lite/application/services/pipeline_graph_v2_runtime_dispatch.py",
+        "libs/foundry_lite/application/services/pipeline_v2_runtime_rows.py"
+      ],
+      "proofTests": [
+        "tests/integration/test_pipeline_connected_steps.py",
+        "tests/unit/test_pipeline_conditions.py",
+        "tests/unit/test_pipeline_preview_executor_edges.py",
+        "tests/e2e-foundry/pipeline-conditions-flow.spec.ts",
+        "tests/integration/test_pipeline_graph_v2_run_runtime.py",
+        "tests/integration/test_pipeline_multi_output_execution.py"
+      ],
+      "gaps": [
+        "Flat groups support up to 32 predicates with numeric, boolean, text and missing-value comparisons. Nested expressions, column-to-column comparisons, Spark, DataFusion and streaming are outside this implementation.",
+        "Local batch execution uses DuckDB and separate materializations for connected split outputs. Bounded previews use sampled rows. No cross-output atomic snapshot guarantee is claimed.",
+        "Missing or unparseable ordered values do not satisfy a condition and go to the false side of a split here. The public split reference does not specify how it handles all such values. The implementation is independent of private internals, branding or pixel-level identity."
       ]
     }
   ]

@@ -7,6 +7,7 @@ import json
 from collections.abc import Mapping, Sequence
 
 from foundry_lite.application.primitives import _json_ready
+from foundry_lite.application.services.pipeline_conditions import predicate_errors
 from foundry_lite.application.services.pipeline_graph_contracts import (
     DEFAULT_PIPELINE_PREVIEW_ROWS,
     MAX_PIPELINE_EDGES,
@@ -59,6 +60,7 @@ PIPELINE_NODE_TYPES = frozenset(
         "python",
         "join",
         "union",
+        "filter",
         "select_cast",
         "output_dataset",
     }
@@ -290,6 +292,10 @@ def _operation_config_errors(
     incoming = _incoming_edges_by_target(edges)
     errors: list[JsonObject] = []
     for node in nodes:
+        if node.get("type") == "filter":
+            if len(incoming.get(str(node["id"]), [])) != 1:
+                errors.append({"code": "filter_input_count", "nodeId": node["id"]})
+            errors.extend(predicate_errors(str(node["id"]), node_data(node)))
         if node.get("type") == "join":
             errors.extend(_join_node_errors(node, node_by_id_map, incoming.get(str(node["id"]), [])))
         if node.get("type") == "union":

@@ -11,9 +11,11 @@ import { PreviewPanel } from "./PreviewPanel";
 export function ConnectedPreview({
   edit,
   branchId,
+  compact = false,
 }: {
   edit: ConnectedEdit;
   branchId: string;
+  compact?: boolean;
 }) {
   const [target, setTarget] = useState(edit.added.id);
   const inputs = stepInputs(edit.next, edit.added.id);
@@ -34,7 +36,13 @@ export function ConnectedPreview({
     withLayoutPositions(edit.next, edit.positions),
   );
   return (
-    <div className="flex h-[min(540px,62vh)] min-h-0 flex-col">
+    <div
+      className={
+        compact
+          ? "flex min-h-0 flex-1 flex-col"
+          : "flex h-[min(540px,62vh)] min-h-0 flex-col"
+      }
+    >
       <div
         role="group"
         aria-label="미리 볼 표"
@@ -56,8 +64,15 @@ export function ConnectedPreview({
       <div className="min-h-0 flex-1 overflow-auto">
         <PreviewPanel
           key={active.id}
+          compact={compact}
           branchId={branchId}
           graph={graph}
+          initialOutputPort={
+            edit.next.edges.find(
+              (edge) =>
+                edge.target === edit.added.id && edge.source === active.id,
+            )?.sourceHandle ?? undefined
+          }
           node={active}
           isGraphDirty
         />

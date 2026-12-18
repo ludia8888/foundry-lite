@@ -13,6 +13,8 @@ export const AUTHORABLE_DESCRIPTOR_IDS = new Set([
   "transform.python",
   "transform.join",
   "transform.union",
+  "transform.filter",
+  "transform.split",
   "transform.select_cast",
   "output.dataset",
   "source.media_set",

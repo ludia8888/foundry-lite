@@ -99,7 +99,7 @@ def _selected_node_ids(
     targets: Sequence[str],
 ) -> frozenset[str]:
     known = {node.node_id for node in nodes}
-    requested = frozenset(node_id for node_id in targets if node_id)
+    requested = _requested_steps(nodes, targets)
     missing = sorted(requested - known)
     if missing:
         raise ValidationFailed(
@@ -112,6 +112,16 @@ def _selected_node_ids(
     for edge in edges:
         incoming.setdefault(edge.target_node_id, []).append(edge.source_node_id)
     return _ancestors(requested, incoming)
+
+
+def _requested_steps(nodes: Sequence[PipelineV2RuntimeNode], targets: Sequence[str]) -> frozenset[str]:
+    """Resolve an authored split to its connected materializations in the pinned plan."""
+    split_steps: dict[str, list[str]] = {}
+    for node in nodes:
+        origin = node.config.get("splitNodeId")
+        if node.descriptor_id == "transform.filter" and isinstance(origin, str):
+            split_steps.setdefault(origin, []).append(node.node_id)
+    return frozenset(step for target in targets if target for step in split_steps.get(target, [target]))
 
 
 def _ancestors(

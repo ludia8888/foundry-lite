@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { BottomDock } from "./components/BottomDock";
 import { BranchCreateDialog } from "./components/BranchCreateDialog";
 import { BuilderToolbar, type BuilderView } from "./components/BuilderToolbar";
-import type { StepRequest } from "./connected-step";
+import { datasetPort, type StepRequest } from "./connected-step";
 import { ConnectedStepDialog } from "./components/ConnectedStepDialog";
 import { CanvasToolbar } from "./components/CanvasToolbar";
 import { NodeInspector } from "./components/NodeInspector";
@@ -398,6 +398,7 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
                     key={workbench.branch?.id}
                     datasets={workbench.datasetsQuery.data ?? []}
                     isDatasetsLoading={workbench.datasetsQuery.isLoading}
+                    canApplyConditions={Boolean(workbench.selectedNodeIds.length === 1 && workbench.selectedNode && datasetPort(workbench.selectedNode))}
                     hasSelection={workbench.selectedNodeIds.length > 0}
                     interactionMode={interactionMode}
                     onChangeInteractionMode={setInteractionMode}
@@ -408,7 +409,12 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
                     datasetError={workbench.datasetsQuery.error}
                     reloadDatasets={() => void workbench.datasetsQuery.reload()}
                     onAddDatasets={workbench.handleAddDatasetNodes}
-                    onAddTransform={workbench.handleAddTransformNode}
+                    onAddTransform={(type) => {
+                      const source = workbench.selectedNode;
+                      if ((type === "filter" || type === "split") && source && datasetPort(source)) {
+                        setStep({kind: type, sourceId: source.id});
+                      } else workbench.handleAddTransformNode(type);
+                    }}
                     onAutoLayout={workbench.handleAutoLayout}
                     onOpenCatalog={() => setIsCatalogOpen(true)}
                     onOpenModels={() => setModelLibraryOpen(true)}

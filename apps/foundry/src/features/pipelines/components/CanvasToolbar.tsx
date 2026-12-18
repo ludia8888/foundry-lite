@@ -6,6 +6,8 @@ import {
   Braces,
   ChevronDown,
   CircleDot,
+  Filter,
+  Split,
   Columns3,
   Combine,
   Database,
@@ -30,6 +32,7 @@ import type { CanvasInteractionMode } from "./PipelineFlowCanvas";
 interface CanvasToolbarProps {
   datasets: readonly Dataset[];
   isDatasetsLoading: boolean;
+  canApplyConditions: boolean;
   hasSelection: boolean;
   interactionMode: CanvasInteractionMode;
   onChangeInteractionMode: (mode: CanvasInteractionMode) => void;
@@ -53,6 +56,8 @@ const TRANSFORM_TYPES: readonly {
   { type: "sql", icon: Braces, colorClassName: "text-[#2D72D2]" },
   { type: "join", icon: Blend, colorClassName: "text-[#7961DB]" },
   { type: "union", icon: Combine, colorClassName: "text-[#D9822B]" },
+  { type: "filter", icon: Filter, colorClassName: "text-[#2D72D2]" },
+  { type: "split", icon: Split, colorClassName: "text-[#238551]" },
   { type: "select_cast", icon: Columns3, colorClassName: "text-[#DB2C6F]" },
 ];
 
@@ -63,6 +68,7 @@ const TRANSFORM_TYPES: readonly {
 export function CanvasToolbar({
   datasets,
   isDatasetsLoading,
+  canApplyConditions,
   hasSelection,
   interactionMode,
   onChangeInteractionMode,
@@ -171,6 +177,7 @@ export function CanvasToolbar({
         <div className="flex gap-0.5">
           {TRANSFORM_TYPES.map(({ type, icon: Icon, colorClassName }) => (
             <ToolIconButton
+              isDisabled={(type === "filter" || type === "split") && !canApplyConditions}
               key={type}
               title={`${NODE_TYPE_META[type].label} 노드 추가`}
               onClick={() => onAddTransform(type)}

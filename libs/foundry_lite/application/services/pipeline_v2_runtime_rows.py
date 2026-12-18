@@ -8,6 +8,7 @@ from typing import Protocol
 from foundry_lite.application.ports import DatasetRow, PipelineExecutionLeaseFence, TransactionContext
 from foundry_lite.application.ports.language_model import GovernedSemanticModelPort
 from foundry_lite.application.primitives import CommitResult, _now
+from foundry_lite.application.services.pipeline_conditions import row_predicate
 from foundry_lite.application.services.pipeline_dataset_output_projection import (
     PipelineDatasetOutputProjection,
     pipeline_dataset_output_evidence,
@@ -154,6 +155,18 @@ class PipelineV2RowRuntime:
             [source],
             run_id=self._run_id,
         )
+
+    def filter_rows(
+        self,
+        node: PipelineV2RuntimeNode,
+        inputs: RuntimeInputs,
+    ) -> PipelineV2RuntimeArtifact:
+        """Apply the same predicate to pinned rows before invoking downstream models."""
+        source = single_input_artifact(node, inputs)
+        predicate = row_predicate(node.config)
+        keep = node.config.get("splitPort") != "false"
+        rows = tuple(dict(item) for item in source.items if predicate.matches(item) == keep)
+        return _intermediate_rows_artifact(node, rows, inputs, [source], run_id=self._run_id)
 
     def use_llm(
         self,

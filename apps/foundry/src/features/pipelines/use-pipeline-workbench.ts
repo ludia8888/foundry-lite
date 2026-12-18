@@ -815,6 +815,8 @@ function legacyDescriptorId(type: PipelineNodeType): string {
     python: "transform.python",
     join: "transform.join",
     union: "transform.union",
+    filter: "transform.filter",
+    split: "transform.split",
     select_cast: "transform.select_cast",
     output_dataset: "output.dataset",
   };

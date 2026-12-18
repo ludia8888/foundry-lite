@@ -22,7 +22,12 @@ from foundry_lite.application.services.pipeline_preview_security import (
     public_preview_security_envelopes,
     without_internal_security_envelopes,
 )
-from foundry_lite.application.services.pipeline_preview_transforms import NODE_HANDLERS, bounded_int, object_items
+from foundry_lite.application.services.pipeline_preview_transforms import (
+    NODE_HANDLERS,
+    bounded_int,
+    object_items,
+    split_rows,
+)
 from foundry_lite.application.services.pipeline_preview_values import _require_valid_preview_graph
 from foundry_lite.domain.errors import ValidationFailed
 
@@ -89,17 +94,22 @@ def _execute_selected(
     limits: Mapping[str, object],
     runtime: PipelinePreviewRuntime,
 ) -> PreviewExecutionResult:
-    values: dict[str, JsonObject] = {}
+    values: dict[tuple[str, str], JsonObject] = {}
+    nodes = _node_map(graph)
     artifacts: list[JsonObject] = []
     started = time.monotonic()
     for node_id in ordered:
         _require_time_budget(started, limits)
-        node = _node_map(graph)[node_id]
+        node = nodes[node_id]
         inputs = _inputs_for_node(graph, node_id, values)
-        artifact = _execute_node(node, inputs, _remaining_limits(started, limits), runtime)
-        values[node_id] = artifact
-        artifacts.append(_artifact_payload(preview_run_id, node, artifact))
-    outputs = [_output_payload(preview_run_id, _node_map(graph)[node_id], values[node_id]) for node_id in target_ids]
+        for port, artifact in _execute_node(node, inputs, _remaining_limits(started, limits), runtime).items():
+            values[(node_id, port)] = artifact
+            artifacts.append(_artifact_payload(preview_run_id, node, artifact))
+    outputs = [
+        _output_payload(preview_run_id, nodes[node_id], values[(node_id, port.port_id)])
+        for node_id in target_ids
+        for port in _descriptor(nodes[node_id]).output_ports
+    ]
     return PreviewExecutionResult(outputs, artifacts)
 
 
@@ -108,8 +118,17 @@ def _execute_node(
     inputs: Mapping[str, Sequence[JsonObject]],
     limits: Mapping[str, object],
     runtime: PipelinePreviewRuntime,
-) -> JsonObject:
+) -> dict[str, JsonObject]:
     descriptor = _descriptor(node)
+    if descriptor.descriptor_id == "transform.split":
+        groups = split_rows(node, inputs, limits)
+        return {
+            port.port_id: {
+                **_artifact_value(node, port.artifact_kind.value, groups[port.port_id]),
+                "sourcePortId": port.port_id,
+            }
+            for port in descriptor.output_ports
+        }
     handler = NODE_HANDLERS.get(descriptor.descriptor_id)
     if handler is None:
         raise ValidationFailed(
@@ -121,8 +140,8 @@ def _execute_node(
             },
         )
     items = handler(node, inputs, limits, runtime)
-    artifact_kind = descriptor.output_ports[0].artifact_kind.value
-    return _artifact_value(node, artifact_kind, items)
+    port = descriptor.output_ports[0]
+    return {port.port_id: _artifact_value(node, port.artifact_kind.value, items)}
 
 
 def _artifact_value(node: PipelineV2Node, artifact_kind: str, items: list[JsonObject]) -> JsonObject:
@@ -139,8 +158,9 @@ def _artifact_value(node: PipelineV2Node, artifact_kind: str, items: list[JsonOb
 
 
 def _artifact_payload(preview_run_id: str, node: PipelineV2Node, artifact: Mapping[str, object]) -> JsonObject:
+    suffix = f":{artifact['sourcePortId']}" if "sourcePortId" in artifact else ""
     return {
-        "artifactId": f"preview:{preview_run_id}:{node['id']}",
+        "artifactId": f"preview:{preview_run_id}:{node['id']}{suffix}",
         **_public_artifact(artifact),
         "contentFingerprint": _json_hash(dict(artifact)),
         "serving": False,
@@ -240,13 +260,13 @@ def _consume_topology(incoming: dict[str, int], outgoing: Mapping[str, Sequence[
 def _inputs_for_node(
     graph: PipelineGraphV2,
     node_id: str,
-    values: Mapping[str, JsonObject],
+    values: Mapping[tuple[str, str], JsonObject],
 ) -> dict[str, list[JsonObject]]:
     inputs: dict[str, list[JsonObject]] = {}
     for edge in sorted(graph["edges"], key=_edge_sort_key):
         if edge["targetNodeId"] != node_id:
             continue
-        artifact = values[edge["sourceNodeId"]]
+        artifact = values[(edge["sourceNodeId"], edge["sourcePortId"])]
         inputs.setdefault(edge["targetPortId"], []).extend(object_items(artifact.get("items")))
     return inputs
 

@@ -113,6 +113,7 @@ class PipelineGraphV2RuntimeDispatcher:
             "transform.chunk": self._media.chunk_content,
             "transform.embedding.text": self._media.embed_text,
             "output.media_set": self._media.output_media_set,
+            "transform.filter": self._rows.filter_rows,
             "transform.use_llm": self._rows.use_llm,
             "transform.trained_model": self._trained_models.execute,
             "bridge.media_to_table_rows": self._rows.media_to_rows,

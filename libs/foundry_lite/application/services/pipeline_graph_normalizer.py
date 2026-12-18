@@ -22,6 +22,7 @@ LEGACY_DESCRIPTOR_BY_TYPE = {
     "python": "transform.python",
     "join": "transform.join",
     "union": "transform.union",
+    "filter": "transform.filter",
     "select_cast": "transform.select_cast",
     "output_dataset": "output.dataset",
 }

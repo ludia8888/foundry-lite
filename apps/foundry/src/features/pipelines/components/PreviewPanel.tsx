@@ -46,6 +46,8 @@ import { sampleFields } from "../preview-table-model";
 import { PreviewRowsTable } from "./PreviewRowsTable";
 
 interface PreviewPanelProps {
+  initialOutputPort?: string;
+  compact?: boolean;
   branchId: string | null;
   graph: PipelineGraphV2 | null;
   node: PipelineCanvasNode | null;
@@ -57,6 +59,8 @@ export function PreviewPanel({
   branchId,
   graph,
   node,
+  initialOutputPort,
+  compact = false,
   isGraphDirty,
 }: PreviewPanelProps) {
   const preview = usePipelinePreviewRun({
@@ -64,7 +68,9 @@ export function PreviewPanel({
     graph,
     targetNodeId: node?.id ?? null,
   });
-  const output = previewOutput(preview.run, node?.id ?? null);
+  const [chosen, setChosen] = useState<{id:string; port:string} | null>(null);
+  const port = node?.type === "split" ? chosen?.id === node.id ? chosen.port : initialOutputPort ?? "true" : undefined;
+  const output = previewOutput(preview.run, node?.id ?? null, port);
 
   if (!node) {
     return (
@@ -82,8 +88,9 @@ export function PreviewPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PreviewOnlyNotice />
+      {!compact && <PreviewOnlyNotice />}
       <PreviewRunToolbar
+        compact={compact}
         node={node}
         run={preview.run}
         isGraphDirty={isGraphDirty}
@@ -94,6 +101,25 @@ export function PreviewPanel({
         onStart={() => void preview.start()}
         onCancel={() => void preview.cancel()}
       />
+      {port && (
+        <div className="flex shrink-0 flex-wrap items-center gap-3 border-b bg-slate-50 px-3 py-1.5 text-xs">
+          <label className="flex items-center gap-2">
+            분기 결과
+            <select aria-label="분기 결과" className="h-7 rounded-sm border bg-white px-2"
+              value={port} onChange={event => setChosen({id:node.id, port:event.target.value})}>
+              <option value="true">참 · 조건 만족</option>
+              <option value="false">거짓 · 나머지</option>
+            </select>
+          </label>
+          {preview.run?.status === "SUCCEEDED" && ["true","false"].map(p => (
+            <button type="button" key={p} aria-pressed={port===p}
+              className="rounded-sm border border-transparent px-1.5 py-1 text-slate-600 aria-pressed:border-blue-200 aria-pressed:bg-blue-50 aria-pressed:text-blue-800"
+              onClick={()=>setChosen({id:node.id,port:p})}>
+              {p==="true"?"참":"거짓"} {previewItems(previewOutput(preview.run,node.id,p)).length}행
+            </button>
+          ))}
+        </div>
+      )}
       <div className="min-h-0 flex-1" aria-live="polite">
         {preview.error ? (
           <ErrorState
@@ -102,7 +128,7 @@ export function PreviewPanel({
             className="m-3"
           />
         ) : preview.run ? (
-          <PreviewRunResult run={preview.run} output={output} />
+          <PreviewRunResult compact={compact} key={port} run={preview.run} output={output} />
         ) : (
           <PreviewReadyState node={node} isGraphDirty={isGraphDirty} />
         )}
@@ -124,6 +150,7 @@ function PreviewOnlyNotice() {
 }
 
 function PreviewRunToolbar({
+  compact,
   node,
   run,
   isGraphDirty,
@@ -134,6 +161,7 @@ function PreviewRunToolbar({
   onStart,
   onCancel,
 }: {
+  compact: boolean;
   node: PipelineCanvasNode;
   run: PipelinePreviewRun | null;
   isGraphDirty: boolean;
@@ -146,6 +174,9 @@ function PreviewRunToolbar({
 }) {
   return (
     <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-card px-3">
+      {compact ? (
+        <span className="truncate text-[11px] text-slate-600">표본 미리보기 · 저장된 데이터는 바뀌지 않습니다.</span>
+      ) : <>
       <span className="section-label">{nodeLabel(node)}</span>
       <span className="font-mono text-[10px] text-muted-foreground">
         target={node.id}
@@ -155,6 +186,7 @@ function PreviewRunToolbar({
       ) : (
         <StatusPill intent="neutral">saved graph와 동일</StatusPill>
       )}
+      </>}
       {run ? (
         <StatusPill intent={previewStatusIntent(run.status)}>
           {previewStatusLabel(run.status)}
@@ -213,10 +245,9 @@ function PreviewReadyState({
         </p>
         <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
           {isGraphDirty
-            ? "아직 저장하지 않은 노드 설정과 연결도 요청 body의 draft graph에 포함됩니다."
-            : "현재 브랜치 graph를 preview 격리 경로에서 실행합니다."}
-          {" "}중간 artifact와 output은 serving Dataset·Media version으로 commit되지
-          않습니다.
+            ? "아직 저장하지 않은 설정과 연결까지 포함합니다."
+            : "현재 브랜치에 저장된 설정으로 실행합니다."}
+          {" "}결과를 확인해도 원본이나 출력 데이터는 바뀌지 않습니다.
         </p>
         <p className="mt-1 text-[10px] text-muted-foreground">
           {node.type === "use_llm"
@@ -231,7 +262,9 @@ function PreviewReadyState({
 function PreviewRunResult({
   run,
   output,
+  compact,
 }: {
+  compact: boolean;
   run: PipelinePreviewRun;
   output: PreviewRecord | null;
 }) {
@@ -289,7 +322,7 @@ function PreviewRunResult({
       >
         {activeTab === "data" ? (
           <div className="p-3">
-            <PreviewEvidenceBar run={run} output={output} />
+            {!compact && <PreviewEvidenceBar run={run} output={output} />}
             <PreviewArtifactBody
               key={run.id}
               output={output}

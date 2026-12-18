@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from itertools import islice
 
 from foundry_lite.application.primitives import _json_hash
+from foundry_lite.application.services.pipeline_conditions import row_predicate
 from foundry_lite.application.services.pipeline_graph_contracts import (
     MAX_PIPELINE_LLM_PREVIEW_ROWS,
     PipelineV2Node,
@@ -57,6 +58,28 @@ def source_media(
         item_limit=limit_value(limits, "mediaItems"),
         total_byte_limit=limit_value(limits, "totalBytes"),
     )
+
+
+def filter_rows(
+    node: PipelineV2Node,
+    inputs: PreviewInputs,
+    limits: Mapping[str, object],
+    runtime: PipelinePreviewRuntime,
+) -> list[JsonObject]:
+    del runtime
+    predicate = row_predicate(node["config"])
+    rows = (row for row in single_input(inputs, node) if predicate.matches(row))
+    return list(islice(rows, limit_value(limits, "tableRows")))
+
+
+def split_rows(
+    node: PipelineV2Node, inputs: PreviewInputs, limits: Mapping[str, object]
+) -> dict[str, list[JsonObject]]:
+    predicate = row_predicate(node["config"])
+    grouped: dict[str, list[JsonObject]] = {"true": [], "false": []}
+    for row in single_input(inputs, node)[: limit_value(limits, "tableRows")]:
+        grouped["true" if predicate.matches(row) else "false"].append(row)
+    return grouped
 
 
 def select_cast(
@@ -215,6 +238,7 @@ NODE_HANDLERS: dict[str, NodeHandler] = {
     "source.media_set": source_media,
     "source.stream": source_stream,
     "source.geospatial": source_geospatial,
+    "transform.filter": filter_rows,
     "transform.select_cast": select_cast,
     "transform.union": union,
     "transform.join": join,

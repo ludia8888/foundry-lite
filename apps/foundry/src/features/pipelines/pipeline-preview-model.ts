@@ -5,9 +5,11 @@ export type PreviewRecord = Record<string, unknown>;
 export function previewOutput(
   run: PipelinePreviewRun | null,
   targetNodeId: string | null,
+  port?: string,
 ): PreviewRecord | null {
   if (!run) return null;
   const outputs = recordList(run.outputs);
+  if (port) return outputs.find((item) => item.nodeId === targetNodeId && item.sourcePortId === port) ?? null;
   if (!targetNodeId) return outputs[0] ?? null;
   return (
     outputs.find((output) => textValue(output.nodeId) === targetNodeId) ??

@@ -148,7 +148,7 @@ def test_preview_artifact_helpers_infer_schema_evidence_and_inputs() -> None:
     assert _inputs_for_node(
         graph,
         "out",
-        {"source": {"items": rows}},
+        {("source", "dataset"): {"items": rows}},
     ) == {"input": rows}
 
 

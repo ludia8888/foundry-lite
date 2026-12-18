@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
+from foundry_lite.application.services.pipeline_conditions import predicate_errors
 from foundry_lite.application.services.pipeline_graph_contracts import (
     MAX_PIPELINE_EDGES,
     MAX_PIPELINE_NODES,
@@ -205,6 +206,10 @@ def _operation_errors(graph: PipelineGraphV2) -> list[JsonObject]:
     nodes = {node["id"]: node for node in graph["nodes"]}
     errors: list[JsonObject] = []
     for node in graph["nodes"]:
+        if node["descriptorId"] in {"transform.filter", "transform.split"}:
+            source = _source_node_for_port(node["id"], "input", nodes, graph["edges"])
+            columns = _schema_column_names(source) if source else None
+            errors.extend(predicate_errors(node["id"], node["config"], columns))
         if node["descriptorId"] == "transform.join":
             errors.extend(_join_schema_errors(node, nodes, graph["edges"]))
         if node["descriptorId"] == "transform.union":
@@ -212,6 +217,26 @@ def _operation_errors(graph: PipelineGraphV2) -> list[JsonObject]:
             errors.extend(_union_schema_errors(node, nodes, graph["edges"]))
         if node["descriptorId"] == "transform.trained_model":
             errors.extend(_trained_model_import_errors(node, graph))
+    errors.extend(_split_ref_errors(graph["nodes"]))
+    return errors
+
+
+def _split_ref_errors(nodes: Sequence[PipelineV2Node]) -> list[JsonObject]:
+    occupied: set[str] = set()
+    for node in nodes:
+        for key in ("datasetRef", "outputDatasetRef"):
+            ref = node["config"].get(key)
+            if isinstance(ref, str):
+                occupied.add(ref.strip().casefold())
+    errors: list[JsonObject] = []
+    for node in nodes:
+        if node["descriptorId"] != "transform.split":
+            continue
+        base = str(node["config"].get("outputDatasetRef", "")).strip().casefold()
+        for suffix in ("_true", "_false"):
+            if base + suffix in occupied:
+                errors.append({"code": "split_output_conflict", "nodeId": node["id"], "port": suffix[1:]})
+            occupied.add(base + suffix)
     return errors
 
 

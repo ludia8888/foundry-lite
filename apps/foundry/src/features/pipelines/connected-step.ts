@@ -1,3 +1,8 @@
+import {
+  predicateIssue,
+  predicatePatch,
+  type PredicateDraft,
+} from "./row-conditions";
 import { stepPosition } from "./pipeline-layout";
 import { joinConfig, joinIssue, type StepLink } from "./join-columns";
 import type {
@@ -23,6 +28,8 @@ import {
 import { safeCastTypeFor } from "./pipeline-cast-type";
 
 export const STEP_LABELS = {
+  filter: "행 필터 (Filter)",
+  split: "조건으로 분기 (Split)",
   select_cast: "열 선택 및 이름 변경",
   join: "데이터 결합 (Join)",
   union: "행 합치기 (Union)",
@@ -48,6 +55,8 @@ export type StepForm = {
   label: string;
   output: string;
   columns: readonly StepField[];
+  predicate: PredicateDraft;
+  ports: Record<string, string>;
   link: StepLink;
 };
 
@@ -124,6 +133,11 @@ function linkError(
     : joinIssue(link, source, second);
 }
 
+function datasetNames(kind: string, ref: string) {
+  const name = ref.trim().toLowerCase();
+  return kind === "split" ? [name, name + "_true", name + "_false"] : [name];
+}
+
 export function planConnectedStep(
   graph: PipelineCanvasGraph,
   positions: PositionsByNodeId,
@@ -147,7 +161,11 @@ export function planConnectedStep(
     return { edit: null, error: "출력은 namespace.name 형식으로 입력하세요." };
   if (
     graph.nodes.some(
-      (node) => node.id !== template.id && nodeDatasetRef(node) === ref,
+      (node) =>
+        node.id !== template.id &&
+        datasetNames(node.type, nodeDatasetRef(node) ?? "").some((name) =>
+          datasetNames(kind, ref).includes(name),
+        ),
     )
   )
     return {
@@ -159,7 +177,11 @@ export function planConnectedStep(
     outputDatasetRef: ref,
   };
   const inputs = [source];
-  if (kind === "select_cast") {
+  if (kind === "filter" || kind === "split") {
+    const problem = predicateIssue(form.predicate, source.schema);
+    if (problem) return { edit: null, error: problem };
+    Object.assign(patch, predicatePatch(form.predicate));
+  } else if (kind === "select_cast") {
     const columns = form.columns
       .filter((column) => column.enabled)
       .map(({ source, name, type }) => ({ source, name: name.trim(), type }));
@@ -206,7 +228,10 @@ export function planConnectedStep(
     const validated = validatePipelineConnection(candidate, {
       source: input.id,
       target: node.id,
-      sourceHandle: datasetPort(input),
+      sourceHandle:
+        input.type === "split"
+          ? (form.ports[input.id] ?? "true")
+          : datasetPort(input),
       targetHandle,
     });
     if (!validated.isValid)
@@ -215,6 +240,7 @@ export function planConnectedStep(
       (edge) =>
         edge.target === node.id &&
         edge.source === input.id &&
+        edge.sourceHandle === validated.connection.sourceHandle &&
         edge.targetHandle === targetHandle,
     );
     candidate.edges.push(
