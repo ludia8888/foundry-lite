@@ -45,6 +45,8 @@ export type Action =
     };
 export type CachedTabs = { tabs: CodeTab[]; selected: string };
 export function shortId(id: string) {
+  // SQL Studio displays the last eight characters of a dataset version.
+  if (id.startsWith("dsv_")) return id.slice(-8);
   return id.split("_").at(-1)!.slice(0, 8);
 }
 export function isOpen(p: CodePull) {

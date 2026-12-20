@@ -2162,7 +2162,7 @@ export type CodeBuildSummary = {
 export type CodeImpact = {
   branchId:string;commitId:string;nodes:CodeImpactNode[];builds:CodeBuildSummary[];
 };
-export type CodeComparison = {source:"input"|"output";name:string;key:string};
+export type CodeComparison = {source:"input"|"output";name:string;key:string;additionalKeys?:readonly string[];inputVersion?:string};
 export type CodeRowDelta = {
   key:unknown;kind:"added"|"removed"|"modified";columns:string[];
   before:Record<string,unknown>;after:Record<string,unknown>;
@@ -2180,6 +2180,7 @@ export type CodeBuild = CodeBuildSummary & {
   outputs:CodeBuildOutput[];selected:string[];changedInputs:string[];isCurrentCommit:boolean;
   failure:null|{stage:string;apiName:string;side:"head"|"base";code:string;check:string};
   inputs:Record<string,{versionId:string;columns:string[];rowCount:number}>;
+  inputKeys?:Record<string,string[]>;
 };
 export type CodeHead = { expectedCommit: string };
 export type CodeSyncChoice = {expectedMain:string;resolutions:Record<string,"main"|"branch">};
@@ -9423,7 +9424,9 @@ export function createFoundryLiteClient(clientOptions: FoundryLiteClientOptions)
       },
       compareRows: (branchId,buildId,query) => {
         const url = '/api/code/branches/'+encodeURIComponent(branchId)+'/builds/';
-        const params = new URLSearchParams(query);
+        const params = new URLSearchParams({source:query.source,name:query.name,key:query.key});
+        for (const name of query.additionalKeys ?? []) params.append('additionalKey', name);
+        if (query.inputVersion !== undefined) params.set('inputVersion', query.inputVersion);
         return request<CodeRowComparison>(url+encodeURIComponent(buildId)+'/compare?'+params);
       },
       exploreOutput: (branchId,buildId,payload) => {

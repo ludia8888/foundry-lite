@@ -903,12 +903,13 @@
     },
     {
       "id": "code-branch-impact",
-      "publicBehavior": "Review directly affected outputs and select downstream datasets with intermediates. Compare both sides of an isolated build, follow directed connections, inspect code, columns, checks and pinned inputs, and track each reviewer's file decisions. Compare dataset versions and branch results by a shared column. Find graph nodes, inspect the selected input version and switch between automatic, horizontal and vertical arrangements. Review changed columns alongside the transform diff.",
+      "publicBehavior": "Review directly affected outputs and select downstream datasets with intermediates. Compare both sides of an isolated build, follow directed connections, inspect code, columns, checks and pinned inputs, and track each reviewer's file decisions. Inspect historical transactions and compare versions or branch results using shared columns. Run queries on selected datasets in SQL Studio. Find graph nodes, inspect the selected input version and switch between automatic, horizontal and vertical arrangements. Review changed columns alongside the transform diff.",
       "sourceIds": [
         "codeRepositoryImpact",
         "branching",
         "dataset-preview",
-        "lineage-navigation"
+        "lineage-navigation",
+        "sqlStudio"
       ],
       "status": "partial",
       "implementationEvidence": [
@@ -927,7 +928,13 @@
         "apps/foundry/src/features/code/components/BuildPreview.tsx",
         "libs/foundry_lite/application/services/code_build_comparison.py",
         "apps/foundry/src/features/code/components/RowComparison.tsx",
-        "apps/foundry/src/features/code/components/ReviewGraphTools.tsx"
+        "apps/foundry/src/features/code/components/ReviewGraphTools.tsx",
+        "apps/foundry/src/features/code/components/ComparisonControls.tsx",
+        "apps/foundry/src/features/code/use-review-workspace.ts",
+        "apps/foundry/src/features/code/reviews.css",
+        "apps/foundry/src/features/sql-studio/SqlStudioPage.tsx",
+        "scripts/sdk_generator/client.py",
+        "scripts/sdk_generator/typescript.py"
       ],
       "proofTests": [
         "tests/integration/test_code_branch_builds.py",
@@ -935,13 +942,14 @@
         "tests/e2e-foundry/code-build-flow.spec.ts",
         "tests/e2e-foundry/code-review-flow.spec.ts",
         "tests/unit/test_code_build_comparison.py",
-        "tests/sdk/request_contract.mjs"
+        "tests/sdk/request_contract.mjs",
+        "tests/e2e-foundry/sql-studio-flow.spec.ts"
       ],
       "gaps": [
         "The base is the branch point, not a moving target. SQL snapshot builds support up to 30 files with one fallback to pinned main inputs. Artifacts remain private to the build instead of creating public dataset branches.",
         "A removed graph node represents a replaced output reference. File deletion, trash, markings diffs, external repositories and inaccessible placeholders are incomplete.",
         "The graph compares declared inputs and outputs. It does not infer column lineage or verify production equivalence.",
-        "Keyed comparison in review is a Foundry-lite extension to Dataset Preview comparison. It requires one non-null unique key and complete versions of at most 1,000 rows each. Inputs compare the build pin with the latest authorized version, not two arbitrary historical versions.",
+        "Comparing rows directly in review, composite keys and opening a pinned input in SQL Studio from review are Foundry-lite extensions. Each complete version is limited to 1,000 rows. One to four visible columns must uniquely identify every row without nulls. The first input stays fixed at the build pin. The second is the latest or an explicitly selected authorized version of the same dataset. Comparing two arbitrary versions here is unsupported.",
         "Find and layout use the public Data Lineage tools as a reference for pipeline review. Find searches visible names, SQL filenames and the column names returned in the current authorized build. External inputs have no transform code. The orientation breakpoint and phone layout are local choices."
       ]
     },

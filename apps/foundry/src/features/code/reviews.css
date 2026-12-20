@@ -54,3 +54,19 @@ button.cr-ref:hover,.cr-link:hover{text-decoration:underline}
 .cr-side-status[data-tone=warning]:before{background:#eb9c2a;border-color:#eb9c2a}
 .cr-preview-page,.cr-filter {display:inline-flex;align-items:center;gap:5px;padding:3px 5px;border:1px solid var(--border);border-radius:3px}
 .cr-preview-page:disabled{opacity:.4}
+
+/* Keep the identity and both values visible when the review panel is narrow. */
+.cr-change-list {container:cr-change-list / inline-size}
+.cr-change-side {display:none}
+@container cr-change-list (max-width:620px) {
+  .cr-change-list .cr-impact-table {display:block;min-width:0}
+  .cr-change-list thead {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  .cr-change-list tbody {display:block}
+  .cr-change-list tbody tr {display:grid;grid-template-columns:minmax(0,1fr) auto;border-bottom:1px solid var(--border)}
+  .cr-change-list tbody td {border:0;padding:7px 10px;background:var(--muted)}
+  .cr-change-list tbody td[colspan] {grid-column:1/-1;background:var(--card)}
+  .cr-change-values {grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 12px}
+  .cr-change-values + .cr-change-values {border-top:1px solid var(--border)}
+  .cr-change-values > span:first-child {grid-column:1/-1;font-weight:600}
+  .cr-change-side {display:block;font:11px var(--font-sans);color:var(--muted-foreground)}
+}

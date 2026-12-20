@@ -241,6 +241,16 @@ Object Explorer의 **SQL로 분석**은 위쪽에 탐색을 유지하고 아래�
 
 `tests/e2e-foundry/code-build-flow.spec.ts`에서 두 방향의 그래프 배치, 연결 추가와 제거, 입력 버전 링크, 열 검색과 화면 크기 전환을 검증한다.
 
+### 검토 중 입력 행 비교와 SQL Studio에서 재확인 (partial)
+
+공식 [변경 영향 분석](https://www.palantir.com/docs/foundry/code-repositories/analyze-impact)의 검토 그래프, [Dataset Preview](https://www.palantir.com/docs/foundry/dataset-preview/overview)의 이력 화면과 [SQL Studio](https://www.palantir.com/docs/foundry/sql-warehousing/sql-studio)의 쿼리 및 결과 화면을 대조했다. 검토 그래프 안에서 여러 열로 행을 비교하고 선택한 버전을 그대로 SQL Studio로 여는 동선은 Foundry-lite에서 추가했다.
+
+입력을 선택하면 빌드가 읽은 버전을 기준으로 같은 데이터셋의 최신 버전 또는 선택한 과거 버전과 비교한다. 예를 들어 주문 번호가 같아도 품목이 다르면 주문 번호와 품목 번호를 함께 사용한다. 등록된 기본 키가 빌드와 현재 권한에서 모두 보일 때만 조합을 제안한다. 기준 열을 직접 바꾸거나 원래 조합으로 되돌릴 수 있다. 두 버전의 링크에서 각각 미리보기를 열거나 새 탭에서 SQL로 확인할 수 있다.
+
+조회할 때마다 빌드, 입력과 선택한 버전의 접근 권한을 검사한다. 비교 자체는 저장한 빌드나 승인 이력을 변경하지 않는다. 버전당 전체 1,000행 이내에서 1~4개 열의 조합으로 각 행을 구분한다. 값이 없거나 중복되면 기준을 다시 선택하도록 안내한다. 여기서 임의의 과거 두 버전을 서로 비교할 수는 없다.
+
+서버의 버전 범위와 행 식별은 `tests/integration/test_code_branch_builds.py`와 `tests/unit/test_code_build_comparison.py`, 요청 형식은 `tests/sdk/request_contract.mjs`에서 확인한다. `tests/e2e-foundry/code-build-flow.spec.ts`는 중복 기준 복구, 버전 선택, 좁은 화면과 새 탭에서 실행한 SQL의 실제 입력 버전을 확인한다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

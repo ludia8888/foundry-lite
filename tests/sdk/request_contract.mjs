@@ -2498,6 +2498,11 @@ await expectSdkCall("code.getBuild",()=>client.code.getBuild("b/1","i/2"),{
 await expectSdkCall("code.compareRows",()=>client.code.compareRows("b/1","i/2",{source:"input",name:"raw.orders",key:"order id"}),{
   path:"/api/code/branches/b%2F1/builds/i%2F2/compare?source=input&name=raw.orders&key=order+id",
 });
+await expectSdkCall("code.compareRows",()=>client.code.compareRows("b/1","i/2",{
+  source:"input",name:"raw.orders",key:"customer",additionalKeys:["order,id","a&b"],inputVersion:"v+1",
+}),{
+  path:"/api/code/branches/b%2F1/builds/i%2F2/compare?source=input&name=raw.orders&key=customer&additionalKey=order%2Cid&additionalKey=a%26b&inputVersion=v%2B1",
+});
 await expectSdkCall("code.exploreOutput",()=>client.code.exploreOutput("b/1","i/2",{version:"v1",offset:50}),{
   path:"/api/code/branches/b%2F1/builds/i%2F2/explore",method:"POST",body:{version:"v1",offset:50},
   headers:{"Content-Type":"application/json"},

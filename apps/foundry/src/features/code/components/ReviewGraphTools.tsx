@@ -12,6 +12,7 @@ import {
   View,
 } from "lucide-react";
 import { Link } from "react-router";
+import { PinnedComparison } from "./RowComparison";
 import type { CodeBuild } from "@foundry-lite/sdk";
 import {
   Popover,
@@ -274,6 +275,7 @@ export function ReviewGraphTools({
 
 export function PinnedInput({ name, build }: { name: string; build: Build }) {
   const input = build?.inputs[name];
+  const [compare, setCompare] = useState(false);
   return (
     <section className="min-w-0 p-3 text-xs" aria-label="고정 입력 정보">
       <header className="flex flex-wrap items-center gap-2 border-b pb-2">
@@ -307,6 +309,14 @@ export function PinnedInput({ name, build }: { name: string; build: Build }) {
               </li>
             ))}
           </ul>
+          <button
+            className="cr-btn mt-3"
+            aria-expanded={compare}
+            onClick={() => setCompare(!compare)}
+          >
+            입력 행 비교
+          </button>
+          {compare && build && <PinnedComparison build={build} name={name} />}
         </>
       ) : (
         <p className="py-3 text-muted-foreground">

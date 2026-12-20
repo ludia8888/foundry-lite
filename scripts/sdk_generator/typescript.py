@@ -2206,7 +2206,8 @@ def render_typescript(ontology: OntologyDef) -> str:
         "export type CodeImpact = {",
         "  branchId:string;commitId:string;nodes:CodeImpactNode[];builds:CodeBuildSummary[];",
         "};",
-        'export type CodeComparison = {source:"input"|"output";name:string;key:string};',
+        'export type CodeComparison = {source:"input"|"output";name:string;key:string;'
+        "additionalKeys?:readonly string[];inputVersion?:string};",
         "export type CodeRowDelta = {",
         '  key:unknown;kind:"added"|"removed"|"modified";columns:string[];',
         "  before:Record<string,unknown>;after:Record<string,unknown>;",
@@ -2224,6 +2225,7 @@ def render_typescript(ontology: OntologyDef) -> str:
         "  outputs:CodeBuildOutput[];selected:string[];changedInputs:string[];isCurrentCommit:boolean;",
         '  failure:null|{stage:string;apiName:string;side:"head"|"base";code:string;check:string};',
         "  inputs:Record<string,{versionId:string;columns:string[];rowCount:number}>;",
+        "  inputKeys?:Record<string,string[]>;",
         "};",
         "export type CodeHead = { expectedCommit: string };",
         'export type CodeSyncChoice = {expectedMain:string;resolutions:Record<string,"main"|"branch">};',

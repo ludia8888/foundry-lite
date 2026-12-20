@@ -469,3 +469,106 @@ test("file conflicts need explicit choices and sync preserves the original revie
   });
   expect((await file.json()).sql).toBe(remote);
 });
+
+test("review identifies repeated customers with two keys and opens exact input snapshots from the graph", async ({
+  page,
+}) => {
+  const { path } = await proposal(page);
+  const receipt = await build(page);
+  const result = await page.request.get(
+    api + path + "/builds/" + receipt.resourceId,
+    { headers },
+  );
+  const pin = (await result.json()).inputs["raw.erp_orders"].versionId;
+  await button(page, "Pipeline review").click();
+  await button(page, "clean.orders · 변경 · 미검토").click();
+  await button(page, "행 비교").click();
+  await page.getByLabel("기준 열", { exact: true }).selectOption("customer_id");
+  await expect(page.getByRole("alert")).toContainText("같은 기준값");
+  await expect(page.getByRole("table", { name: "행 변경 내역" })).toHaveCount(
+    0,
+  );
+  await button(page, "기준 열 추가").click();
+  await expect(page.getByLabel("기준 열 2", { exact: true })).toHaveValue(
+    "order_id",
+  );
+  const table = page.getByRole("table", { name: "행 변경 내역" });
+  await expect(table).toContainText("customer_id + order_id");
+  await expect(table.locator("tbody tr")).toHaveCount(3);
+  await page.getByLabel("변경된 열").selectOption("order_value_band");
+  await expect(table).toContainText("HIGH");
+  await page.getByLabel("변경 유형").selectOption("added");
+  await expect(table.locator("tbody tr")).toHaveCount(0);
+  await page.getByLabel("변경 유형").selectOption("modified");
+  await expect(table.locator("tbody tr")).toHaveCount(3);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() =>
+      table.evaluate(
+        (el) => el.getBoundingClientRect().right <= window.innerWidth,
+      ),
+    )
+    .toBe(true);
+  await expect(table.getByText("이전", { exact: true }).first()).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await button(page, "customer_id 기준에서 제거").click();
+  await expect(page.getByLabel("기준 열", { exact: true })).toHaveValue(
+    "order_id",
+  );
+  await button(page, "raw.erp_orders · 유지").click();
+  await button(page, "입력 행 비교").click();
+  const input = page.getByRole("region", { name: "고정 입력 행 비교" });
+  await expect(input).toContainText("두 버전의 행이 모두 같습니다.");
+  const request = page.waitForRequest(
+    (r) => new URL(r.url()).searchParams.get("inputVersion") === pin,
+  );
+  await input.getByLabel("비교할 입력 버전").selectOption(pin);
+  await request;
+  await expect(
+    input.getByRole("link", { name: /선택한 입력 열기/ }),
+  ).toHaveAttribute(
+    "href",
+    "/datasets?" + new URLSearchParams({ ref: "raw.erp_orders", version: pin }),
+  );
+  const openSql = input.getByRole("link", {
+    name: "비교 입력 SQL Studio에서 열기",
+  });
+  const pinnedSql =
+    "/sql-studio?" +
+    new URLSearchParams({ ref: "raw.erp_orders", version: pin });
+  await expect(
+    input.getByRole("link", { name: "빌드 입력 SQL Studio에서 열기" }),
+  ).toHaveAttribute("href", pinnedSql);
+  await expect(openSql).toHaveAttribute("href", pinnedSql);
+  await expect(
+    input.getByRole("link", { name: /선택한 입력 열기/ }),
+  ).toContainText(pin.slice(-8));
+  const opened = page.waitForEvent("popup");
+  await openSql.click();
+  const sql = await opened;
+  try {
+    const editor = sql.getByRole("textbox", { name: "SQL 쿼리 편집기" });
+    await expect(editor).toHaveValue("SELECT *\nFROM raw.erp_orders;");
+    const run = sql.waitForResponse((r) => r.url().endsWith("/api/sql/query"));
+    await button(sql, "실행").click();
+    const answer = await run;
+    expect(answer.request().postDataJSON().versions).toEqual({
+      "raw.erp_orders": pin,
+    });
+    expect((await answer.json()).inputs[0].versionId).toBe(pin);
+    await expect(
+      sql.getByRole("region", { name: "SQL 실행 결과" }),
+    ).toContainText("O-1001");
+  } finally {
+    await sql.close();
+  }
+  await expect(input.getByLabel("비교할 입력 버전")).toHaveValue(pin);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() => input.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    .toBe(true);
+  await button(page, "행 비교 새로고침").click();
+  await expect(input).toContainText("두 버전의 행이 모두 같습니다.");
+  await button(page, "입력 행 비교").click();
+  await expect(input).toHaveCount(0);
+});

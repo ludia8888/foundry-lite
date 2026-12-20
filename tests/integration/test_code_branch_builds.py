@@ -227,6 +227,7 @@ def test_compare_only_complete_authorized_pairs_and_their_pinned_inputs(
     assert api.get(path + "/compare", params={**query, "key": "customer_id"}).status_code == 400
     source = {"source": "input", "name": "raw.erp_orders", "key": "order_id"}
     assert api.get(path + "/compare", params={**source, "name": "clean.customers"}).status_code == 404
+    assert api.get(path).json()["inputKeys"]["raw.erp_orders"] == ["order_id"]
     now = api.get(path + "/compare", params=source).json()
     assert now["counts"]["same"] == 3 and not now["changes"]
     assert now["beforeVersion"] == now["afterVersion"]
@@ -241,3 +242,29 @@ def test_compare_only_complete_authorized_pairs_and_their_pinned_inputs(
     assert changed["changes"][0]["columns"] == ["amount"]
     assert changed["counts"]["modified"] == 1
     assert api.get(path + "/compare", params=query).json() == body
+
+    multi = {**query, "key": "customer_id", "additionalKey": "order_id"}
+    comparison = api.get(path + "/compare", params=multi, headers=REVIEWER)
+    assert comparison.status_code == 200, comparison.text
+    assert comparison.json()["counts"] == body["counts"]
+    assert comparison.json()["changes"][0]["key"] == {"customer_id": "C-100", "order_id": "O-1001"}
+    for invalid in ["customer_id", "marker", "missing_column"]:
+        assert api.get(path + "/compare", params={**multi, "additionalKey": invalid}).status_code == 400
+    assert api.get(path + "/compare", params={**query, "inputVersion": changed["afterVersion"]}).status_code == 400
+
+    pinned = {**source, "key": "customer_id", "additionalKey": "order_id", "inputVersion": changed["afterVersion"]}
+    fixed = api.get(path + "/compare", params=pinned, headers=REVIEWER)
+    assert fixed.status_code == 200, fixed.text
+    assert fixed.json()["changes"][0]["after"] == {"amount": 1500.0}
+    updated.write_text(updated.read_text().replace("1500.0", "1600.0"))
+    foundry.datasets.upload_csv("raw.erp_orders", updated, ctx=demo_admin_context())
+    assert api.get(path + "/compare", params=source).json()["changes"][0]["after"] == {"amount": 1600.0}
+    assert api.get(path + "/compare", params=pinned, headers=REVIEWER).json() == fixed.json()
+    assert api.get(path + "/compare", params={**source, "inputVersion": now["beforeVersion"]}).json() == now
+    assert api.get(path + "/compare", params=pinned, headers={"X-Roles": "data_engineer"}).status_code == 403
+    assert api.get(path + "/compare", params=pinned, headers={"X-Tenant-ID": "elsewhere"}).status_code == 404
+    foreign = api.get("/api/datasets/raw/crm_customers/versions").json()[0]["id"]
+    assert api.get(path + "/compare", params={**source, "inputVersion": foreign}).status_code == 404
+    assert api.get(path + "/compare", params={**source, "inputVersion": "latest"}).status_code == 400
+    assert api.get(path + "/compare", params=query).json() == body
+    assert api.get(MAIN).json() == original

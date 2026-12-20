@@ -14,9 +14,11 @@ from foundry_lite.application.services.code_build_comparison import (
     Comparison,
     compare_rows,
     require_comparable,
+    suggested_key,
 )
 from foundry_lite.application.services.code_build_plans import (
     BoundInput,
+    BuildAccess,
     BuildChoice,
     BuildStep,
     bind_version,
@@ -163,7 +165,7 @@ class CodeBuildService(CoreService):
         """A baseline alone provides no evidence about the proposed SQL."""
         target = choice.head
         branch = s.require_head(target, is_owner_required=False)
-        if row["status"] == "passed" and self._validate_outputs(s, row):
+        if row["status"] == "passed" and self._validate_outputs(s, row).changed_inputs:
             raise ConflictDetected("an input advanced during the build, retry on the latest version")
         base = s.read_commit(target.branch_id, row["base_commit_id"])
         head = s.read_commit(target.branch_id, target.expected_commit)
@@ -187,16 +189,9 @@ class CodeBuildService(CoreService):
         )
         return result(branch, "built", row["id"], row["status"], now)
 
-    def _validate_outputs(self, s: CodeSession, row: CodeBuildRow) -> list[str]:
+    def _validate_outputs(self, s: CodeSession, row: CodeBuildRow) -> BuildAccess:
         """Reject evidence if the caller cannot see all source versions and projected columns."""
-        changes = []
-        for ref, bound in row["inputs"].items():
-            granted = self._input(s.ctx, ref, bound["versionId"], include_paths=False)
-            if not set(bound["columns"]) <= set(granted.metadata["columns"]):
-                raise PermissionDenied("one of the build inputs has restricted columns")
-            current, _ = self.dataset_registry_service.get_serving_version(ref, ctx=s.ctx)
-            if not current or current["id"] != bound["versionId"]:
-                changes.append(ref)
+        access = self._validate_inputs(s, row)
         for commit_id in (row["base_commit_id"], row["commit_id"]):
             commit = s.read_commit(row["branch_id"], commit_id)
             for name in row["selected"]:
@@ -205,7 +200,23 @@ class CodeBuildService(CoreService):
                     self.code_source_service._accessible_source(s.ctx, snapshot, commit["files"])
         if not all(validate_column_names(o, self._masked(s.ctx)) for o in row["outputs"]):
             raise PermissionDenied("one of the build outputs has restricted columns")
-        return changes
+        return access
+
+    def _validate_inputs(self, s: CodeSession, row: CodeBuildRow) -> BuildAccess:
+        """Resolve current grants, version drift and key hints in a single pass."""
+        changes = []
+        hints = {}
+        for ref, bound in row["inputs"].items():
+            granted = self._input(s.ctx, ref, bound["versionId"], include_paths=False)
+            if not set(bound["columns"]) <= set(granted.metadata["columns"]):
+                raise PermissionDenied("one of the build inputs has restricted columns")
+            key = suggested_key(granted.primary_key, bound["columns"])
+            if key:
+                hints[ref] = key
+            current, _ = self.dataset_registry_service.get_serving_version(ref, ctx=s.ctx)
+            if not current or current["id"] != bound["versionId"]:
+                changes.append(ref)
+        return BuildAccess(changes, hints)
 
     def _read_build(self, s: CodeSession, branch_id: str, build_id: str) -> CodeBuildRow:
         row = s.repo.build_by_id(transaction=s.conn, tenant_id=s.ctx.tenant_id, build_id=build_id)
@@ -219,7 +230,9 @@ class CodeBuildService(CoreService):
         with self.engine.begin() as conn:
             s = CodeSession(self.code_repository, conn, ctx)
             row = self._read_build(s, branch_id, build_id)
-            return build_view(row, s.branch(branch_id), self._validate_outputs(s, row))
+            access = self._validate_outputs(s, row)
+            view = build_view(row, s.branch(branch_id), access.changed_inputs)
+            return {**view, "inputKeys": access.input_keys}
 
     def compare_code_rows(
         self, branch_id: str, build_id: str, comparison: Comparison, *, ctx: RequestContext
@@ -232,15 +245,16 @@ class CodeBuildService(CoreService):
             self._validate_outputs(session, row)
         if row["status"] != "passed":
             raise NotFound("no results for this build")
+        keys = comparison.keys()
         if comparison.source == "input":
-            return self._compare_input(ctx, row, comparison)
+            return self._compare_input(ctx, row, comparison, keys)
         pair = {o["side"]: o for o in row["outputs"] if o["apiName"] == comparison.name}
         if comparison.source != "output" or set(pair) != {"base", "head"}:
             raise NotFound("select a file with both results in this build")
         pages = []
         for side in ("base", "head"):
             output = pair[side]
-            require_comparable(comparison.key, list(output["columns"]), output["rowCount"])
+            require_comparable(keys, list(output["columns"]), output["rowCount"])
             pages.append(
                 explore_build_output(
                     self.dataset_storage,
@@ -250,22 +264,24 @@ class CodeBuildService(CoreService):
                     DatasetExplorationQuery(limit=MAX_ROWS),
                 )
             )
-        return compare_rows(pages[0], pages[1], comparison.key)
+        return compare_rows(pages[0], pages[1], keys)
 
-    def _compare_input(self, ctx: RequestContext, row: CodeBuildRow, comparison: Comparison) -> Payload:
+    def _compare_input(
+        self, ctx: RequestContext, row: CodeBuildRow, comparison: Comparison, keys: tuple[str, ...]
+    ) -> Payload:
         ref = comparison.name
         pinned = row["inputs"].get(ref)
         if not pinned:
             raise NotFound("select a fallback input used by this build")
-        current = self._input(ctx, ref, include_paths=False).metadata
+        selected = self._input(ctx, ref, comparison.input_version, include_paths=False).metadata
         pages = []
-        for version in (pinned, current):
-            require_comparable(comparison.key, version["columns"], version["rowCount"])
+        for version in (pinned, selected):
+            require_comparable(keys, version["columns"], version["rowCount"])
             page = self.dataset_registry_service.query_dataset_preview(
                 ref, DatasetExplorationQuery(limit=MAX_ROWS), ctx=ctx, version=version["versionId"]
             )
             pages.append(page)
-        return compare_rows(pages[0], pages[1], comparison.key)
+        return compare_rows(pages[0], pages[1], keys)
 
     def query_code_output(
         self, branch_id: str, build_id: str, version_id: str, query: DatasetExplorationQuery, *, ctx: RequestContext

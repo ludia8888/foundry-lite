@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header, Query, Request
 from foundry_lite.application.ports.compute_adapter import DatasetExplorationResult
@@ -149,9 +149,12 @@ def compare_branch_rows(
     source: Literal["input", "output"],
     name: str = Query(min_length=1, max_length=200),
     key: str = Query(min_length=1, max_length=256),
+    additional_keys: Annotated[list[str] | None, Query(alias="additionalKey", max_length=3)] = None,
+    input_version: str | None = Query(default=None, alias="inputVersion", min_length=1, max_length=256),
 ) -> Payload:
     try:
-        return runtime.foundry.code.compare_rows(branch_id, build_id, Comparison(source, name, key), ctx=_ctx(request))
+        choice = Comparison(source, name, key, tuple(additional_keys or ()), input_version)
+        return runtime.foundry.code.compare_rows(branch_id, build_id, choice, ctx=_ctx(request))
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
 

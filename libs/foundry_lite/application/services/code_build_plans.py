@@ -41,6 +41,15 @@ class BoundInput:
 
     metadata: BuildInput
     paths: tuple[Path, ...]
+    primary_key: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class BuildAccess:
+    """Current freshness and key hints, computed from authorized version metadata only."""
+
+    changed_inputs: list[str]
+    input_keys: dict[str, tuple[str, ...]]
 
 
 @dataclass(frozen=True)
@@ -60,8 +69,11 @@ def bind_version(
     hidden = {name.casefold() for name in masked}
     names = serving_fieldnames(metadata.get("servingColumns"), info["schema"].get("columns"))
     visible = [n for n in names if n.casefold() not in hidden]
+    key = info["schema"].get("primary_key")
     return BoundInput(
-        BuildInput(versionId=info["version"]["id"], columns=visible, rowCount=info["version"]["row_count"]), paths
+        BuildInput(versionId=info["version"]["id"], columns=visible, rowCount=info["version"]["row_count"]),
+        paths,
+        tuple(key) if isinstance(key, list) and all(isinstance(k, str) and k in visible for k in key) else (),
     )
 
 
