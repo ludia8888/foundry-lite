@@ -16,6 +16,7 @@ from foundry_lite.application.services.aip.fde_compass_tool_projections import c
 from foundry_lite.application.services.aip.fde_object_tools import search_around_ontology_objects
 from foundry_lite.application.services.aip.fde_pilot import FdePilotService
 from foundry_lite.application.services.aip.fde_platform_docs import (
+    fit_document_response,
     list_platform_sdk_apis,
     load_official_tool_document,
     load_platform_document,
@@ -166,11 +167,11 @@ class FdeApplicationToolService(CoreService):
                 _bounded_graph_depth(request.arguments.get("maxDepth")),
             )
         if tool_id in _PALANTIR_ONTOLOGY_SDK_TOOL_IDS:
-            return self._palantir_sdk_docs(request)
+            return fit_document_response(self._palantir_sdk_docs(request), request.max_output_bytes)
         if tool_id in _PALANTIR_PLATFORM_SDK_TOOL_IDS:
             return self._palantir_platform_sdk(request)
         if tool_id in _PALANTIR_DOC_TOOL_IDS:
-            return self._palantir_docs(request)
+            return fit_document_response(self._palantir_docs(request), request.max_output_bytes)
         return self._palantir_osdk(ctx, request)
 
     def _palantir_compass(self, ctx: RequestContext, request: FdePlatformToolRequest) -> dict[str, object]:
@@ -263,10 +264,8 @@ class FdeApplicationToolService(CoreService):
         if request.spec.tool_id == "load_foundry_documentation_page":
             return load_platform_document(required_text(request.arguments, "documentId"))
         if request.spec.tool_id in _PALANTIR_EXACT_DOC_TOOL_IDS:
-            return load_official_tool_document(
-                request.spec.tool_id,
-                _optional_text(request.arguments, "topic"),
-            )
+            topic = _optional_text(request.arguments, "topic")
+            return load_official_tool_document(request.spec.tool_id, topic)
         return search_platform_docs(
             required_text(request.arguments, "query"), _bounded_limit(request.arguments.get("maxResults"))
         )

@@ -3,6 +3,13 @@ set -euo pipefail
 
 export PYTHONPATH=".:libs:apps/cli:apps/api:apps/worker"
 
+# Hadoop's Subject.getSubject is unsupported on JDK 24+. Use the same
+# preinstalled Java 17 as the release job for Spark tests on GitHub runners.
+if [[ "${GITHUB_ACTIONS:-}" == "true" && -n "${JAVA_HOME_17_X64:-}" ]]; then
+  export JAVA_HOME="$JAVA_HOME_17_X64"
+  export PATH="$JAVA_HOME/bin:$PATH"
+fi
+
 # Docker Desktop keeps its credential helper inside the application bundle on
 # macOS. The Docker CLI can still reach the daemon when that directory is not
 # on PATH, but the Python Docker SDK fails only when Testcontainers later needs

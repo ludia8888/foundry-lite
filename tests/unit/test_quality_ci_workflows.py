@@ -33,6 +33,15 @@ def _static_lane_text() -> str:
     return f"{gate}\n{driver}"
 
 
+def test_spark_uses_release_jdk_on_github_runners() -> None:
+    script = (ROOT / "scripts/ci_gate.sh").read_text(encoding="utf-8")
+    release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert 'java-version: "17"' in release
+    assert 'if [[ "${GITHUB_ACTIONS:-}" == "true" && -n "${JAVA_HOME_17_X64:-}" ]]' in script
+    assert 'export JAVA_HOME="$JAVA_HOME_17_X64"' in script
+    assert 'export PATH="$JAVA_HOME/bin:$PATH"' in script
+
+
 def test_ci_gate_does_not_run_heavy_codeql_locally() -> None:
     script = (ROOT / "scripts" / "ci_gate.sh").read_text(encoding="utf-8")
 

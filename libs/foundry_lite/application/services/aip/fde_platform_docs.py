@@ -6,6 +6,7 @@ import json
 from collections.abc import Mapping
 from pathlib import Path
 
+from foundry_lite.application.services.aip.fde_tool_result import tool_output_size
 from foundry_lite.domain.errors import NotFound
 
 _MAX_DOCUMENT_CHARACTERS = 24_000
@@ -114,6 +115,27 @@ def platform_documentation_summaries() -> dict[str, object]:
         "catalogVersion": "2026-08-05",
         "isCuratedAllowlist": True,
     }
+
+
+def fit_document_response(payload: dict[str, object], max_bytes: int) -> dict[str, object]:
+    """Bound only document text, after the tool has added its topic and other metadata."""
+    text = payload.get("content")
+    if not isinstance(text, str) or "contentCharacters" not in payload or tool_output_size(payload) <= max_bytes:
+        return payload
+
+    def prefix(length: int) -> dict[str, object]:
+        return {**payload, "content": text[:length], "contentCharacters": length, "isTruncated": True}
+
+    # Escaped non-ASCII characters can occupy six or twelve bytes. Search across
+    # whole characters and leave rejection of oversized metadata to the broker.
+    low, high = 0, len(text)
+    while low < high:
+        mid = (low + high + 1) // 2
+        if tool_output_size(prefix(mid)) <= max_bytes:
+            low = mid
+        else:
+            high = mid - 1
+    return prefix(low) if low else payload
 
 
 def load_platform_document(document_id: str) -> dict[str, object]:
