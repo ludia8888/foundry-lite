@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { chartMatches } from "../../lib/aggregate";
 import type { AppWidget, VariableFilter } from "../../lib/app-model";
 import {
   applyRuntimeFilters,
@@ -39,6 +40,7 @@ export type WidgetRuntimeProps = {
 export function useWidgetObjects(
   objectApiName: string | null,
   variableFilters?: readonly VariableFilter[],
+  widgetId?: string,
 ) {
   const source = usePageObjects(objectApiName);
   const state = useRuntimeState();
@@ -48,7 +50,20 @@ export function useWidgetObjects(
     variableFilters,
     state.variables,
   );
-  return { ...source, objects };
+  const charts = widgetId
+    ? Array.from(state.chartFilters.values()).filter(
+        (filter) =>
+          filter.objectApiName === objectApiName &&
+          filter.targets.includes(widgetId),
+      )
+    : [];
+  if (!charts.length) return { ...source, objects };
+  return {
+    ...source,
+    objects: objects.filter((object) =>
+      charts.every((filter) => chartMatches(object, filter)),
+    ),
+  };
 }
 
 export function objectViewFor(

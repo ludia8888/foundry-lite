@@ -348,6 +348,11 @@
       "id": "workshopLayouts",
       "url": "https://www.palantir.com/docs/foundry/workshop/concepts-layouts",
       "contract": "Place a persistent title, page navigation and widgets across module pages. Configure height for a horizontal header or width and initial collapse for a vertical header. Use the header title as the tab title. Collapsed headers retain tab and action icons."
+    },
+    {
+      "id": "workshopXYChart",
+      "url": "https://www.palantir.com/docs/foundry/workshop-widgets/xy-chart",
+      "contract": "Configure categorical and numerical axes, bar orientation, series segmentation and legends. Use a chart layer backed by an object set as a filter for other widgets. Display values in stacked, percentage or grouped bars."
     }
   ],
   "capabilities": [
@@ -2117,6 +2122,44 @@
         "Page tabs come from the page list. Extra widgets use three existing slots and may wrap or scroll. The collapsed layout retains built-in page navigation and action button icons. It does not reproduce programmable tab events, custom header images, a per-header favorite option or a shared Carbon workspace.",
         "Button groups retain the same permission checks and execution contract. Search state is shared in the module. Switching pages unmounts page widgets and can discard local inputs. No claim of pixel or proprietary performance parity.",
         "New explicit Workshop publication receipts omit the layout. A retry checks the current editor role and location, then obtains the original saved version. Existing command records are not rewritten. The published Compass item and Workshop version retain the layout."
+      ]
+    },
+    {
+      "id": "workshop-xy-selection",
+      "status": "partial",
+      "sourceIds": [
+        "workshopXYChart",
+        "workshopLayouts",
+        "workshopVersions"
+      ],
+      "publicBehavior": "Select chart data to filter downstream object widgets. Configure segment layout, labels, legend placement and bar orientation in the editor, then publish the module.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/lib/app-model.ts",
+        "apps/foundry/src/features/workshop/lib/runtime-state.ts",
+        "apps/foundry/src/features/workshop/runtime/widgets/widget-kit.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/DisplayWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/OperationalWidgets.tsx",
+        "apps/foundry/src/features/workshop/builder/InspectorPanel.tsx",
+        "apps/foundry/src/features/workshop/runtime/RuntimeMode.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/VizWidgets.tsx",
+        "libs/foundry_lite/application/services/workshop_bindings.py",
+        "apps/foundry/src/features/workshop/components/ChartXY.tsx",
+        "apps/foundry/src/features/workshop/lib/aggregate.ts",
+        "apps/foundry/src/features/workshop/lib/chart-layout.ts",
+        "apps/foundry/src/features/workshop/builder/ChartSettings.tsx",
+        "apps/foundry/src/features/workshop/lib/widget-catalog.ts"
+      ],
+      "proofTests": [
+        "tests/integration/test_workshop_charts.py",
+        "tests/unit/test_workshop_chart_properties.py",
+        "tests/e2e-foundry/workshop-chart-flow.spec.ts",
+        "tests/integration/test_workshop_versions.py",
+        "tests/contracts/test_workshop_postgres_contract.py"
+      ],
+      "gaps": [
+        "One layer per chart. The component uses the authorized Workshop page sample and binds to explicit compatible widget IDs on that page. No general Object Set filter variable, server-wide chart aggregation, custom functions, scenario comparison, time bucketing or logarithmic scales.",
+        "Values of each sign stack separately. For percentages this implementation uses the sum of absolute segment values in a category. Selection uses union within a chart and intersection across charts. Search may hide selected buckets until cleared. These are local semantics.",
+        "Legend positions are top, bottom, right (below on phones), and hidden. Unmount clears ephemeral filters. Public chart and editor screenshots guide layout, without claiming exact visuals or private implementation."
       ]
     }
   ]

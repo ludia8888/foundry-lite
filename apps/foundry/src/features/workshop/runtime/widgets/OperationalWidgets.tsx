@@ -167,7 +167,7 @@ function CalendarControls({ month, onChange }: { month: Date; onChange: (value: 
 export function PivotTableWidget(props: WidgetRuntimeProps) {
   const { widget } = props;
   const objectApiName = widget.config.objectApiName ?? null;
-  const { objects, isTruncated } = useWidgetObjects(objectApiName, widget.config.variableFilters);
+  const { objects, isTruncated } = useWidgetObjects(objectApiName, widget.config.variableFilters, widget.id);
   const groupBy = widget.config.groupByProperty;
   const objectView = objectViewFor(props, objectApiName);
   const definition = useWorkshopRuntimeDefinition();
@@ -181,8 +181,8 @@ export function PivotTableWidget(props: WidgetRuntimeProps) {
   return (
     <WidgetFrame title={widget.config.title || "교차 분석표"} subtitle={`${metricLabel(metric)}${isTruncated ? " · 상한 표본" : ""}`} actions={<TableProperties className="size-4 text-[var(--workshop-accent)]" />} bodyClassName="overflow-auto">
       <table className="w-full min-w-[520px] border-collapse text-[11px]">
-        <thead><tr className="bg-[var(--workshop-subtle)] text-[#657386]"><th className="sticky left-0 bg-[var(--workshop-subtle)] px-3 py-2 text-left">{businessPropertyName(objectApiName, groupBy, objectView, definition.presentation)}</th>{data.series.map((series) => <th key={series} className="px-3 py-2 text-right">{series}</th>)}<th className="px-3 py-2 text-right">합계</th></tr></thead>
-        <tbody>{data.categories.map((category, rowIndex) => <tr key={category} className="border-t border-[var(--workshop-line)]"><th className="sticky left-0 bg-white px-3 py-2 text-left font-medium text-[var(--workshop-ink)]">{category}</th>{data.matrix[rowIndex].map((value, columnIndex) => <td key={`${category}-${data.series[columnIndex]}`} className="px-3 py-2 text-right tabular-nums text-[#465468]">{formatMetricValue(value)}</td>)}<td className="px-3 py-2 text-right font-semibold tabular-nums text-[var(--workshop-ink)]">{formatMetricValue(data.categoryTotals[rowIndex])}</td></tr>)}</tbody>
+        <thead><tr className="bg-[var(--workshop-subtle)] text-[#657386]"><th className="sticky left-0 bg-[var(--workshop-subtle)] px-3 py-2 text-left">{businessPropertyName(objectApiName, groupBy, objectView, definition.presentation)}</th>{data.series.map((series) => <th key={series} className="px-3 py-2 text-right">{series}</th>)}<th className="px-3 py-2 text-right">{metric === "sum" || metric === "count" ? "합계" : metricLabel(metric)}</th></tr></thead>
+        <tbody>{data.categories.map((category, rowIndex) => <tr key={data.categoryKeys[rowIndex]} className="border-t border-[var(--workshop-line)]"><th className="sticky left-0 bg-white px-3 py-2 text-left font-medium text-[var(--workshop-ink)]">{category}</th>{data.matrix[rowIndex].map((value, columnIndex) => <td key={data.seriesKeys[columnIndex]} className="px-3 py-2 text-right tabular-nums text-[#465468]">{data.present[rowIndex][columnIndex] ? formatMetricValue(value) : "—"}</td>)}<td className="px-3 py-2 text-right font-semibold tabular-nums text-[var(--workshop-ink)]">{formatMetricValue(data.categoryTotals[rowIndex])}</td></tr>)}</tbody>
       </table>
     </WidgetFrame>
   );

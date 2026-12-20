@@ -1,4 +1,4 @@
-"""Validate table outputs in Workshop definitions without resolving any live object data."""
+"""Validate widget outputs in Workshop definitions without resolving any live object data."""
 
 from __future__ import annotations
 
@@ -69,7 +69,57 @@ def _check_inline_input(kind: object, config: Row) -> None:
         raise ValidationFailed("Workshop action tables require checked objects")
 
 
+def _chart_targets(kind: object, config: Row) -> list[str]:
+    if "chartOptions" not in config:
+        return []
+    options = config["chartOptions"]
+    if (
+        kind != "barChart"
+        or not isinstance(options, dict)
+        or set(options) - {"legendPosition"} != {"showLabels", "segmentMode", "filterWidgetIds"}
+    ):
+        raise ValidationFailed("invalid Workshop chart options")
+    if type(options["showLabels"]) is not bool or options["segmentMode"] not in ("stacked", "percentage", "grouped"):
+        raise ValidationFailed("invalid Workshop chart display")
+    if options.get("legendPosition", "bottom") not in ("bottom", "top", "right", "hidden"):
+        raise ValidationFailed("invalid Workshop chart legend")
+    if not isinstance(options["filterWidgetIds"], list):
+        raise ValidationFailed("invalid Workshop chart filter targets")
+    targets = [_identifier(value) for value in options["filterWidgetIds"]]
+    if len(set(targets)) != len(targets):
+        raise ValidationFailed("duplicate Workshop chart filter target")
+    return targets
+
+
+def _bind_charts(widgets: list[tuple[int, Row]], counts: Counter[str]) -> None:
+    consumers = {
+        (index, str(item.get("id"))): target_config.get("objectApiName")
+        for index, item in widgets
+        if item.get("kind") in ("objectTable", "objectList", "metricCard", "pieChart", "pivotTable")
+        and isinstance(target_config := item.get("config"), dict)
+    }
+    for index, item in widgets:
+        config = item.get("config")
+        if not isinstance(config, dict):
+            continue
+        targets = _chart_targets(item.get("kind"), config)
+        if not targets:
+            continue
+        if index < 0 or counts[_identifier(item.get("id"))] != 1:
+            raise ValidationFailed("Workshop chart filters require a unique chart on a page")
+        _identifier(config.get("groupByProperty"))
+        if config.get("seriesProperty") is not None:
+            _identifier(config["seriesProperty"])
+        source = _identifier(config.get("objectApiName"))
+        for target in targets:
+            if counts[target] != 1 or consumers.get((index, target)) != source:
+                raise ValidationFailed(
+                    "Workshop chart filters require a unique target on the same page and object type"
+                )
+
+
 def _check_config(kind: object, config: Row) -> None:
+    _chart_targets(kind, config)
     _check_options(kind, config)
     _check_inline_input(kind, config)
     for field, owners in (
@@ -165,6 +215,7 @@ def require_bindings(layout: Row, *, is_publication: bool) -> None:
     if not is_publication:
         return
     counts = _id_counts(item for _, item in widgets)
+    _bind_charts(widgets, counts)
     overlays = _id_counts(iter(_items(layout.get("overlays"))))
     for index, item in widgets:
         config = item.get("config")

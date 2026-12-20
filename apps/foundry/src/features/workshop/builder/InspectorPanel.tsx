@@ -86,6 +86,7 @@ import {
   type BuilderSelection,
 } from "./selection";
 
+import { ChartSettings } from "./ChartSettings";
 import { SelectionInspector } from "./SelectionInspector";
 
 interface InspectorPanelProps {
@@ -159,6 +160,9 @@ export function InspectorPanel({
             onPatch={patch}
           />
         ))}
+        {widget.kind === "barChart" ? (
+          <ChartSettings definition={definition} widget={widget} patch={patch} />
+        ) : null}
         <SelectionInspector widget={widget} definition={definition} patch={patch}/>
       </InspectorShell>
     );

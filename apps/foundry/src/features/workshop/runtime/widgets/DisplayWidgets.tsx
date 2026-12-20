@@ -120,6 +120,7 @@ export function ObjectTableWidget(props: WidgetRuntimeProps) {
   const { objects, isLoading, error, reload } = useWidgetObjects(
     objectApiName,
     widget.config.variableFilters,
+    widget.id,
   );
   const objectView = objectViewFor(props, objectApiName);
   const dispatch = useRuntimeDispatch();
@@ -694,6 +695,7 @@ export function ObjectListWidget(props: WidgetRuntimeProps) {
   const { objects, isLoading, error, reload } = useWidgetObjects(
     objectApiName,
     widget.config.variableFilters,
+    widget.id,
   );
   const objectView = objectViewFor(props, objectApiName);
   const state = useRuntimeState();

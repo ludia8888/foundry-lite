@@ -192,7 +192,7 @@ function MobileNavigation({ pages, selectedPage, onSelect }: { pages: AppPage[];
 
 function PageContext({ definition, page, actionCount }: { definition: AppDefinition; page: AppPage; actionCount: number }) {
   const state = useRuntimeState();
-  const filterCount = Object.keys(state.filters).length + (state.searchText ? 1 : 0);
+  const filterCount = Object.keys(state.filters).length + state.chartFilters.size + (state.searchText ? 1 : 0);
   const capabilityName = definition.product.capabilityGroups.find((group) =>
     group.pageIds.includes(page.pageId),
   )?.name ?? "오늘의 업무 흐름";

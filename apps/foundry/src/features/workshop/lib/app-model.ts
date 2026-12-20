@@ -58,6 +58,15 @@ export type MetricLayout = "card" | "list" | "tags";
  * 위젯 인스턴스 설정. 위젯 종류에 따라 관련 필드만 사용한다(나머지는 무시).
  * 모든 바인딩은 온톨로지 apiName 기준이라 런타임에서 실 데이터로 해석된다.
  */
+export type SegmentMode = "stacked" | "percentage" | "grouped";
+
+export type ChartOptions = {
+  segmentMode: SegmentMode;
+  legendPosition?: "top" | "bottom" | "right" | "hidden";
+  showLabels: boolean;
+  filterWidgetIds: string[];
+};
+
 export type WidgetConfig = {
   /** 표시 제목(비우면 위젯 기본 라벨). */
   title?: string;
@@ -88,6 +97,7 @@ export type WidgetConfig = {
   groupByProperty?: string | null;
   /** Chart XY 유형 (막대/가로막대/라인/영역/산점도). */
   chartType?: ChartType;
+  chartOptions?: ChartOptions;
   /** 시리즈(누적·브레이크다운) 속성. 지정 시 시리즈별 누적 + 범례. */
   seriesProperty?: string | null;
   /** 타임라인 정렬 기준 날짜/타임스탬프 속성. */

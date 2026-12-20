@@ -4,6 +4,7 @@ import {
   type SelectionAction,
   type SelectionState,
 } from "./table-selection";
+import type { ChartFilter } from "./aggregate";
 import type { GenericObject } from "@foundry-lite/sdk";
 import {
   createContext,
@@ -28,6 +29,7 @@ export type RuntimeFilter =
  */
 export type RuntimeState = SelectionState & {
   filters: Record<string, RuntimeFilter>;
+  chartFilters: ReadonlyMap<string, ChartFilter>;
   searchText: string;
   dataVersion: number;
   /** 현재 열린 오버레이 id (드로어·모달). */
@@ -46,6 +48,8 @@ export type RuntimeAction =
       max: number | null;
     }
   | { type: "clearFilter"; property: string }
+  | { type: "clearChart"; sourceId: string }
+  | { type: "toggleChart"; filter: Omit<ChartFilter, "keys">; key: string }
   | { type: "clearAllFilters" }
   | { type: "setSearch"; text: string }
   | SelectionAction
@@ -61,6 +65,7 @@ export function initialRuntimeState(
 ): RuntimeState {
   return {
     filters: {},
+    chartFilters: new Map(),
     searchText: "",
     ...emptySelection(),
     dataVersion: 0,
@@ -135,8 +140,23 @@ export function runtimeReducer(
       delete filters[action.property];
       return { ...state, filters };
     }
+    case "clearChart": {
+      if (!state.chartFilters.has(action.sourceId)) return state;
+      const chartFilters = new Map(state.chartFilters);
+      chartFilters.delete(action.sourceId);
+      return { ...state, chartFilters };
+    }
+    case "toggleChart": {
+      const chartFilters = new Map(state.chartFilters);
+      const { sourceId } = action.filter;
+      const keys = new Set(chartFilters.get(sourceId)?.keys);
+      if (!keys.delete(action.key)) keys.add(action.key);
+      if (keys.size) chartFilters.set(sourceId, { ...action.filter, keys });
+      else chartFilters.delete(sourceId);
+      return { ...state, chartFilters };
+    }
     case "clearAllFilters":
-      return { ...state, filters: {} };
+      return { ...state, filters: {}, chartFilters: new Map() };
     case "setSearch":
       return { ...state, searchText: action.text };
     case "selectObject":
