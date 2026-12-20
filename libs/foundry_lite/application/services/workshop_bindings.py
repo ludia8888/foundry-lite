@@ -69,6 +69,13 @@ def _check_inline_input(kind: object, config: Row) -> None:
         raise ValidationFailed("Workshop action tables require checked objects")
 
 
+def _check_chart_display(options: Row) -> None:
+    if type(options["showLabels"]) is not bool or options["segmentMode"] not in ("stacked", "percentage", "grouped"):
+        raise ValidationFailed("invalid Workshop chart display")
+    if options.get("legendPosition", "bottom") not in ("bottom", "top", "right", "hidden"):
+        raise ValidationFailed("invalid Workshop chart legend")
+
+
 def _chart_targets(kind: object, config: Row) -> list[str]:
     if "chartOptions" not in config:
         return []
@@ -79,10 +86,7 @@ def _chart_targets(kind: object, config: Row) -> list[str]:
         or set(options) - {"legendPosition"} != {"showLabels", "segmentMode", "filterWidgetIds"}
     ):
         raise ValidationFailed("invalid Workshop chart options")
-    if type(options["showLabels"]) is not bool or options["segmentMode"] not in ("stacked", "percentage", "grouped"):
-        raise ValidationFailed("invalid Workshop chart display")
-    if options.get("legendPosition", "bottom") not in ("bottom", "top", "right", "hidden"):
-        raise ValidationFailed("invalid Workshop chart legend")
+    _check_chart_display(options)
     if not isinstance(options["filterWidgetIds"], list):
         raise ValidationFailed("invalid Workshop chart filter targets")
     targets = [_identifier(value) for value in options["filterWidgetIds"]]
@@ -91,13 +95,17 @@ def _chart_targets(kind: object, config: Row) -> list[str]:
     return targets
 
 
-def _bind_charts(widgets: list[tuple[int, Row]], counts: Counter[str]) -> None:
-    consumers = {
+def _chart_consumers(widgets: list[tuple[int, Row]]) -> dict[tuple[int, str], object]:
+    return {
         (index, str(item.get("id"))): target_config.get("objectApiName")
         for index, item in widgets
         if item.get("kind") in ("objectTable", "objectList", "metricCard", "pieChart", "pivotTable")
         and isinstance(target_config := item.get("config"), dict)
     }
+
+
+def _bind_charts(widgets: list[tuple[int, Row]], counts: Counter[str]) -> None:
+    consumers = _chart_consumers(widgets)
     for index, item in widgets:
         config = item.get("config")
         if not isinstance(config, dict):
