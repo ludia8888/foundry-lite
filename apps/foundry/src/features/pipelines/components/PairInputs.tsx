@@ -1,3 +1,4 @@
+import { UnionInputs } from "./UnionInputs";
 import { ArrowLeftRight, ChevronDown, Plus, X } from "lucide-react";
 import { useState } from "react";
 import {
@@ -354,6 +355,12 @@ export function PairInputs({
             change({
               ...emptyLink(),
               secondId: event.target.value,
+              unionOthers:
+                join || !event.target.value
+                  ? []
+                  : link.unionOthers.map((id) =>
+                      id === event.target.value ? link.secondId : id,
+                    ),
               joinType: link.joinType,
             })
           }
@@ -378,6 +385,18 @@ export function PairInputs({
           <p>
             이름과 순서, 유형이 일치하는 입력을 합칩니다. 중복 행도 유지됩니다.
           </p>
+          {second && (
+            <UnionInputs
+              key={second.id}
+              source={source}
+              others={[
+                second,
+                ...link.unionOthers.flatMap((id) =>
+                  more.filter((n) => n.id === id),
+                ),
+              ]}
+            />
+          )}
           {second && more.length > 0 && (
             <fieldset className="space-y-2 rounded border p-3">
               <legend className="px-1 font-medium">함께 합칠 입력 선택</legend>

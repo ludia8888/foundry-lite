@@ -37,6 +37,10 @@ ChatGPT Pilot 생성의 현재 경계: `project:<id>`를 선택한 Builder MCP �
 
 [열 변환](https://www.palantir.com/docs/foundry/pipeline-builder/transforms-transform-data), [두 표 결합](https://www.palantir.com/docs/foundry/pipeline-builder/transforms-join-data), [행 합치기](https://www.palantir.com/docs/foundry/pipeline-builder/transforms-union-data)의 일부를 지원한다. 입력 옆의 추가 메뉴에서 설정한 단계와 연결은 한 번에 적용하고 되돌릴 수 있다. 최종 출력이 없는 초안에서도 명시적으로 선택한 v2 단계까지 미리 본다. 연결, 실행 권한과 표본 한도 검사는 유지하며 전체 실행에는 출력을 요구한다. 표본은 결과 버전으로 저장되지 않는다.
 
+[행 합치기 공식 설명과 미리보기 화면](https://www.palantir.com/docs/foundry/pipeline-builder/transforms-union-data)을 기준으로 입력 목록, 열 검색, 결과 표와 중복 행 보존을 대조했다. 구현 범위는 부분 지원이다. ‘행 합치기 편집’에서 기준 입력과 각 표의 열을 대조해 누락, 추가, 순서, 유형 차이를 검색할 수 있다. 두 번째 입력을 다른 선택 항목과 교체해도 나머지 입력을 유지한다. 넓은 화면에서는 입력과 결과 선택을 왼쪽에, 좁은 화면에서는 위에 둔다. 표본은 노출 가능한 열만 기준 입력 순서로 정렬한다. 초안에서 적용을 막는 비교와 별개로 서버는 접근 가능한 원본의 확정된 열 정보를 검증한다. 오류에는 입력별 차이 개수와 최대 50개 열의 위치와 유형만 담고 행 값은 넣지 않는다.
+
+동일한 원본을 두 입력으로 쓸 때 기존 실행 기록은 데이터셋 이름만으로 연결을 찾다가 실패했다. 이제 동기식 행 합치기는 각 입력의 출처와 포트를 따로 확인한다. 같은 데이터셋을 가리키는 서로 다른 원본 노드는 동일한 버전으로 고정된 경우에만 허용한다. 모호한 연결이나 서로 다른 버전은 거부한다. `test_pipeline_connected_steps.py`는 확정된 입력과 초안의 차이를 탐지하고, 수정 후 미리보기와 임시 저장소의 실제 결과가 모두 8행이며 같은 요청을 반복해도 입력별 출처와 실행 횟수가 유지되는지 검증한다. `test_pipeline_node_evidence_plan.py`와 `test_pipeline_graph_v2.py`는 잘못된 버전·연결과 여러 입력의 열 차이를, `pipeline-connected-flow.spec.ts`는 비교·검색·입력 교체·재편집과 중복 행을 확인한다. 자동 열 보정, 드래그 방식의 다중 입력 보드와 다른 실행 환경에서의 동일성은 검증 범위에 포함되지 않는다.
+
 [빈 값 비교](https://www.palantir.com/docs/foundry/pipeline-builder/null-handling)는 조건별로 설정한다. 기존 초안과 새 조건의 기본값은 일반 SQL 비교다. ‘빈 값도 같음’을 고르면 양쪽 기준값이 모두 비어 있을 때도 연결한다. 같은 이름의 두 열은 오른쪽에 번호를 붙여 구분한다. 로컬 계산기는 저장 폴더의 `branch`와 `version`을 데이터 열로 읽지 않으며 파일 자체에 있는 같은 이름의 열은 보존한다. `test_pipeline_connected_steps.py`는 임시 주문과 고객 자료로 미리보기와 검토 후 실행한 결과를 대조한다. `pipeline-connected-flow.spec.ts`는 초안 변경 전 표본, 취소, 한 번에 되돌리기, 이름이 있는 입력 연결과 저장 후 복구를 검증한다. 입력을 교환하고 최대 16쌍의 열이 모두 일치하는지 비교하며 오른쪽 열의 접두사와 남길 열을 설정할 수 있다. 같은 열 순서와 형식의 여러 입력은 중복 행을 유지해 합친다. 저장된 결합과 합치기는 다시 편집해도 다음 단계와 연결된다. 입력과 결과 표본은 각각 실행할 수 있다. 범위 기반 결합과 다른 구조의 표를 자동으로 맞추는 기능은 남아 있다. 대규모 데이터의 모든 행과 형 변환까지 표본이 보장하지는 않는다.
 
 ### Pipeline Builder 재사용 모델

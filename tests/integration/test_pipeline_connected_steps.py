@@ -282,3 +282,89 @@ def test_filter_and_split_preview_ports_agree_with_persisted_datasets(
         next(key for key in steps if key.startswith("split_true_")),
     }
     assert foundry.datasets.preview("clean.other", ctx=ctx) == results["false"]
+
+
+def _orders_union(other: str) -> dict[str, object]:
+    stale = [{"name": "stale_draft_field", "type": "string"}]
+    return {
+        "schemaVersion": 2,
+        "nodes": [
+            _node("first", "source.dataset", datasetRef="raw.orders", schema=stale),
+            _node("second", "source.dataset", datasetRef="raw." + other, schema=stale),
+            _node("stack", "transform.union", outputDatasetRef="work.stacked"),
+            _node("out", "output.dataset", outputDatasetRef="clean.stacked"),
+        ],
+        "edges": [_edge("first", "stack", "inputs"), _edge("second", "stack", "inputs"), _edge("stack", "out")],
+        "layout": {},
+        "outputContract": {"columns": []},
+        "tests": [],
+        "schedule": None,
+    }
+
+
+def test_union_uses_authorized_committed_fields_and_retains_repeated_rows_after_repair(
+    foundry: FoundryLite, tmp_path: Path
+) -> None:
+    ctx = demo_admin_context()
+    _load_sources(foundry, ctx, tmp_path)
+    branch = foundry.pipelines.create_branch(
+        pipeline_id="union_test", name="edits", idempotency_key="union-branch", ctx=ctx
+    )
+    branch_id = str(branch["id"])
+    changed = foundry.pipelines.update_graph(
+        branch_id,
+        graph=_orders_union("customers"),
+        expected_fingerprint=str(branch["graphFingerprint"]),
+        idempotency_key="union-draft",
+        ctx=ctx,
+    )
+    report = foundry.pipelines.validate(branch_id, ctx=ctx)
+    assert report["valid"] is False
+    errors = report["errors"]
+    assert isinstance(errors, list)
+    issue = next(item for item in errors if item["code"] == "union_schema_mismatch")
+    assert issue["expectedSource"] == "first" and issue["actualSource"] == "second"
+    assert issue["columnDifferences"][0]["name"] == "order_id"
+    assert issue["columnDifferences"][0]["actualPosition"] is None
+    assert "stale_draft_field" not in str(issue)
+    assert "O-1" not in str(issue)
+    assert foundry.datasets.find("clean.stacked", ctx=ctx) is None
+
+    repaired = _orders_union("orders")
+    foundry.pipelines.update_graph(
+        branch_id,
+        graph=repaired,
+        expected_fingerprint=str(changed["graphFingerprint"]),
+        idempotency_key="union-repair",
+        ctx=ctx,
+    )
+    assert foundry.pipelines.validate(branch_id, ctx=ctx)["valid"] is True
+    queued = foundry.pipelines.create_preview_run(
+        branch_id,
+        graph=repaired,
+        target_node_id="stack",
+        limits={"tableRows": 10},
+        idempotency_key="preview-stack",
+        ctx=ctx,
+    )
+    preview = foundry.pipelines.execute_preview_run(str(queued["id"]), ctx=ctx)
+    assert preview["servingVersionCreated"] is False
+    assert preview["status"] == "SUCCEEDED", preview.get("error")
+    assert foundry.datasets.find("clean.stacked", ctx=ctx) is None
+    expected = sorted(["O-1", "O-2", "O-3", "O-4"] * 2)
+    outputs = preview["outputs"]
+    assert isinstance(outputs, list)
+    assert sorted(row["order_id"] for row in outputs[0]["items"]) == expected
+    _review_and_run(foundry, ctx, branch_id, "union_test")
+    assert sorted(str(row["order_id"]) for row in foundry.datasets.preview("clean.stacked", ctx=ctx)) == expected
+    replay = foundry.pipelines.run("union_test", idempotency_key="test-run", ctx=ctx)
+    runs = replay["nodeRuns"]
+    assert isinstance(runs, list)
+    evidence = {step["nodeId"]: step for step in runs}
+    assert set(evidence) == {"first", "second", "stack", "out"}
+    sources = evidence["stack"]["inputArtifacts"]
+    assert {item["sourceNodeId"] for item in sources} == {"first", "second"}
+    assert {item["targetPortId"] for item in sources} == {"inputs"}
+    assert len({item["artifactId"] for item in sources}) == 2
+    assert len({item["versionId"] for item in sources}) == 1
+    assert all(item["attemptCount"] == 1 for item in runs)

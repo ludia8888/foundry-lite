@@ -1,5 +1,6 @@
 import { ChartBar, Pin, Search } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { PreviewColumnOrder } from "../preview-column-order";
+import { useContext, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { displayCell, type PreviewRecord } from "../pipeline-preview-model";
 import {
@@ -36,7 +37,19 @@ export function PreviewRowsTable({
   const [page, setPage] = useState(0);
   const [timeZone, setTimeZone] = useState("");
   const headers = useRef(new Map<string, HTMLTableCellElement>());
-  const fields = useMemo(() => sampleFields(items), [items]);
+  const schema = useContext(PreviewColumnOrder);
+  const fields = useMemo(() => {
+    const visible = sampleFields(items);
+    if (!schema?.length) return visible;
+    const positions = new Map(
+      schema.map((column, index) => [column.name, index]),
+    );
+    return visible.sort(
+      (a, b) =>
+        (positions.get(a) ?? schema.length) -
+        (positions.get(b) ?? schema.length),
+    );
+  }, [items, schema]);
   const types = useMemo(
     () => new Map(fields.map((f) => [f, sampleType(items, f)])),
     [items, fields],

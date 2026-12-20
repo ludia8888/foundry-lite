@@ -14,6 +14,7 @@ from foundry_lite.application.services.pipeline_graph_model import (
     validate_pipeline_graph,
 )
 from foundry_lite.application.services.pipeline_graph_v2_validation import validate_pipeline_graph_v2
+from foundry_lite.application.services.pipeline_union_columns import union_schema_errors
 from foundry_lite.domain.errors import ValidationFailed
 
 
@@ -672,3 +673,50 @@ def _llm_config() -> dict[str, object]:
 
 def _rows(value: object) -> list[dict[str, object]]:
     return cast(list[dict[str, object]], value)
+
+
+def test_union_compares_every_source_and_identifies_missing_extra_type_and_position() -> None:
+    graph = _v2_graph(
+        nodes=[
+            _v2_node("a", "source", "source.dataset", datasetRef="raw.a", schema=[_column("id"), _column("value")]),
+            _v2_node("b", "source", "source.dataset", datasetRef="raw.b", schema=[_column("id"), _column("note")]),
+            _v2_node(
+                "c",
+                "source",
+                "source.dataset",
+                datasetRef="raw.c",
+                schema=[{"name": "value", "type": "INTEGER"}, _column("id")],
+            ),
+            _v2_node("union", "transform", "transform.union", outputDatasetRef="work.all"),
+            _v2_node("out", "output", "output.dataset", outputDatasetRef="clean.all"),
+        ],
+        edges=[_v2_edge(name + "-union", name, "dataset", "union", "inputs") for name in ("a", "b", "c")]
+        + [_v2_edge("union-out", "union", "dataset", "out", "input")],
+    )
+    errors = _rows(validate_pipeline_graph_v2(graph)["errors"])
+    first, second = [error for error in errors if error["code"] == "union_schema_mismatch"]
+    assert first["expectedSource"] == second["expectedSource"] == "a"
+    assert first["actualSource"] == "b"
+    missing, extra = _rows(first["columnDifferences"])
+    assert missing["name"] == "value" and missing["actualPosition"] is None
+    assert extra["name"] == "note" and extra["expectedPosition"] is None
+    assert second["actualSource"] == "c"
+    assert second["differenceCount"] == 2
+    assert _rows(second["columnDifferences"])[1] == {
+        "name": "value",
+        "expectedPosition": 2,
+        "actualPosition": 1,
+        "expectedType": "string",
+        "actualType": "integer",
+    }
+
+
+def test_union_limits_wide_column_reports_and_preserves_duplicate_names() -> None:
+    schema = (("same", "string"),) * 60
+    assert not union_schema_errors("union", [("a", schema), ("b", schema)])
+    (issue,) = union_schema_errors("union", [("a", schema), ("b", schema[:1])])
+    assert issue["differenceCount"] == 59
+    differences = _rows(issue["columnDifferences"])
+    assert len(differences) == 50
+    assert differences[0]["expectedPosition"] == 2
+    assert differences[-1]["expectedPosition"] == 51

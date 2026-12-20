@@ -30,6 +30,7 @@ from foundry_lite.application.services.pipeline_graph_normalizer import (
 )
 from foundry_lite.application.services.pipeline_graph_v2_validation import validate_pipeline_graph_v2
 from foundry_lite.application.services.pipeline_join_options import checked_join_options
+from foundry_lite.application.services.pipeline_union_columns import union_schema_errors
 from foundry_lite.domain.errors import ValidationFailed
 
 JsonObject = dict[str, object]
@@ -335,21 +336,7 @@ def _union_node_errors(
     node_id = str(node.get("id"))
     if len(incoming_edges) < 2:
         return [{"code": "union_input_count", "nodeId": node_id, "minimum": 2, "actual": len(incoming_edges)}]
-    schemas = _known_input_schemas(nodes, incoming_edges)
-    if len(schemas) < 2:
-        return []
-    expected_source, expected_schema = schemas[0]
-    for source_id, schema in schemas[1:]:
-        if schema != expected_schema:
-            return [
-                {
-                    "code": "union_schema_mismatch",
-                    "nodeId": node_id,
-                    "expectedSource": expected_source,
-                    "actualSource": source_id,
-                }
-            ]
-    return []
+    return union_schema_errors(node_id, _known_input_schemas(nodes, incoming_edges))
 
 
 def _output_contract_errors(graph: Mapping[str, object]) -> list[JsonObject]:

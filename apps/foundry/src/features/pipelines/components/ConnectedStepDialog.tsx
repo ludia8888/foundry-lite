@@ -218,9 +218,11 @@ export function ConnectedStepDialog({
       <DialogContent
         className={
           "flex max-h-[94vh] flex-col gap-0 overflow-hidden rounded-md p-0 text-xs " +
-          (conditional && preview
-            ? "h-[min(890px,94vh)] sm:max-w-[min(1160px,96vw)]"
-            : "sm:max-w-[min(900px,95vw)]")
+          (kind === "union" && preview
+            ? "h-[94vh] sm:max-w-[min(1600px,97vw)]"
+            : conditional && preview
+              ? "h-[min(890px,94vh)] sm:max-w-[min(1160px,96vw)]"
+              : "sm:max-w-[min(900px,95vw)]")
         }
         onKeyDown={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}

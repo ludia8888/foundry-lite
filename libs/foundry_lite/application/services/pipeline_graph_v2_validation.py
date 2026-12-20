@@ -22,6 +22,7 @@ from foundry_lite.application.services.pipeline_graph_normalizer import normaliz
 from foundry_lite.application.services.pipeline_graph_v2_topology import pipeline_topology_errors
 from foundry_lite.application.services.pipeline_join_options import checked_join_options
 from foundry_lite.application.services.pipeline_trained_model_contracts import imported_trained_model_refs
+from foundry_lite.application.services.pipeline_union_columns import union_schema_errors
 from foundry_lite.domain.errors import ValidationFailed
 
 
@@ -316,9 +317,7 @@ def _union_schema_errors(
         signature = _schema_signature(source) if source is not None else None
         if signature is not None:
             signatures.append((edge["sourceNodeId"], signature))
-    if len(signatures) < 2 or all(item[1] == signatures[0][1] for item in signatures[1:]):
-        return []
-    return [{"code": "union_schema_mismatch", "nodeId": node["id"]}]
+    return union_schema_errors(node["id"], signatures)
 
 
 def _schema_column_names(node: PipelineV2Node) -> set[str] | None:

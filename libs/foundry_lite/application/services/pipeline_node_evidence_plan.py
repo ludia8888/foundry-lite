@@ -32,6 +32,49 @@ class PipelineEvidencePlan:
             )
         return matches[0]
 
+    def dataset_inputs(
+        self, node_id: str, versions: Mapping[str, str]
+    ) -> list[tuple[JsonObject, JsonObject, str, str]]:
+        """Preserve per-edge provenance when a Union reads a pinned source more than once."""
+        if self.node(node_id).get("descriptorId") != "transform.union":
+            result = []
+            for ref, version in sorted(versions.items()):
+                spec = self.input_artifact_spec(node_id, ref)
+                edge = self.incoming_edge(node_id, str(spec["producerNodeId"]), str(spec["producerPortId"]))
+                result.append((edge, spec, ref, version))
+            return result
+        return self._union_inputs(node_id, versions)
+
+    def _union_inputs(self, node_id: str, versions: Mapping[str, str]) -> list[tuple[JsonObject, JsonObject, str, str]]:
+        result = []
+        counts: dict[str, int] = {}
+        for edge in self.incoming_edges(node_id):
+            source, port = str(edge["sourceNodeId"]), str(edge["sourcePortId"])
+            self.incoming_edge(node_id, source, port)
+            spec = self.artifact_spec(source, port)
+            ref = str(spec.get("resourceRef"))
+            if (
+                edge.get("targetPortId") != "inputs"
+                or ref not in versions
+                or spec.get("artifactKind") != "dataset_version"
+            ):
+                raise InvariantViolation("Union input must resolve to a named Dataset", details={"node_id": node_id})
+            counts[ref] = counts.get(ref, 0) + 1
+            result.append((edge, spec, ref, versions[ref]))
+        if len(result) < 2 or counts.keys() != versions.keys():
+            raise InvariantViolation("Union input set does not match the execution plan", details={"node_id": node_id})
+        for edge, _, ref, version in result:
+            if counts[ref] > 1:
+                self._require_repeated_source(str(edge["sourceNodeId"]), ref, version)
+        return result
+
+    def _require_repeated_source(self, source: str, ref: str, version: str) -> None:
+        if (
+            self.node(source).get("descriptorId") != "source.dataset"
+            or self.single_source_version_id(source, dataset_ref=ref) != version
+        ):
+            raise InvariantViolation("Union inputs must pin the same Dataset version", details={"node_id": source})
+
     def output_artifact_spec(self, node_id: str) -> JsonObject:
         candidates = [
             spec
@@ -84,7 +127,7 @@ class PipelineEvidencePlan:
     def incoming_edges(self, node_id: str) -> tuple[JsonObject, ...]:
         return tuple(edge for edge in json_rows(self._plan.get("edges")) if edge.get("targetNodeId") == node_id)
 
-    def single_source_version_id(self, node_id: str) -> str:
+    def single_source_version_id(self, node_id: str, *, dataset_ref: str | None = None) -> str:
         contracts = [
             contract for contract in json_rows(self._plan.get("sourceContracts")) if contract.get("nodeId") == node_id
         ]
@@ -93,6 +136,8 @@ class PipelineEvidencePlan:
                 "pipeline source node must have one immutable source contract",
                 details={"node_id": node_id, "contract_count": len(contracts)},
             )
+        if dataset_ref is not None and contracts[0].get("resourceRef") != dataset_ref:
+            raise InvariantViolation("pipeline source contract Dataset does not match", details={"node_id": node_id})
         pins = json_rows(contracts[0].get("versionPins"))
         if len(pins) != 1 or not isinstance(pins[0].get("versionId"), str):
             raise InvariantViolation(

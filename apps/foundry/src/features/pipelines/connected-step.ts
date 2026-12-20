@@ -1,3 +1,4 @@
+import { unionColumns, unionDifference } from "./union-columns";
 import {
   predicateIssue,
   predicatePatch,
@@ -5,10 +6,7 @@ import {
 } from "./row-conditions";
 import { stepPosition } from "./pipeline-layout";
 import { joinConfig, joinIssue, type StepLink } from "./join-columns";
-import type {
-  PipelineNodeDescriptorPayload,
-  PipelineSchemaColumn,
-} from "@foundry-lite/sdk";
+import type { PipelineNodeDescriptorPayload } from "@foundry-lite/sdk";
 import {
   createDescriptorNode,
   createGraphEdge,
@@ -109,11 +107,6 @@ function fieldError(columns: readonly SelectCastColumn[]) {
     return "같은 이름의 출력 열이 있습니다.";
   return null;
 }
-function schemaSignature(schema: readonly PipelineSchemaColumn[] = []) {
-  return JSON.stringify(
-    schema.map(({ name, type }) => [name, type.toLowerCase()]),
-  );
-}
 function linkError(
   source: PipelineCanvasNode,
   second: PipelineCanvasNode | undefined,
@@ -125,7 +118,7 @@ function linkError(
     return "연결할 두 번째 입력을 선택하세요.";
   if (kind === "union")
     return source.schema?.length &&
-      schemaSignature(source.schema) === schemaSignature(second.schema)
+      !unionColumns(source.schema, second.schema).some(unionDifference)
       ? null
       : "열의 이름, 순서와 유형이 일치해야 합니다. 열 선택 단계에서 먼저 맞춰 주세요.";
   return link.swapped

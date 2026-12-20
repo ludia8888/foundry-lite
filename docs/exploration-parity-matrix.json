@@ -1034,7 +1034,7 @@
     },
     {
       "id": "pipeline-connected-steps",
-      "publicBehavior": "Select tables, swap join sides, combine equality conditions, choose columns and a prefix for the right input. Preview each input and the result. Keep union duplicates across multiple tables. Reopen and edit the connected step without losing outgoing edges. Select whether null values may match for each condition.",
+      "publicBehavior": "Select tables, swap join sides, combine equality conditions, choose columns and a prefix for the right input. Preview each input and the result. Keep union duplicates across multiple tables. Reopen and edit the connected step without losing outgoing edges. Select whether null values may match for each condition. List missing columns when Union inputs do not share a schema. Inspect inputs and output side by side with the column search and result grid.",
       "sourceIds": [
         "pipelineTransform",
         "pipelineJoin",
@@ -1066,7 +1066,16 @@
         "apps/foundry/src/features/pipelines/components/InsertTransformEdge.tsx",
         "libs/foundry_lite/application/services/pipeline_join_options.py",
         "libs/foundry_lite/application/services/pipeline_graph_model.py",
-        "libs/foundry_lite/application/services/pipeline_graph_contracts.py"
+        "libs/foundry_lite/application/services/pipeline_graph_contracts.py",
+        "apps/foundry/src/features/pipelines/union-columns.ts",
+        "apps/foundry/src/features/pipelines/components/UnionInputs.tsx",
+        "apps/foundry/src/features/pipelines/components/NodeInspector.tsx",
+        "apps/foundry/src/features/pipelines/preview-column-order.ts",
+        "apps/foundry/src/features/pipelines/components/PreviewRowsTable.tsx",
+        "libs/foundry_lite/application/services/pipeline_union_columns.py",
+        "libs/foundry_lite/application/services/pipeline_source_validation.py",
+        "libs/foundry_lite/application/services/pipeline_node_evidence_plan.py",
+        "libs/foundry_lite/application/services/pipeline_node_execution_evidence.py"
       ],
       "proofTests": [
         "tests/e2e-foundry/pipeline-connected-flow.spec.ts",
@@ -1078,10 +1087,14 @@
         "tests/contracts/test_compute_adapter_contract.py",
         "tests/unit/test_pipeline_join_options.py",
         "tests/e2e-foundry/pipeline-builder-flow.spec.ts",
-        "tests/e2e-foundry/pipeline-library-flow.spec.ts"
+        "tests/e2e-foundry/pipeline-library-flow.spec.ts",
+        "tests/unit/test_pipeline_graph_v2.py",
+        "tests/unit/test_pipeline_node_evidence_plan.py"
       ],
       "gaps": [
         "The editor supports up to 16 ANDed equality conditions, inner/left/right/full outer joins and strict unions within the graph size limit. It does not support range joins, automatic name-based alignment of mismatched union schemas, drag-and-drop union boards, or the full transformation library.",
+        "Union compares known inputs in order. Missing, additional, reordered and differently typed columns are local diagnostics. Server reports include the first 50 differences and a total per input. The editor compares the draft, which may differ from the authorized source contracts used for validation. The modal uses a side rail on desktop and horizontal choices on narrow screens.",
+        "Repeated reads in the synchronous Union build require separate dataset source nodes pinned to the same version of the same resource. Ambiguous incoming ports and conflicting pins are rejected. This does not generalize to self-joins, mixed versions or every execution engine.",
         "Targeted v2 preview is bounded to sampled data. It does not guarantee full-data statistics, conflict-free publication, or identical runtime type coercions. Output-less drafts cannot be deployed.",
         "Duplicate column suffixes follow local DuckDB rules. The editor is an independent layout. The evidence does not establish private implementation, brand or pixel parity."
       ]

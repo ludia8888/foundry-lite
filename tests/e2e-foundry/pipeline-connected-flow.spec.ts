@@ -148,12 +148,39 @@ test("union rejects mismatched schemas, and keeps both compatible inputs includi
   await expect(dialog.getByRole("alert")).toContainText(
     "열의 이름, 순서와 유형",
   );
+  const comparison = dialog.getByRole("table", { name: "행 합치기 열 비교" });
+  await expect(comparison.getByRole("row", { name: /order_id/ })).toContainText(
+    "누락",
+  );
+  await expect(
+    comparison.getByRole("row", { name: /customer_name/ }),
+  ).toContainText("추가");
+  await dialog.getByLabel("합칠 열 검색").fill("ORDER_ID");
+  await expect(comparison.getByRole("row")).toHaveCount(2);
+  await dialog.getByLabel("합칠 열 검색").clear();
+  await expect(button(page, "적용 전 미리보기")).toBeDisabled();
   await expect(button(page, "단계 적용")).toBeDisabled();
   await button(page, "취소").click();
   await addInput(page, "raw.erp_orders");
   dialog = await choose(page, "erp_orders", step);
   await dialog.getByLabel("두 번째 입력").selectOption({ index: 2 });
+  const crm = dialog.getByRole("checkbox", { name: /crm_customers/ });
+  await crm.check();
+  await expect(
+    dialog.getByRole("button", { name: /3.*crm_customers/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(button(page, "단계 적용")).toBeDisabled();
+  await dialog.getByRole("button", { name: /2.*erp_orders/ }).click();
+  await expect(dialog.getByLabel("다른 열만")).not.toBeChecked();
+  await expect(comparison.getByRole("row", { name: /order_id/ })).toContainText(
+    "일치",
+  );
+  await crm.uncheck();
   const sample = await preview(page, 6);
+  const headers = sample.getByRole("columnheader");
+  await expect(headers.nth(1)).toContainText("order_id");
+  await expect(headers.nth(2)).toContainText("customer_id");
+  await expect(headers.nth(4)).toContainText("amount");
   await expect(sample.getByText("O-1001", { exact: true })).toHaveCount(2);
   await button(page, "단계 적용").click();
   const { graph } = await (await save(page, id)).json();
@@ -258,6 +285,10 @@ test("union three repeated inputs in one step and remove just the third after a 
   await dialog.getByLabel("단계 이름").fill("주문 세 묶음");
   await dialog.getByLabel("두 번째 입력").selectOption({ index: 1 });
   await dialog.getByRole("checkbox", { name: /erp_orders/ }).check();
+  await dialog.getByLabel("두 번째 입력").selectOption({ index: 2 });
+  await expect(
+    dialog.getByRole("checkbox", { name: /erp_orders/ }),
+  ).toBeChecked();
   const sample = await preview(page, 9);
   await expect(sample.getByText("O-1001", { exact: true })).toHaveCount(3);
   await button(page, "단계 적용").click();

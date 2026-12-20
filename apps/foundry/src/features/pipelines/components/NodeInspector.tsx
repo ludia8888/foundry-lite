@@ -1,3 +1,4 @@
+import { UnionSourceIssue } from "./UnionInputs";
 import { ConditionBuilder } from "./ConditionBuilder";
 import { readPredicate, predicateIssue, predicatePatch, type PredicateDraft } from "../row-conditions";
 import type { PipelineSchemaColumn } from "@foundry-lite/sdk";
@@ -460,12 +461,19 @@ function NodeIssuesSection({
               key={`${issue.code}-${index}`}
               className="rounded border border-destructive/30 bg-destructive/5 px-2 py-1"
             >
-              <div className="font-mono text-[11px] text-destructive">
-                {issue.code}
-              </div>
-              <div className="break-all font-mono text-[10px] text-muted-foreground">
-                {JSON.stringify({ ...issue, code: undefined })}
-              </div>
+              {issue.code === "union_schema_mismatch" &&
+              Array.isArray(issue.columnDifferences) ? (
+                <UnionSourceIssue issue={issue} />
+              ) : (
+                <>
+                  <div className="font-mono text-[11px] text-destructive">
+                    {issue.code}
+                  </div>
+                  <div className="break-all font-mono text-[10px] text-muted-foreground">
+                    {JSON.stringify({ ...issue, code: undefined })}
+                  </div>
+                </>
+              )}
             </div>
           ))}
         </div>
