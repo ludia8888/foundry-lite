@@ -33,6 +33,15 @@ def _static_lane_text() -> str:
     return f"{gate}\n{driver}"
 
 
+def test_spark_uses_release_jdk_on_github_runners() -> None:
+    script = (ROOT / "scripts/ci_gate.sh").read_text(encoding="utf-8")
+    release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert 'java-version: "17"' in release
+    assert 'if [[ "${GITHUB_ACTIONS:-}" == "true" && -n "${JAVA_HOME_17_X64:-}" ]]' in script
+    assert 'export JAVA_HOME="$JAVA_HOME_17_X64"' in script
+    assert 'export PATH="$JAVA_HOME/bin:$PATH"' in script
+
+
 def test_ci_gate_does_not_run_heavy_codeql_locally() -> None:
     script = (ROOT / "scripts" / "ci_gate.sh").read_text(encoding="utf-8")
 
@@ -1850,6 +1859,16 @@ def test_default_ci_gate_is_fast_local_feedback_not_full_serial_release() -> Non
     assert "uv run pytest tests --tach --no-header -q" in script
     assert "run_static_gate\n  run_impact_gate" in script
     assert "run_coverage_gate\n  run_flaky_gate\n  run_runtime_full_gate\n  run_e2e_gate" in script
+
+
+def test_local_impact_uses_the_pr_merge_base_only_for_tach() -> None:
+    script = (ROOT / "scripts" / "ci_gate.sh").read_text(encoding="utf-8")
+    lane = script.split("run_impact_gate() {", maxsplit=1)[1].split("\n}", maxsplit=1)[0]
+    assert 'if [[ -n "${FOUNDRY_LITE_PR_BASE_SHA:-}" ]]' in lane
+    assert 'git merge-base "$FOUNDRY_LITE_PR_BASE_SHA" HEAD' in lane
+    assert lane.index("return 1") < lane.index('uv run pytest tests --tach --no-header -q --tach-base "$impact_base"')
+    assert "else\n    uv run pytest tests --tach --no-header -q\n  fi" in lane
+    assert "PYTEST_ADDOPTS" not in lane
 
 
 def test_github_ci_installs_gitleaks_before_release_gate() -> None:

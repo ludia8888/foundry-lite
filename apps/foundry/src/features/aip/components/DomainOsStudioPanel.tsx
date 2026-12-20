@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
+import { usePilotReview } from "../use-pilot-review";
 import type { AipWorkspace } from "../use-aip-workspace";
 import {
   SOLUTION_PLAYBOOKS,
@@ -50,9 +51,15 @@ export function DomainOsStudioPanel({ workspace }: { workspace: AipWorkspace }) 
     () => buildDomainBrief({ actors, records, states, actions, policies, evidence, integrations, successMeasures }),
     [actions, actors, evidence, integrations, policies, records, states, successMeasures],
   );
-  const blueprint = blueprintView(planPilot.result);
-  const canPlan = applicationName.trim().length > 0 && domainDescription.trim().length >= 20;
-  const canGenerate = blueprint?.readiness.isReady === true;
+  const review = usePilotReview(
+    workspace,
+    { applicationName: applicationName.trim(), domainDescription: domainDescription.trim(), domainBrief },
+    JSON.stringify([
+      applicationName, domainDescription, actors, records, states, actions, policies, evidence, integrations, successMeasures,
+    ]),
+  );
+  const blueprint = blueprintView(review.plan);
+  const canGenerate = blueprint?.readiness.isReady === true && !review.bundle;
 
   const applyPlaybook = (playbook: SolutionPlaybook) => {
     setSelectedPlaybookId(playbook.id);
@@ -133,41 +140,41 @@ export function DomainOsStudioPanel({ workspace }: { workspace: AipWorkspace }) 
         <Button
           variant="outline"
           className="w-full border-sky-300 bg-sky-50 text-sky-950 hover:bg-sky-100 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-100"
-          disabled={planPilot.isRunning || !canPlan}
-          onClick={() =>
-            void planPilot.execute({
-              applicationName: applicationName.trim(),
-              domainDescription: domainDescription.trim(),
-              domainBrief,
-            })
-          }
+          disabled={!review.canReview}
+          onClick={() => void review.review()}
         >
           <Search /> {planPilot.isRunning ? "업무 지도를 정리하는 중…" : "업무 설계 검토하기"}
         </Button>
 
+        {review.invalid || review.stale ? (
+          <p role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+            {review.invalid ?? "검토한 뒤 내용이 바뀌었습니다. 변경한 설계를 다시 검토하세요."}
+          </p>
+        ) : null}
         {blueprint ? <BlueprintReview blueprint={blueprint} /> : null}
-        {planPilot.result ? (
+        {review.plan && !review.bundle ? (
           <Button
             className="w-full"
             disabled={generatePilot.isRunning || !canGenerate}
             onClick={() => {
-              if (planPilot.result) void generatePilot.execute(planPilot.result);
+              if (canGenerate) void review.generate();
             }}
           >
-            <Rocket /> {generatePilot.isRunning ? "안전한 테스트 앱을 만드는 중…" : "검토한 설계로 테스트 앱 만들기"}
+            <Rocket /> {generatePilot.isRunning ? "안전한 테스트 앱을 만드는 중…" :
+              review.generationError ? "같은 생성 요청 다시 확인" : "검토한 설계로 테스트 앱 만들기"}
           </Button>
         ) : null}
-        {generatePilot.result ? (
+        {review.bundle ? (
           <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-[11px] text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100">
             <div className="flex items-center gap-2 font-semibold"><CircleCheckBig className="size-4" /> 테스트 앱이 준비되었습니다</div>
             <p className="mt-1 text-emerald-800 dark:text-emerald-300">실제 업무에 연결하기 전까지는 안전하게 분리된 테스트 공간과 예시 데이터만 사용합니다.</p>
             <Button asChild variant="link" className="mt-1 h-auto p-0 text-emerald-900 dark:text-emerald-200">
-              <Link to={generatePilot.result.applicationPath}>생성된 업무 앱 확인하기 <ArrowRight /></Link>
+              <Link to={review.bundle.applicationPath}>생성된 업무 앱 확인하기 <ArrowRight /></Link>
             </Button>
           </div>
         ) : null}
         {planPilot.error ? <ErrorState error={planPilot.error} /> : null}
-        {generatePilot.error ? <ErrorState error={generatePilot.error} /> : null}
+        {review.generationError ? <ErrorState error={review.generationError} /> : null}
       </div>
     </section>
   );

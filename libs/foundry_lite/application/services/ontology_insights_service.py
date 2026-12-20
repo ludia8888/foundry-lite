@@ -32,9 +32,12 @@ from foundry_lite.application.services.ontology_insights import (
     empty_index_run_usage,
     index_run_usage_payload,
     side_effect_topics,
+    usage_days,
 )
 from foundry_lite.application.services.ontology_lookup_service import OntologyLookupService
 from foundry_lite.application.services.osdk_application_records import scope_for
+from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
+from foundry_lite.application.services.workshop_usage import workshop_references
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import NotFound, ValidationFailed
 from foundry_lite.domain.ontology.datasources import primary_dataset_ref
@@ -71,8 +74,15 @@ class OntologyInsightsService(CoreService):
     never writes anything beyond permission-denial audit events.
     """
 
-    required_dependencies = ("engine", "action_repository", "object_index_repository", "osdk_application_repository")
-    required_collaborators = ("ontology_lookup_service", "runtime_service")
+    required_dependencies = (
+        "engine",
+        "action_repository",
+        "object_index_repository",
+        "osdk_application_repository",
+        "workshop_repository",
+    )
+    required_collaborators = ("ontology_lookup_service", "runtime_service", "resource_catalog_service")
+    resource_catalog_service: ResourceCatalogService
     ontology_lookup_service: OntologyLookupService
     runtime_service: OntologyInsightsRuntimeBoundary
 
@@ -137,6 +147,7 @@ class OntologyInsightsService(CoreService):
             "windowDays": window_days,
             "since": since,
             "actionRuns": action_run_usage_payload(runs),
+            "daily": usage_days(since, window_days, runs),
             "indexRuns": empty_index_run_usage(),
             "auditEvents": self._audit_usage(conn, ctx, ids={api_name, row["id"]}, types={"action_type"}, since=since),
             "notes": [],
@@ -171,6 +182,7 @@ class OntologyInsightsService(CoreService):
             "windowDays": window_days,
             "since": since,
             "actionRuns": action_run_usage_payload(targeting_runs),
+            "daily": usage_days(since, window_days, targeting_runs, index_runs),
             "indexRuns": index_run_usage_payload(index_runs),
             "auditEvents": audit,
             "notes": [],
@@ -192,6 +204,7 @@ class OntologyInsightsService(CoreService):
             "windowDays": window_days,
             "since": since,
             "actionRuns": empty_action_run_usage(),
+            "daily": [],
             "indexRuns": empty_index_run_usage(),
             "auditEvents": self._audit_usage(conn, ctx, ids={api_name, row["id"]}, types={"link_type"}, since=since),
             "notes": [_LINK_TYPE_USAGE_NOTE],
@@ -209,6 +222,9 @@ class OntologyInsightsService(CoreService):
         cdc = backing.get("cdc")
         properties = self.ontology_lookup_service._properties_for_object_type(conn, row["id"])
         result = base_dependents_result("object_type", api_name)
+        result["workshopModules"] = workshop_references(
+            self.workshop_repository, self.resource_catalog_service, conn, ctx, api_name
+        )
         result["backingDatasetRef"] = primary_dataset_ref(backing)
         result["cdcDatasetRef"] = cdc["dataset"] if cdc is not None else None
         result["materialization"] = declared_materialization(row["config"])

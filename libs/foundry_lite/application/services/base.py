@@ -27,6 +27,13 @@ from foundry_lite.application.dependency_release import (
     ReleaseDeliveryRepository,
     SourceControlReleasePort,
 )
+from foundry_lite.application.dependency_workspace_ports import (
+    CodeRepository,
+    ExplorationRepository,
+    OntologyDiscoveryRepository,
+    WorkshopRepository,
+    WorkspaceNavigationRepository,
+)
 from foundry_lite.application.pipeline_runtime_dependencies import (
     GovernedSemanticModelPort,
     MediaProcessorRegistry,
@@ -39,15 +46,18 @@ from foundry_lite.application.ports import (
     ActionRepository,
     AiEvalRepository,
     AiRunRepository,
+    BackupArtifactStore,
     ComputeAdapter,
     ConnectorAdapter,
     ConnectorRegistryRepository,
+    ContextProvider,
     DatasetQualityRepository,
     DatasetRepository,
     DatasetStorageAdapter,
     DatasetTransactionRepository,
     DatasetVersionRepository,
     MaterializationRepository,
+    McpRateLimiter,
     MetadataRepository,
     ObjectIndexRepository,
     ObjectIndexRowHashRepository,
@@ -56,23 +66,21 @@ from foundry_lite.application.ports import (
     OntologyRepository,
     ResourceCatalogRepository,
     RuntimeRepository,
+    SqlWorksheetRepository,
     StreamAdapter,
     TransactionManager,
     TransformRepository,
     WorkflowAdapter,
 )
 from foundry_lite.application.ports.action_notification_policy_repository import ActionNotificationPolicyRepository
-from foundry_lite.application.ports.backup_artifact_store import BackupArtifactStore
 from foundry_lite.application.ports.citation_source import CitationSourceVerifier
 from foundry_lite.application.ports.completion_model import CompletionModelAdapter
 from foundry_lite.application.ports.content_index import ContentIndexAdapter
-from foundry_lite.application.ports.context_provider import ContextProvider
 from foundry_lite.application.ports.embedding_model import EmbeddingModelAdapter
 from foundry_lite.application.ports.erasure_repository import ErasureRepository
 from foundry_lite.application.ports.external_media_reader import ExternalMediaReader
 from foundry_lite.application.ports.insight_review_repository import InsightReviewRepository
 from foundry_lite.application.ports.language_model import LanguageModelAdapter
-from foundry_lite.application.ports.mcp_rate_limiter import McpRateLimiter
 from foundry_lite.application.ports.media_access_cache_repository import MediaAccessCacheRepository
 from foundry_lite.application.ports.media_derivative_repository import MediaDerivativeRepository
 from foundry_lite.application.ports.media_preview_renderer import MediaPreviewRendererAdapter
@@ -208,6 +216,7 @@ SERVICE_COLLABORATORS: Mapping[str, str] = {
     "pipeline_scheduler_service": "PipelineSchedulerService",
     "record_dlq_service": "RecordDlqService",
     "resource_catalog_service": "ResourceCatalogService",
+    "dataset_lineage_service": "DatasetLineageService",
     "runtime_service": "RuntimeService",
     "source_connection_test_service": "SourceConnectionTestService",
     "tool_broker_service": "ToolBrokerService",
@@ -215,6 +224,12 @@ SERVICE_COLLABORATORS: Mapping[str, str] = {
     "transform_dlq_replay_service": "TransformDlqReplayService",
     "transform_graph_service": "TransformGraphService",
     "transform_run_service": "TransformRunService",
+    "code_source_service": "CodeSourceService",
+    "code_branch_service": "CodeBranchService",
+    "code_review_service": "CodeReviewService",
+    "code_check_service": "CodeCheckService",
+    "code_build_service": "CodeBuildService",
+    "transform_workspace_service": "TransformWorkspaceService",
     "transform_scheduler_service": "TransformSchedulerService",
     "transform_service": "TransformService",
     "visual_builder_service": "VisualBuilderService",
@@ -317,6 +332,12 @@ class CoreService:
     pipeline_execution_repository: PipelineExecutionRepository
     resource_catalog_repository: ResourceCatalogRepository
     transform_repository: TransformRepository
+    code_repository: CodeRepository
+    ontology_discovery_repository: OntologyDiscoveryRepository
+    exploration_repository: ExplorationRepository
+    workshop_repository: WorkshopRepository
+    workspace_navigation_repository: WorkspaceNavigationRepository
+    sql_worksheet_repository: SqlWorksheetRepository
     transform_source_store: TransformSourceStore
     osdk_release_artifact_store: OsdkReleaseArtifactStore
     osdk_download_token_signer: OsdkDownloadTokenSigner

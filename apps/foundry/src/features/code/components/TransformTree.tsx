@@ -1,185 +1,192 @@
-import type { Dataset } from "@foundry-lite/sdk";
 import {
-  ChevronDown,
   ChevronRight,
   Database,
   FileCode2,
+  FilePlus2,
+  Folder,
+  FolderOpen,
   RefreshCw,
+  Search,
+  X,
 } from "lucide-react";
-import { useState } from "react";
-
-import { StatusPill } from "@/components/shared/StatusPill";
+import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { ErrorState } from "@/components/shared/ErrorState";
+import { datasetRef, groupDatasetsByNamespace } from "../code-model";
+import type { CodeRepositoryState } from "../use-code-repository";
+import type { CodeTabs } from "../use-code-tabs";
 
-import {
-  datasetRef,
-  groupDatasetsByNamespace,
-  type RegisteredTransform,
-} from "../code-model";
-
-interface TransformTreeProps {
-  transforms: readonly RegisteredTransform[];
-  datasets: readonly Dataset[];
-  selectedApiName: string | null;
-  isLoading: boolean;
-  onSelectTransform: (transform: RegisteredTransform) => void;
-  onAddInput: (ref: string) => void;
-  onRefresh: () => void;
-}
-
-/**
- * 좌측 파일 트리(code-view.png의 Files 패널).
- * - SQL Transforms: previewDue로 조회한 등록 transform (선택 시 에디터에 로드 컨텍스트 전달)
- * - Datasets: datasets.list 카탈로그 (클릭 시 SQL 입력으로 추가)
- */
 export function TransformTree({
-  transforms,
-  datasets,
-  selectedApiName,
-  isLoading,
-  onSelectTransform,
-  onAddInput,
-  onRefresh,
-}: TransformTreeProps) {
-  const [isTransformsOpen, setIsTransformsOpen] = useState(true);
-  const [isDatasetsOpen, setIsDatasetsOpen] = useState(true);
-  const namespaces = groupDatasetsByNamespace(datasets);
-
+  code,
+  tabs,
+}: {
+  code: CodeRepositoryState;
+  tabs: CodeTabs;
+}) {
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const transforms = code.registeredTransforms.filter((t) =>
+    (t.apiName + ".sql " + t.outputDatasetRef).toLowerCase().includes(q),
+  );
+  const datasets = code.datasets.filter((d) =>
+    datasetRef(d).toLowerCase().includes(q),
+  );
+  const isBusy = code.submit.isRunning;
+  const loading =
+    code.transformsQuery.isLoading || code.datasetsQuery.isLoading;
+  const active = tabs.current.file?.apiName;
   return (
-    <div className="flex w-60 shrink-0 flex-col border-r bg-card">
-      <div className="flex h-8 shrink-0 items-center justify-between border-b px-2">
-        <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-          탐색기
-        </span>
+    <div className="flex h-full min-w-0 flex-col bg-[#f3f6f8] text-[12px] text-[#30404d] dark:bg-card dark:text-foreground">
+      <div className="flex h-8 shrink-0 items-center gap-1 px-2">
+        <span className="mr-auto font-semibold">파일</span>
         <button
-          type="button"
-          title="트리 새로고침"
-          className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-muted"
-          onClick={onRefresh}
+          className="ide-icon"
+          title="새 SQL 파일"
+          disabled={isBusy || tabs.readonly}
+          onClick={() => tabs.create()}
         >
-          <RefreshCw
-            className={cn("size-3", isLoading ? "animate-spin" : null)}
-          />
+          <FilePlus2 size={14} />
+        </button>
+        <button
+          className="ide-icon"
+          title="파일 목록 새로고침"
+          onClick={code.refresh}
+        >
+          <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
         </button>
       </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto py-1">
-        {/* 등록된 SQL transforms */}
-        <TreeSection
-          label="SQL Transforms"
+      <div className="mx-2 mb-1.5 flex h-7 shrink-0 items-center gap-1 rounded-[3px] border bg-card px-1.5 shadow-xs focus-within:border-[#2d72d2]">
+        <Search size={13} className="shrink-0 text-muted-foreground" />
+        <input
+          id="sql-files-search"
+          className="min-w-0 flex-1 outline-none"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="파일 이름 검색…"
+          aria-label="파일 이름 검색"
+        />
+        {query && (
+          <button title="검색 지우기" onClick={() => setQuery("")}>
+            <X size={13} />
+          </button>
+        )}
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto pb-3">
+        {code.transformsQuery.error && (
+          <ErrorState
+            error={code.transformsQuery.error}
+            onRetry={code.refresh}
+          />
+        )}
+        <FolderRow
+          label="transforms-sql"
           count={transforms.length}
-          isOpen={isTransformsOpen}
-          onToggle={() => setIsTransformsOpen((prev) => !prev)}
+          search={!!q}
         >
-          {transforms.length === 0 ? (
-            <div className="px-6 py-1.5 text-[11px] text-muted-foreground">
-              {isLoading ? "불러오는 중..." : "등록된 transform이 없습니다."}
-            </div>
-          ) : (
-            transforms.map((transform) => (
-              <button
-                key={transform.transformId}
-                type="button"
-                className={cn(
-                  "flex w-full items-center gap-1.5 py-1 pr-2 pl-6 text-left text-[12px] transition-colors",
-                  selectedApiName === transform.apiName
-                    ? "bg-primary/10 text-primary"
-                    : "text-foreground hover:bg-muted",
-                )}
-                onClick={() => onSelectTransform(transform)}
-                title={`${transform.apiName} → ${transform.outputDatasetRef}`}
-              >
-                <FileCode2 className="size-3.5 shrink-0 text-[#00847A]" />
-                <span className="truncate">{transform.apiName}</span>
-                {transform.lastSuccessfulRunId ? (
-                  <span className="ml-auto size-1.5 shrink-0 rounded-full bg-success" />
-                ) : transform.due ? (
-                  <span className="ml-auto size-1.5 shrink-0 rounded-full bg-[#EC9A3C]" />
-                ) : null}
-              </button>
-            ))
-          )}
-        </TreeSection>
-
-        {/* 입력 데이터셋 카탈로그 */}
-        <TreeSection
-          label="Datasets"
-          count={datasets.length}
-          isOpen={isDatasetsOpen}
-          onToggle={() => setIsDatasetsOpen((prev) => !prev)}
-        >
-          {namespaces.map(({ namespace, datasets: nsDatasets }) => (
-            <div key={namespace}>
-              <div className="flex items-center gap-1 py-0.5 pr-2 pl-6 text-[11px] font-medium text-muted-foreground">
-                {namespace}
-              </div>
-              {nsDatasets.map((dataset) => {
-                const ref = datasetRef(dataset);
-                return (
+          {transforms.map((t) => (
+            <button
+              key={t.transformId}
+              disabled={isBusy}
+              aria-label={t.apiName + ".sql"}
+              title={t.apiName + " → " + t.outputDatasetRef}
+              aria-current={active === t.apiName ? "page" : undefined}
+              className={cn(
+                "flex h-[25px] w-full items-center gap-1.5 pr-2 pl-9 text-left hover:bg-black/5",
+                active === t.apiName &&
+                  "bg-[#d6e7f5] font-medium text-[#164478] dark:bg-accent dark:text-foreground",
+              )}
+              onClick={() => void tabs.open(t.apiName)}
+            >
+              <FileCode2 size={13} className="shrink-0 text-[#167c80]" />
+              <span className="truncate">{t.apiName}.sql</span>
+              {t.activeRunId ? (
+                <RefreshCw size={11} className="ml-auto animate-spin" />
+              ) : t.due ? (
+                <span
+                  className="ml-auto size-1.5 shrink-0 rounded-full bg-amber-500"
+                  title="입력 변경"
+                />
+              ) : null}
+            </button>
+          ))}
+        </FolderRow>
+        {code.datasetsQuery.error && (
+          <ErrorState error={code.datasetsQuery.error} onRetry={code.refresh} />
+        )}
+        <FolderRow label="데이터셋" count={datasets.length} search={!!q}>
+          {groupDatasetsByNamespace(datasets).map((g) => (
+            <div key={g.namespace} className="pl-4">
+              <FolderRow label={g.namespace} search={!!q}>
+                {g.datasets.map((d) => (
                   <button
-                    key={dataset.id}
                     type="button"
-                    className="flex w-full items-center gap-1.5 py-1 pr-2 pl-9 text-left text-[12px] text-foreground transition-colors hover:bg-muted"
-                    onClick={() => onAddInput(ref)}
-                    title={`${ref} 를 입력으로 추가`}
+                    key={d.id}
+                    title={datasetRef(d) + " 입력에 추가"}
+                    disabled={
+                      isBusy || tabs.readonly || !!tabs.current.file?.runId
+                    }
+                    onClick={() => tabs.addDataset(datasetRef(d))}
+                    className="flex h-[24px] w-full items-center gap-1.5 pr-2 pl-9 text-left hover:bg-black/5 disabled:opacity-60"
                   >
-                    <Database className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{dataset.name}</span>
+                    <Database size={12} className="shrink-0 text-[#5f7688]" />
+                    <span className="truncate">{d.name}</span>
+                    {Object.values(tabs.current.draft.inputs).includes(
+                      datasetRef(d),
+                    ) && (
+                      <span
+                        aria-hidden
+                        className="ml-auto text-[10px] text-muted-foreground"
+                      >
+                        IN
+                      </span>
+                    )}
                   </button>
-                );
-              })}
+                ))}
+              </FolderRow>
             </div>
           ))}
-          {datasets.length === 0 ? (
-            <div className="px-6 py-1.5 text-[11px] text-muted-foreground">
-              {isLoading ? "불러오는 중..." : "데이터셋이 없습니다."}
-            </div>
-          ) : null}
-        </TreeSection>
-      </div>
-
-      <div className="shrink-0 border-t px-2 py-1.5">
-        <StatusPill intent="neutral" className="!text-[9px]">
-          Git parity partial
-        </StatusPill>
+        </FolderRow>
+        {!loading && !datasets.length && !transforms.length && (
+          <p className="p-3 text-muted-foreground">일치하는 항목이 없습니다.</p>
+        )}
       </div>
     </div>
   );
 }
-
-interface TreeSectionProps {
-  label: string;
-  count: number;
-  isOpen: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-}
-
-function TreeSection({
+function FolderRow({
   label,
   count,
-  isOpen,
-  onToggle,
   children,
-}: TreeSectionProps) {
+  search,
+}: {
+  label: string;
+  count?: number;
+  children: ReactNode;
+  search: boolean;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  const open = expanded || search;
+  const Icon = open ? FolderOpen : Folder;
   return (
-    <div className="mb-1">
+    <>
       <button
-        type="button"
-        className="flex w-full items-center gap-1 px-2 py-1 text-left text-[11px] font-semibold text-foreground hover:bg-muted"
-        onClick={onToggle}
+        aria-expanded={open}
+        onClick={() => setExpanded(!expanded)}
+        className="flex h-[26px] w-full items-center gap-1 px-1.5 text-left hover:bg-black/5"
       >
-        {isOpen ? (
-          <ChevronDown className="size-3" />
-        ) : (
-          <ChevronRight className="size-3" />
+        <ChevronRight
+          size={12}
+          className={cn("shrink-0", open && "rotate-90")}
+        />
+        <Icon size={14} className="shrink-0 fill-[#8097a9] text-[#607d92]" />
+        <span className="truncate font-medium">{label}</span>
+        {count !== undefined && (
+          <span className="ml-auto pr-1 font-mono text-[10px] text-muted-foreground">
+            {count}
+          </span>
         )}
-        {label}
-        <span className="ml-1 font-mono text-[10px] font-normal text-muted-foreground">
-          {count}
-        </span>
       </button>
-      {isOpen ? children : null}
-    </div>
+      {open && children}
+    </>
   );
 }

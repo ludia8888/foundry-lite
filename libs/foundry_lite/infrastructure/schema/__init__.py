@@ -45,6 +45,15 @@ from foundry_lite.infrastructure.schema.ai import (
     ai_usage_ledger,
 )
 from foundry_lite.infrastructure.schema.base import POSTGRES_TENANT_SETTING, metadata
+from foundry_lite.infrastructure.schema.code_repositories import (
+    code_branch_builds,
+    code_branch_checks,
+    code_branches,
+    code_commits,
+    code_pull_requests,
+    code_review_events,
+    code_tags,
+)
 from foundry_lite.infrastructure.schema.core import (
     audit_events,
     tenants,
@@ -61,6 +70,11 @@ from foundry_lite.infrastructure.schema.datasets import (
     datasets,
     sync_runs,
     webhook_event_keys,
+)
+from foundry_lite.infrastructure.schema.explorations import (
+    exploration_favorites,
+    exploration_versions,
+    explorations,
 )
 from foundry_lite.infrastructure.schema.governed_release_delivery_tables import governed_release_deliveries
 from foundry_lite.infrastructure.schema.governed_release_live_attestation_tables import (
@@ -101,6 +115,7 @@ from foundry_lite.infrastructure.schema.ontology import (
     ontology_versions,
     property_types,
 )
+from foundry_lite.infrastructure.schema.ontology_discovery import ontology_discovery_preferences, ontology_type_groups
 from foundry_lite.infrastructure.schema.osdk import (
     mcp_rate_limit_windows,
     osdk_application_clients,
@@ -182,12 +197,19 @@ from foundry_lite.infrastructure.schema.sources import (
     source_syncs,
     virtual_tables,
 )
+from foundry_lite.infrastructure.schema.sql_worksheets import (
+    sql_worksheet_drafts,
+    sql_worksheet_versions,
+    sql_worksheets,
+)
 from foundry_lite.infrastructure.schema.transforms import (
     materialization_runs,
     materializations,
     transform_runs,
     transforms,
 )
+from foundry_lite.infrastructure.schema.workshop import workshop_modules, workshop_versions
+from foundry_lite.infrastructure.schema.workspace_navigation import workspace_navigation
 
 __all__ = [
     "metadata",
@@ -209,6 +231,24 @@ __all__ = [
     "governed_release_live_attestations",
     "materialization_runs",
     "materializations",
+    "code_branch_builds",
+    "code_branches",
+    "code_commits",
+    "code_pull_requests",
+    "code_review_events",
+    "code_branch_checks",
+    "code_tags",
+    "ontology_discovery_preferences",
+    "ontology_type_groups",
+    "explorations",
+    "exploration_versions",
+    "exploration_favorites",
+    "workshop_modules",
+    "workspace_navigation",
+    "workshop_versions",
+    "sql_worksheets",
+    "sql_worksheet_drafts",
+    "sql_worksheet_versions",
     "transform_runs",
     "transforms",
     "dead_letter_events",

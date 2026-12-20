@@ -5,6 +5,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BrowserAuthGate } from "@/features/auth/BrowserAuthGate";
+import { SqlDraftProvider } from "@/features/sql-studio/Drafts";
 import CustomerReservationPage from "@/features/reservations/CustomerReservationPage";
 
 const HomePage = lazy(() => import("@/features/home/HomePage"));
@@ -27,6 +28,7 @@ const DocumentIntelligencePage = lazy(
     ),
 );
 const LineagePage = lazy(() => import("@/features/lineage/LineagePage"));
+const SqlStudioPage = lazy(() => import("@/features/sql-studio/SqlStudioPage"));
 const CodeRepositoriesPage = lazy(
   () => import("@/features/code/CodeRepositoriesPage"),
 );
@@ -58,7 +60,13 @@ export function App() {
           <Routes>
             <Route path="book/mcp-bistro-seoul" element={<CustomerReservationPage />} />
             <Route path="apps/:applicationId" element={<BusinessSystemApplicationPage />} />
-            <Route element={<AppShell />}>
+            <Route
+              element={
+                <SqlDraftProvider>
+                  <AppShell />
+                </SqlDraftProvider>
+              }
+            >
               <Route index element={<HomePage />} />
               <Route path="projects/:projectId/pilot/:slug" element={<PilotApplicationPage />} />
               <Route path="projects/*" element={<ProjectsPage />} />
@@ -73,6 +81,7 @@ export function App() {
                 element={<DocumentIntelligencePage />}
               />
               <Route path="lineage/*" element={<LineagePage />} />
+              <Route path="sql-studio" element={<SqlStudioPage />} />
               <Route path="code/*" element={<CodeRepositoriesPage />} />
               <Route path="ontology/*" element={<OntologyPage />} />
               <Route path="objects/*" element={<ObjectExplorerPage />} />

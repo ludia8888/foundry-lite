@@ -2,6 +2,10 @@ import {
   AppWindow,
   ArrowDown,
   ArrowUp,
+  Folder,
+  Pin,
+  Briefcase,
+  ChevronRight,
   Box,
   Boxes,
   Cable,
@@ -10,29 +14,33 @@ import {
   Link2,
   Package,
   RotateCcw,
-  Search,
   Star,
   Table2,
+  FileCode2,
+  Waypoints,
 } from "lucide-react";
-import { useMemo, useState } from "react";
-
-import { StatusPill, type StatusIntent } from "@/components/shared/StatusPill";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { useState } from "react";
+import type { StatusIntent } from "@/components/shared/StatusPill";
 import { cn } from "@/lib/utils";
 
 import type { ResourceKind, ResourceRow } from "./resource-model";
 import { RESOURCE_KIND_META } from "./resource-model";
+import type { ProjectFolder, ResourceProject } from "@foundry-lite/sdk";
+import {
+  tagsOf,
+  isPinned,
+  canEdit,
+  trashRoot,
+  type ResourceBrowserState,
+} from "./use-resource-browser";
 
 const KIND_ICONS: Record<ResourceKind, typeof Table2> = {
+  object_exploration: Layers,
+  sql_worksheet: FileCode2,
+  data_lineage: Waypoints,
   dataset: Table2,
+  dataset_link: Table2,
+  file_reference: Link2,
   source: Cable,
   pipeline_branch: GitBranch,
   object_type: Box,
@@ -45,7 +53,12 @@ const KIND_ICONS: Record<ResourceKind, typeof Table2> = {
 
 /** 리소스 종류별 아이콘 컬러 (Compass 리소스 아이콘 관례). */
 const KIND_ICON_COLOR: Record<ResourceKind, string> = {
+  object_exploration: "text-[#7961db]",
+  sql_worksheet: "text-[#087f8c]",
+  data_lineage: "text-[#7961db]",
   dataset: "text-[#2D72D2]",
+  dataset_link: "text-[#2D72D2]",
+  file_reference: "text-[#008075]",
   source: "text-[#C87619]",
   pipeline_branch: "text-[#0F9960]",
   object_type: "text-[#7961DB]",
@@ -82,336 +95,359 @@ export function ResourceKindIcon({
   );
 }
 
-/** Compass식 친근한 날짜 표기 ("2026년 7월 6일 (월) 오후 4:23"). */
-function formatFriendlyDate(iso: string | null): string {
-  if (!iso) return "—";
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return "—";
-  return parsed.toLocaleString("ko-KR", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+export type FileItem =
+  | { type: "project"; project: ResourceProject }
+  | { type: "folder"; folder: ProjectFolder }
+  | { type: "resource"; row: ResourceRow };
 
-type SortKey = "name" | "updatedAt";
-type SortDir = "asc" | "desc";
-
-const MIN_STRIPE_ROWS = 14;
-
-interface ResourceTableProps {
-  rows: ResourceRow[];
-  selectedRid: string | null;
-  onSelectRow: (row: ResourceRow) => void;
-  pendingRids: ReadonlySet<string>;
-  onToggleFavorite: (rid: string) => void;
-  isTrashView: boolean;
-  onRestore: (rid: string) => void;
-  searchText: string;
-  onSearchTextChange: (value: string) => void;
-  kindFilter: ResourceKind | "all";
-  onKindFilterChange: (value: ResourceKind | "all") => void;
-  isFavoriteOnly: boolean;
-  onToggleFavoriteOnly: () => void;
-}
-
-/** 메인 리소스 테이블 (Compass): 이름 | 마지막 업데이트 | 태그 + zebra 스트라이프. */
-export function ResourceTable(props: ResourceTableProps) {
-  const {
-    rows,
-    selectedRid,
-    onSelectRow,
-    pendingRids,
-    onToggleFavorite,
-    isTrashView,
-    onRestore,
-    searchText,
-    onSearchTextChange,
-    kindFilter,
-    onKindFilterChange,
-    isFavoriteOnly,
-    onToggleFavoriteOnly,
-  } = props;
-
-  const [sortKey, setSortKey] = useState<SortKey>("name");
-  const [sortDir, setSortDir] = useState<SortDir>("asc");
-
-  const sortedRows = useMemo(() => {
-    const factor = sortDir === "asc" ? 1 : -1;
-    return [...rows].sort((left, right) => {
-      const leftValue = sortKey === "name" ? left.name : (left.updatedAt ?? "");
-      const rightValue =
-        sortKey === "name" ? right.name : (right.updatedAt ?? "");
-      return leftValue.localeCompare(rightValue) * factor;
-    });
-  }, [rows, sortKey, sortDir]);
-
-  const handleSort = (key: SortKey) => {
-    if (key === sortKey) {
-      setSortDir((previous) => (previous === "asc" ? "desc" : "asc"));
-    } else {
-      setSortKey(key);
-      setSortDir("asc");
-    }
+export function display(item: FileItem) {
+  if (item.type === "project") return item.project;
+  if (item.type === "folder") return item.folder;
+  const row = item.row;
+  return {
+    rid: row.rid,
+    displayName: row.name,
+    updatedAt: row.updatedAt,
+    metadata: row.metadata,
+    description: row.description,
   };
+}
+export const projectOf = (item: FileItem) =>
+  item.type === "project"
+    ? item.project.id
+    : item.type === "folder"
+      ? item.folder.projectId
+      : item.row.projectId;
+export const typeOf = (item: FileItem) =>
+  item.type === "project"
+    ? "프로젝트"
+    : item.type === "folder"
+      ? "폴더"
+      : RESOURCE_KIND_META[item.row.kind].label;
+export function matches(item: FileItem, words: string) {
+  const shown = display(item);
+  const data = [
+    shown.displayName,
+    shown.rid,
+    ...tagsOf(shown),
+    typeOf(item),
+    shown.metadata?.description,
+    item.type === "project"
+      ? item.project.description
+      : item.type === "resource"
+        ? item.row.description
+        : "",
+  ]
+    .join(" ")
+    .toLowerCase();
+  return words
+    .toLowerCase()
+    .trim()
+    .split(/\s+/)
+    .every((t) => data.includes(t));
+}
 
-  const fillerCount = Math.max(0, MIN_STRIPE_ROWS - sortedRows.length);
+export function FileGlyph({ item }: { item: FileItem }) {
+  if (item.type === "project")
+    return <Briefcase className="size-4 shrink-0 text-slate-600" />;
+  if (item.type === "folder")
+    return <Folder className="size-4 shrink-0 fill-amber-300 text-amber-600" />;
+  return <ResourceKindIcon kind={item.row.kind} className="size-[15px]" />;
+}
 
+export function TimeLabel({ timestamp }: { timestamp: string | null }) {
+  if (!timestamp) return <>—</>;
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.valueOf())) return <>—</>;
+  const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
+  const short =
+    minutes < 0 || minutes >= 1440
+      ? date.toLocaleDateString("ko-KR", {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        })
+      : minutes === 0
+        ? "방금 전"
+        : minutes < 60
+          ? minutes + "분 전"
+          : Math.floor(minutes / 60) + "시간 전";
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative">
-          <Search className="absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchText}
-            onChange={(event) => onSearchTextChange(event.target.value)}
-            placeholder="이름 또는 RID 검색"
-            className="h-7 w-56 pl-7 text-[12px]"
-          />
-        </div>
-        <Select
-          value={kindFilter}
-          onValueChange={(value) =>
-            onKindFilterChange(value as ResourceKind | "all")
-          }
-        >
-          <SelectTrigger size="sm" className="h-7 w-40 text-[12px]">
-            <SelectValue placeholder="타입 전체" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">타입 전체</SelectItem>
-            {Object.entries(RESOURCE_KIND_META).map(([kind, meta]) => (
-              <SelectItem key={kind} value={kind}>
-                {meta.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {!isTrashView ? (
-          <Button
-            size="sm"
-            variant={isFavoriteOnly ? "secondary" : "outline"}
-            className="h-7 px-2 text-[12px]"
-            onClick={onToggleFavoriteOnly}
-          >
-            <Star
-              className={cn(
-                "size-3.5",
-                isFavoriteOnly && "fill-warning text-warning",
-              )}
-            />
-            즐겨찾기만
-          </Button>
-        ) : null}
-        <span className="ml-auto font-mono text-[11px] text-muted-foreground">
-          리소스 {rows.length}개
-        </span>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-auto rounded border bg-card">
-        <table className="w-full border-collapse text-[13px]">
-          <thead className="sticky top-0 z-10 bg-card">
-            <tr className="border-b">
-              <SortHeader
-                label="이름"
-                sortKey="name"
-                activeKey={sortKey}
-                dir={sortDir}
-                onSort={handleSort}
-                className="w-1/2"
-              />
-              <SortHeader
-                label="마지막 업데이트"
-                sortKey="updatedAt"
-                activeKey={sortKey}
-                dir={sortDir}
-                onSort={handleSort}
-                className="w-64"
-              />
-              <th className="section-label h-8 px-3 text-left align-middle">
-                태그
-              </th>
-              <th className="w-12" />
-            </tr>
-          </thead>
-          <tbody>
-            {sortedRows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={4}
-                  className="h-16 px-3 text-center text-xs text-muted-foreground"
-                >
-                  {isTrashView
-                    ? "휴지통이 비어 있습니다."
-                    : "조건에 맞는 리소스가 없습니다. 검색어나 폴더를 바꿔보세요."}
-                </td>
-              </tr>
-            ) : (
-              sortedRows.map((row, index) => (
-                <ResourceRowView
-                  key={row.rid}
-                  row={row}
-                  isSelected={row.rid === selectedRid}
-                  isEven={index % 2 === 0}
-                  isPending={pendingRids.has(row.rid)}
-                  isTrashView={isTrashView}
-                  onSelect={() => onSelectRow(row)}
-                  onToggleFavorite={() => onToggleFavorite(row.rid)}
-                  onRestore={() => onRestore(row.rid)}
-                />
-              ))
-            )}
-            {Array.from({ length: fillerCount }, (_, index) => (
-              <tr
-                key={`filler-${index}`}
-                className={cn(
-                  "h-8",
-                  (sortedRows.length + index) % 2 === 1 && "bg-muted/30",
-                )}
-              >
-                <td colSpan={4} />
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <time dateTime={timestamp} title={date.toLocaleString("ko-KR")}>
+      {short}
+    </time>
   );
 }
-
-function SortHeader({
-  label,
-  sortKey,
-  activeKey,
-  dir,
-  onSort,
-  className,
-}: {
-  label: string;
-  sortKey: SortKey;
-  activeKey: SortKey;
-  dir: SortDir;
-  onSort: (key: SortKey) => void;
-  className?: string;
-}) {
-  const isActive = activeKey === sortKey;
-  return (
-    <th className={cn("h-8 px-3 text-left align-middle", className)}>
+type TableProps = {
+  browser: ResourceBrowserState;
+  items: FileItem[];
+  selected: string | null;
+  onSelect: (item: FileItem) => void;
+  onOpen: (item: FileItem) => void;
+  onEditFolder?: (folder: ProjectFolder) => void;
+  showProject?: boolean;
+  isTrash?: boolean;
+};
+function EndControls({ item, props }: { item: FileItem; props: TableProps }) {
+  const { browser, isTrash } = props;
+  const project = browser.roles.get(projectOf(item) ?? "");
+  const entry = display(item);
+  const busy = browser.pendingRids.has(entry.rid);
+  if (isTrash) {
+    if (trashRoot(entry.metadata))
+      return (
+        <span className="text-[10px] text-muted-foreground">폴더와 함께</span>
+      );
+    if (!canEdit(project) || item.type === "project") return null;
+    return (
       <button
         type="button"
-        onClick={() => onSort(sortKey)}
-        className="section-label flex items-center gap-1 hover:text-foreground"
+        disabled={busy}
+        className="inline-flex items-center gap-1 rounded-sm px-1.5 py-1 text-xs text-primary hover:bg-muted"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (item.type === "folder")
+            void browser.folderStatus(item.folder, true);
+          else void browser.restoreFromTrash(item.row.rid);
+        }}
       >
-        {label}
-        {isActive ? (
-          dir === "asc" ? (
-            <ArrowUp className="size-3" />
-          ) : (
-            <ArrowDown className="size-3" />
-          )
-        ) : null}
+        <RotateCcw className="size-3.5" />
+        복원
       </button>
-    </th>
+    );
+  }
+  if (item.type === "folder" && canEdit(project) && props.onEditFolder)
+    return (
+      <button
+        type="button"
+        className="rounded-sm px-2 py-1 text-[11px] text-primary hover:bg-muted"
+        onClick={(e) => {
+          e.stopPropagation();
+          props.onEditFolder?.(item.folder);
+        }}
+        aria-label={entry.displayName + " 폴더 관리"}
+      >
+        관리
+      </button>
+    );
+  if (item.type === "project" && project?.role === "discoverer")
+    return (
+      <span className="rounded border px-1.5 py-0.5 text-[10px]">
+        목록만 공개
+      </span>
+    );
+  if (item.type !== "resource")
+    return <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />;
+  const row = item.row;
+  if (row.origin === "surface") return null;
+  return (
+    <button
+      type="button"
+      title={row.isFavorite ? "즐겨찾기 해제" : "즐겨찾기 추가"}
+      aria-label={row.isFavorite ? "즐겨찾기 해제" : "즐겨찾기 추가"}
+      disabled={busy}
+      className={cn(
+        "inline-flex items-center rounded p-1 hover:bg-muted",
+        row.isFavorite
+          ? "text-amber-600"
+          : "text-slate-300 hover:text-amber-600",
+      )}
+      onClick={(e) => {
+        e.stopPropagation();
+        void browser.toggleFavorite(row.rid);
+      }}
+    >
+      <Star className={cn("size-3.5", row.isFavorite && "fill-amber-400")} />
+    </button>
   );
 }
-
-function ResourceRowView({
-  row,
-  isSelected,
-  isEven,
-  isPending,
-  isTrashView,
-  onSelect,
-  onToggleFavorite,
-  onRestore,
-}: {
-  row: ResourceRow;
-  isSelected: boolean;
-  isEven: boolean;
-  isPending: boolean;
-  isTrashView: boolean;
-  onSelect: () => void;
-  onToggleFavorite: () => void;
-  onRestore: () => void;
-}) {
+function FileLine({ item, props }: { item: FileItem; props: TableProps }) {
+  const entry = display(item);
+  const project = props.browser.roles.get(projectOf(item) ?? "");
+  const selected = entry.rid === props.selected;
+  const disabled =
+    item.type === "project" && item.project.role === "discoverer";
+  const desc =
+    item.type === "folder"
+      ? "폴더"
+      : item.type === "project"
+        ? item.project.description
+        : item.row.origin === "surface"
+          ? "작업 공간 카탈로그"
+          : item.row.folderLabel;
+  const select = () => {
+    if (!disabled) props.onSelect(item);
+  };
+  const open = () => {
+    if (!disabled) props.onOpen(item);
+  };
   return (
     <tr
-      onClick={onSelect}
       className={cn(
-        "group cursor-pointer border-b border-border/50 last:border-b-0",
-        !isEven && "bg-muted/30",
-        isSelected ? "bg-accent hover:bg-accent" : "hover:bg-primary/5",
+        "group h-8 border-b text-[12px] hover:bg-slate-50",
+        selected && "bg-blue-50 hover:bg-blue-50",
+        !disabled && "cursor-pointer",
       )}
+      aria-selected={selected}
+      onClick={select}
+      onDoubleClick={(e) => {
+        if (!(e.target as Element).closest("button")) open();
+      }}
     >
-      <td className="h-8 px-3 align-middle whitespace-nowrap">
-        <span className="flex items-center gap-2">
-          <ResourceKindIcon kind={row.kind} />
-          <span className="max-w-[320px] truncate font-medium">{row.name}</span>
-        </span>
-      </td>
-      <td className="h-8 px-3 align-middle whitespace-nowrap text-muted-foreground">
-        {formatFriendlyDate(row.updatedAt)}
-      </td>
-      <td className="h-8 px-3 align-middle whitespace-nowrap">
-        <span className="flex items-center gap-1.5">
-          <StatusPill intent="neutral">
-            {RESOURCE_KIND_META[row.kind].label}
-          </StatusPill>
-          {row.status && row.status !== "active" ? (
-            <StatusPill intent={resourceStatusIntent(row.status)}>
-              {row.status}
-            </StatusPill>
-          ) : null}
-        </span>
-      </td>
-      <td className="h-8 px-2 align-middle text-center">
-        {isTrashView ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-6 px-2 text-[11px]"
-            disabled={isPending}
-            onClick={(event) => {
-              event.stopPropagation();
-              onRestore();
-            }}
-          >
-            <RotateCcw className="size-3" />
-            복원
-          </Button>
-        ) : (
-          <button
-            type="button"
-            aria-label={row.isFavorite ? "즐겨찾기 해제" : "즐겨찾기 추가"}
-            disabled={row.origin === "surface" || isPending}
-            title={
-              row.origin === "surface"
-                ? "카탈로그 동기화 후 사용할 수 있습니다"
-                : undefined
-            }
-            className={cn(
-              "inline-flex size-6 items-center justify-center rounded hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent",
-              !row.isFavorite && "opacity-0 group-hover:opacity-100",
-            )}
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggleFavorite();
-            }}
-          >
-            <Star
-              className={cn(
-                "size-3.5",
-                row.isFavorite
-                  ? "fill-warning text-warning"
-                  : "text-muted-foreground/50",
+      <td className="max-w-0 px-3 py-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <FileGlyph item={item} />
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <button
+                type="button"
+                className="min-w-0 truncate text-left font-medium hover:text-primary hover:underline disabled:text-muted-foreground"
+                title={entry.displayName}
+                disabled={disabled}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  select();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    open();
+                  }
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  open();
+                }}
+              >
+                {entry.displayName}
+              </button>
+              {isPinned(entry) && (
+                <Pin
+                  aria-label="고정됨"
+                  className="size-3 shrink-0 fill-current text-slate-500"
+                />
               )}
-            />
-          </button>
-        )}
+            </div>
+            {props.showProject && (
+              <p className="mt-0.5 truncate text-[10.5px] text-muted-foreground">
+                {item.type === "project"
+                  ? desc || "프로젝트"
+                  : [project?.displayName, desc].filter(Boolean).join(" / ")}
+              </p>
+            )}
+          </div>
+        </div>
+      </td>
+      <td className="hidden truncate px-2 text-[11px] text-muted-foreground sm:table-cell">
+        {typeOf(item)}
+      </td>
+      <td className="hidden px-2 text-[11.5px] whitespace-nowrap text-slate-600 md:table-cell">
+        <TimeLabel timestamp={entry.updatedAt} />
+      </td>
+      <td className="hidden max-w-0 px-2 lg:table-cell">
+        <div className="flex items-center gap-1 overflow-hidden">
+          {tagsOf(entry).map((t) => (
+            <span
+              key={t}
+              title={t}
+              className="max-w-32 truncate rounded-[2px] bg-[#edf1f5] px-1.5 py-0.5 text-[10px] text-slate-600"
+            >
+              {t}
+            </span>
+          ))}
+        </div>
+      </td>
+      {props.showProject && (
+        <td className="hidden max-w-0 truncate px-2 text-[11px] text-muted-foreground xl:table-cell">
+          {project?.displayName ?? "—"}
+        </td>
+      )}
+      <td className="px-2 text-right whitespace-nowrap">
+        <EndControls item={item} props={props} />
       </td>
     </tr>
+  );
+}
+export function ResourceTable(props: TableProps) {
+  const [order, setOrder] = useState<{
+    by: "displayName" | "updatedAt";
+    asc: boolean;
+  }>({ by: "displayName", asc: true });
+  const sorted = [...props.items].sort((a, b) => {
+    if (!props.showProject && a.type !== b.type)
+      return a.type === "folder" ? -1 : 1;
+    const left = display(a)[order.by] ?? "",
+      right = display(b)[order.by] ?? "";
+    const n =
+      order.by === "updatedAt"
+        ? (Date.parse(left) || 0) - (Date.parse(right) || 0)
+        : left.localeCompare(right, "ko", { numeric: true });
+    return order.asc ? n : -n;
+  });
+  const header = (key: typeof order.by, label: string) => (
+    <button
+      className="inline-flex items-center gap-1 hover:text-primary"
+      type="button"
+      onClick={() =>
+        setOrder({
+          by: key,
+          asc: key === order.by ? !order.asc : key === "displayName",
+        })
+      }
+    >
+      {label}
+      {key === order.by &&
+        (order.asc ? (
+          <ArrowUp className="size-3" />
+        ) : (
+          <ArrowDown className="size-3" />
+        ))}
+    </button>
+  );
+  return (
+    <div className="min-h-0 flex-1 overflow-auto rounded-[2px] border bg-white">
+      <table className="w-full table-fixed border-collapse text-left">
+        <thead className="sticky top-0 z-10 bg-[#fafbfd] text-[10.5px] font-medium text-slate-600 shadow-[0_1px_0_#d8dee5]">
+          <tr className="h-7">
+            <th className="px-3 font-semibold">
+              {header("displayName", "파일 이름")}
+            </th>
+            <th className="hidden w-[16%] px-2 font-semibold sm:table-cell">
+              유형
+            </th>
+            <th className="hidden w-[17%] px-2 font-semibold md:table-cell">
+              {header("updatedAt", "마지막 업데이트")}
+            </th>
+            <th className="hidden w-[16%] px-2 font-semibold lg:table-cell">
+              태그
+            </th>
+            {props.showProject && (
+              <th className="hidden w-[15%] px-2 font-semibold xl:table-cell">
+                프로젝트
+              </th>
+            )}
+            <th className="w-[78px]">
+              <span className="sr-only">작업</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((item) => (
+            <FileLine
+              item={item}
+              key={item.type + "-" + typeOf(item) + "-" + display(item).rid}
+              props={props}
+            />
+          ))}
+        </tbody>
+      </table>
+      {!sorted.length && (
+        <div className="p-10 text-center text-xs text-muted-foreground">
+          {props.isTrash
+            ? "휴지통이 비어 있습니다."
+            : "표시할 항목이 없습니다."}
+        </div>
+      )}
+    </div>
   );
 }

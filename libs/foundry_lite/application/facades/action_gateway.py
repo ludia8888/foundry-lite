@@ -8,6 +8,8 @@ from typing import BinaryIO
 from foundry_lite.application.action_types import (
     ActionApplyResponse,
     ActionBatchApplyResponse,
+    ActionBatchPreview,
+    ActionBatchSelection,
     ActionCatalogItem,
     ActionCatalogPage,
     ActionExecutionPlanResponse,
@@ -415,6 +417,18 @@ class ActionGateway:
     def revert(self, run_id: str, *, idempotency_key: str, ctx: RequestContext | None = None) -> dict[str, object]:
         return self._action.revert_action_run(run_id, idempotency_key=idempotency_key, ctx=ctx)
 
+    def preview_batch(
+        self,
+        action_api_name: str,
+        *,
+        object_type: str,
+        targets: Sequence[Mapping[str, object]],
+        params: Mapping[str, object],
+        ctx: RequestContext | None = None,
+    ) -> ActionBatchPreview:
+        selection = ActionBatchSelection(action_api_name, object_type, targets, params)
+        return self._action.preview_action_batch(selection, ctx or RequestContext())
+
     def apply_batch(
         self,
         action_api_name: str,
@@ -423,6 +437,7 @@ class ActionGateway:
         targets: Sequence[Mapping[str, object]],
         params: Mapping[str, object],
         idempotency_key: str,
+        expected_plan_hash: str | None = None,
         ctx: RequestContext | None = None,
     ) -> ActionBatchApplyResponse:
         """Apply one action to many targets of the target type atomically (all-or-nothing)."""
@@ -432,6 +447,7 @@ class ActionGateway:
             targets=targets,
             params=params,
             idempotency_key=idempotency_key,
+            expected_plan_hash=expected_plan_hash,
             ctx=ctx,
         )
 

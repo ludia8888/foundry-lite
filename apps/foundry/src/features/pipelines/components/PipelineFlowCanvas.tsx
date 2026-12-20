@@ -3,13 +3,22 @@ import {
   Panel,
   ReactFlow,
   SelectionMode,
+  useNodesInitialized,
+  useReactFlow,
+  useStore,
   type Connection,
   type EdgeChange,
   type NodeChange,
   type ReactFlowInstance,
 } from "@xyflow/react";
 import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 
 import type {
   NodePosition,
@@ -19,11 +28,8 @@ import type {
   PipelineValidationIssue,
   PositionsByNodeId,
 } from "../pipeline-model";
-import {
-  asText,
-  nodeDataOf,
-  outputArtifactKind,
-} from "../pipeline-model";
+import type { StepRequest } from "../connected-step";
+import { asText, nodeDataOf, outputArtifactKind } from "../pipeline-model";
 import {
   InsertTransformEdge,
   type PipelineFlowEdge,
@@ -31,6 +37,39 @@ import {
 import { PipelineNodeCard, type PipelineFlowNode } from "./PipelineNodeCard";
 
 import "@xyflow/react/dist/style.css";
+
+/** Keep the canvas center and zoom stable as the dock or inspector changes the visible area. */
+function PreserveCanvasCenter() {
+  const width = useStore((state) => state.width);
+  const height = useStore((state) => state.height);
+  const { getViewport, setViewport } = useReactFlow();
+  const previous = useRef<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!width || !height) return;
+    const before = previous.current;
+    previous.current = { width, height };
+    if (!before || (width === before.width && height === before.height)) return;
+    const { x, y, zoom } = getViewport();
+    void setViewport({
+      x: x + (width - before.width) / 2,
+      y: y + (height - before.height) / 2,
+      zoom,
+    });
+  }, [width, height, getViewport, setViewport]);
+  return null;
+}
+
+function FrameNewSteps({ count }: { count: number }) {
+  const previous = useRef(count);
+  const initialized = useNodesInitialized();
+  const { fitView } = useReactFlow();
+  useEffect(() => {
+    if (!initialized && count) return;
+    if (count > previous.current) void fitView({ padding: 0.18, maxZoom: 1 });
+    previous.current = count;
+  }, [count, initialized, fitView]);
+  return null;
+}
 
 const NODE_TYPES = { pipelineNode: PipelineNodeCard };
 const EDGE_TYPES = { insertEdge: InsertTransformEdge };
@@ -41,6 +80,7 @@ export type CanvasInteractionMode = "pan" | "select";
 export type CanvasFocusSignal = { nodeId: string; seq: number };
 
 interface PipelineFlowCanvasProps {
+  onChooseStep: (request: StepRequest) => void;
   graph: PipelineCanvasGraph;
   positions: PositionsByNodeId;
   selectedNodeIds: readonly string[];
@@ -57,6 +97,7 @@ interface PipelineFlowCanvasProps {
 
 /** 민무늬 #EEF1F4 캔버스 위 @xyflow 그래프. 노드/엣지는 워크벤치 doc에서 파생되는 controlled 구성. */
 export function PipelineFlowCanvas({
+  onChooseStep,
   graph,
   positions,
   selectedNodeIds,
@@ -87,9 +128,9 @@ export function PipelineFlowCanvas({
         type: "pipelineNode" as const,
         position: positions[node.id] ?? { x: 60, y: 60 },
         selected: selectedIdSet.has(node.id),
-        data: { node, errorCount: nodeIssues[node.id]?.length ?? 0 },
+        data: { node, errorCount: nodeIssues[node.id]?.length ?? 0, chooseStep: onChooseStep },
       })),
-    [graph.nodes, positions, selectedIdSet, nodeIssues],
+    [graph.nodes, positions, selectedIdSet, nodeIssues, onChooseStep],
   );
 
   const edges = useMemo<PipelineFlowEdge[]>(() => {
@@ -181,6 +222,9 @@ export function PipelineFlowCanvas({
       onNodesChange={handleNodesChange}
       onEdgesChange={handleEdgesChange}
       onConnect={handleConnect}
+      // Open the inspector on click. Reflow during pointerdown can move the
+      // card before pointerup and cause the pane to receive the release.
+      selectNodesOnDrag={false}
       onPaneClick={() => onChangeSelection([])}
       fitView
       fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
@@ -193,6 +237,8 @@ export function PipelineFlowCanvas({
       selectionMode={SelectionMode.Partial}
       proOptions={{ hideAttribution: true }}
     >
+      <PreserveCanvasCenter />
+      <FrameNewSteps count={nodes.length} />
       {/* 공식 캔버스 우하단 돋보기 줌 컨트롤 */}
       <Panel position="bottom-right" className="!m-2">
         <div className="flex flex-col overflow-hidden rounded-[2px] border border-[#AEB6C1] bg-white shadow-sm">

@@ -480,6 +480,7 @@ test("Document Intelligence previews a real long PDF with layout evidence and no
   );
   await page.getByRole("button", { name: "Promote exact profile" }).click();
   expect((await promotionResponse).ok()).toBe(true);
+  expect((await promotionResponse).request().headers()["idempotency-key"]).toBeTruthy();
   await expect(page.getByRole("status")).toContainText(
     "exact extraction + Use LLM profile",
   );
@@ -653,4 +654,66 @@ test("Document Intelligence previews a real long PDF with layout evidence and no
     outputSchema: promotedSemanticConfig.outputSchema,
   });
   expect(consoleErrors).toEqual([]);
+});
+
+test("Document Intelligence retries a saved extraction profile without creating a second edit", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const source = await seedCommittedReport(page, true);
+  const target = await seedPromotionTarget(page, source);
+  await page.goto("/document-intelligence");
+  await page.getByLabel("Media Set ref").fill(source.mediaSetRef);
+  await page
+    .getByLabel("Media item version ID")
+    .fill(source.mediaItemVersionId);
+  await expect(page.getByTitle("원본 PDF 1 페이지")).toHaveAttribute(
+    "src",
+    /^blob:/,
+  );
+  await page.getByRole("button", { name: "Run no-commit preview" }).click();
+  await expect(
+    page.getByText("SUCCEEDED", { exact: true }).first(),
+  ).toBeVisible({ timeout: 30000 });
+  await page.getByLabel("Promotion target").click();
+  await page
+    .getByRole("option", {
+      name: new RegExp(target.pipelineId + ".*Profile target"),
+    })
+    .click();
+  const endpoint = "**/api/pipelines/branches/" + target.branchId + "/graph";
+  const promote = page.getByRole("button", { name: "Promote exact profile" });
+  let key = "";
+  let graphFingerprint = "";
+  await page.route(
+    endpoint,
+    async (route) => {
+      key = route.request().headers()["idempotency-key"];
+      const accepted = await route.fetch();
+      expect(accepted.ok()).toBeTruthy();
+      graphFingerprint = (await accepted.json()).graphFingerprint;
+      await route.fulfill({
+        status: 503,
+        json: {
+          detail: {
+            message: "Interrupted profile response",
+            code: "SERVICE_UNAVAILABLE",
+          },
+        },
+      });
+    },
+    { times: 1 },
+  );
+  await promote.click();
+  await expect(page.getByText("Interrupted profile response")).toBeVisible();
+  const response = page.waitForResponse(endpoint);
+  await promote.click();
+  const retry = await response;
+  expect(retry.ok(), await retry.text()).toBeTruthy();
+  expect(key).toBeTruthy();
+  expect(retry.request().headers()["idempotency-key"]).toBe(key);
+  expect((await retry.json()).graphFingerprint).toBe(graphFingerprint);
+  await expect(page.getByRole("status")).toContainText(
+    "profile을 저장했습니다.",
+  );
 });

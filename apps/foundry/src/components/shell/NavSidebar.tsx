@@ -1,6 +1,7 @@
 import type { ResourceItem } from "@foundry-lite/sdk";
 import {
   Clock,
+  Box,
   FolderClosed,
   Gift,
   Grid3x3,
@@ -11,21 +12,33 @@ import {
   Star,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
-import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { DEMO_CONTEXT } from "@/lib/api";
+import { useBrowserSession } from "@/features/auth/BrowserAuthGate";
+import {
+  openApplications,
+  usePinnedApps,
+  manageFavorites,
+  objectRoute,
+} from "./application-pins";
+import { resourceRoute } from "./quicksearch-model";
 import { SCREENS, type ScreenDef } from "@/lib/screens";
 import { cn } from "@/lib/utils";
 
-import { getRecentVisits } from "@/components/shell/recent-visits";
+import { useRecentVisits } from "@/components/shell/recent-visits";
 import { NotificationsButton } from "@/components/shell/NotificationsButton";
 import { useShellResources } from "@/components/shell/use-shell-resources";
 
 const MAX_SIDEBAR_FAVORITES = 6;
-const MAX_SIDEBAR_RECENTS = 5;
+const MAX_SIDEBAR_RECENTS = 20;
 
 /** APPLICATIONS 타일 색 (Palantir 사이드바의 컬러 사각 아이콘 관례). */
 const APP_TILE_COLORS: Record<string, string> = {
@@ -85,12 +98,12 @@ function AppRow({
   onNavigate,
 }: {
   screen: ScreenDef;
-  onNavigate: (route: string) => void;
+  onNavigate: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={() => onNavigate(screen.route)}
+    <NavLink
+      to={screen.route}
+      onClick={() => onNavigate()}
       className="flex w-full items-center gap-2.5 rounded px-2 py-1.5 hover:bg-sidebar-accent"
     >
       <span
@@ -111,7 +124,7 @@ function AppRow({
           </span>
         ) : null}
       </span>
-    </button>
+    </NavLink>
   );
 }
 
@@ -143,7 +156,13 @@ export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
   const { favorites, isLoading, error, toggleFavorite } =
     useShellResources(isOpen);
   const [isRecentOpen, setIsRecentOpen] = useState(false);
-  const recentVisits = isOpen ? getRecentVisits() : [];
+  const recentVisits = useRecentVisits();
+  const { pins, objects, disabled, toggleObject, refresh } = usePinnedApps();
+  useEffect(() => {
+    if (isOpen) refresh();
+  }, [isOpen, refresh]);
+  const { context, displayName } = useBrowserSession();
+  const [panel, setPanel] = useState<"news" | "support" | null>(null);
 
   if (!isOpen) {
     return null;
@@ -154,16 +173,19 @@ export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
     navigate(route);
   };
 
-  const handleFutureItem = (name: string) => {
-    toast.info(`${name} — 백엔드 미지원 (예정)`);
-  };
-
-  const implementedApps = SCREENS.filter((screen) => screen.isImplemented);
+  const implementedApps = pins.length
+    ? pins
+    : SCREENS.filter((screen) => screen.isImplemented && screen.isPinnedToRail);
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+    <aside className="flex w-64 max-w-[calc(100vw-48px)] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="flex h-11 items-center justify-between px-3">
-        <span className="text-[13px] font-semibold">Foundry</span>
+        <span className="flex items-center gap-2 text-sm font-semibold">
+          <span className="grid size-6 place-items-center rounded-sm bg-cyan-900 text-cyan-200">
+            <Box size={16} />
+          </span>
+          Foundry
+        </span>
         <button
           type="button"
           onClick={onClose}
@@ -194,7 +216,7 @@ export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
           <SidebarRow
             icon={<Gift className="size-4" />}
             label="What's New"
-            onClick={() => handleFutureItem("What's New")}
+            onClick={() => setPanel("news")}
           />
         </div>
 
@@ -238,17 +260,17 @@ export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
           <SidebarRow
             icon={<Grid3x3 className="size-4" />}
             label="Applications"
-            onClick={() => handleNavigate("/")}
+            onClick={openApplications}
           />
         </div>
 
         <div className="border-b border-sidebar-border pb-2.5">
           <SectionLabel
-            label="Applications"
+            label={pins.length ? "고정한 앱" : "Applications"}
             action={
               <button
                 type="button"
-                onClick={() => handleNavigate("/")}
+                onClick={openApplications}
                 className="text-[11px] text-sidebar-foreground/55 hover:text-sidebar-foreground"
               >
                 View all
@@ -257,17 +279,24 @@ export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
           />
           <div className="space-y-0.5">
             {implementedApps.map((screen) => (
-              <AppRow
-                key={screen.id}
-                screen={screen}
-                onNavigate={handleNavigate}
-              />
+              <AppRow key={screen.id} screen={screen} onNavigate={onClose} />
             ))}
           </div>
         </div>
 
         <div className="border-b border-sidebar-border pb-2.5">
-          <SectionLabel label="Files" />
+          <SectionLabel
+            label="Files"
+            action={
+              <button
+                type="button"
+                onClick={manageFavorites}
+                className="text-[11px] text-sidebar-foreground/70 hover:text-white"
+              >
+                즐겨찾기 관리
+              </button>
+            }
+          />
           {error ? (
             <p className="px-2 py-1 text-[11px] text-destructive">
               즐겨찾기를 불러오지 못했습니다.
@@ -286,7 +315,7 @@ export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
                 <FavoriteRow
                   key={resource.rid}
                   resource={resource}
-                  onNavigate={handleNavigate}
+                  onNavigate={onClose}
                   onToggleFavorite={(rid) => void toggleFavorite(rid)}
                 />
               ))}
@@ -294,6 +323,47 @@ export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
           )}
         </div>
 
+        {objects.length > 0 ? (
+          <div className="border-b border-sidebar-border pb-2">
+            <SectionLabel
+              label="객체"
+              action={
+                objects.length > 6 ? (
+                  <button className="text-xs" onClick={manageFavorites}>
+                    모두 보기
+                  </button>
+                ) : null
+              }
+            />
+            {objects.slice(0, 6).map((ref) => (
+              <div
+                key={objectRoute(ref)}
+                className="flex items-center rounded px-2 text-xs hover:bg-sidebar-accent"
+              >
+                <NavLink
+                  to={objectRoute(ref)}
+                  className="flex min-w-0 flex-1 items-center gap-2 py-1.5"
+                  onClick={onClose}
+                >
+                  <Box size={15} className="shrink-0 text-sky-300" />
+                  <span className="truncate">{ref.objectId}</span>
+                  <span className="ml-auto truncate text-[10px] text-sidebar-foreground/60">
+                    {ref.objectType}
+                  </span>
+                </NavLink>
+                <button
+                  type="button"
+                  className="ml-2"
+                  aria-label={ref.objectId + " 즐겨찾기 해제"}
+                  disabled={disabled}
+                  onClick={() => void toggleObject(ref)}
+                >
+                  <Star className="size-3 fill-warning text-warning" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <div className="space-y-0.5">
           <SidebarRow
             icon={<Sparkles className="size-4" />}
@@ -304,25 +374,73 @@ export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
           <SidebarRow
             icon={<HelpCircle className="size-4" />}
             label="Support"
-            onClick={() => handleFutureItem("Support")}
+            onClick={() => setPanel("support")}
           />
         </div>
       </div>
       <div className="flex items-center gap-2 border-t border-sidebar-border px-3 py-2.5">
         <Avatar className="size-6">
           <AvatarFallback className="bg-sidebar-primary text-[10px] text-sidebar-primary-foreground">
-            {DEMO_CONTEXT.userId?.slice(0, 2).toUpperCase()}
+            {(displayName ?? context.userId ?? "나").slice(0, 2).toUpperCase()}
           </AvatarFallback>
         </Avatar>
         <div className="min-w-0">
           <div className="truncate text-[11px] font-medium">
-            {DEMO_CONTEXT.userId}
+            {displayName ?? context.userId ?? "내 계정"}
           </div>
           <div className="truncate text-[10px] text-sidebar-foreground/50">
-            {DEMO_CONTEXT.tenantId} · {DEMO_CONTEXT.roles?.join(", ")}
+            {[context.tenantId, context.roles?.join(", ")]
+              .filter(Boolean)
+              .join(" · ") || "로그인됨"}
           </div>
         </div>
       </div>
+      <Dialog
+        open={!!panel}
+        onOpenChange={(open) => {
+          if (!open) setPanel(null);
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>
+            {panel === "news" ? "새로운 기능" : "탐색 도움말"}
+          </DialogTitle>
+          <DialogDescription>
+            {panel === "news"
+              ? "이 버전의 Foundry-lite에서 사용할 수 있는 기능입니다."
+              : "Mac에서는 ⌘, Windows와 Linux에서는 Ctrl 키를 사용하세요."}
+          </DialogDescription>
+          {panel === "news" ? (
+            <div className="space-y-3 text-sm">
+              <button
+                className="block text-primary hover:underline"
+                onClick={() => handleNavigate("/datasets")}
+              >
+                데이터셋의 과거 버전을 열고 컬럼별 통계 비교하기
+              </button>
+              <button
+                className="block text-primary hover:underline"
+                onClick={() => handleNavigate("/objects")}
+              >
+                두 객체 집합을 비교하고 연결된 객체 찾기
+              </button>
+            </div>
+          ) : (
+            <dl className="grid grid-cols-[100px_1fr] gap-3 text-sm">
+              <dt>⌘ / Ctrl + O</dt>
+              <dd>왼쪽 메뉴 열기 및 닫기</dd>
+              <dt>⌘ / Ctrl + J</dt>
+              <dd>빠른 검색 시작</dd>
+              <dt>Enter</dt>
+              <dd>전체 검색 결과 보기</dd>
+              <dt>↑ ↓ + Enter</dt>
+              <dd>선택한 항목 열기</dd>
+              <dt>Esc</dt>
+              <dd>검색 또는 메뉴 닫기</dd>
+            </dl>
+          )}
+        </DialogContent>
+      </Dialog>
     </aside>
   );
 }
@@ -333,21 +451,21 @@ function FavoriteRow({
   onToggleFavorite,
 }: {
   resource: ResourceItem;
-  onNavigate: (route: string) => void;
+  onNavigate: () => void;
   onToggleFavorite: (rid: string) => void;
 }) {
   return (
     <div className="group flex items-center gap-2 rounded px-2 py-1.5 text-xs text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-foreground">
-      <button
-        type="button"
-        onClick={() => onNavigate(resource.operationsPath ?? "/projects")}
+      <NavLink
+        to={resourceRoute(resource)}
+        onClick={onNavigate}
         className="flex min-w-0 flex-1 items-center gap-2 text-left"
       >
         <span className="min-w-0 flex-1 truncate">{resource.displayName}</span>
         <span className="shrink-0 font-mono text-[10px] text-sidebar-foreground/40">
           {resource.resourceType}
         </span>
-      </button>
+      </NavLink>
       <button
         type="button"
         aria-label={`${resource.displayName} 즐겨찾기 해제`}

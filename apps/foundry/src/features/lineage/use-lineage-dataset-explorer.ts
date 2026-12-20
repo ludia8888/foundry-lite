@@ -13,61 +13,74 @@ interface LineageDatasetExplorerSelection {
   namespace: string | null;
   name: string | null;
   previewLimit: number;
+  version?: string;
+  includePreview: boolean;
+  includeHealth: boolean;
 }
 
-/**
- * createDatasetExplorerRecipe + foundryLiteDatasetExplorerView 조합.
- * SDK의 useFoundryLiteDatasetExplorer(useFoundryLiteQuery 기반)는 StrictMode에서
- * 결과 반영이 막히는 문제가 있어 StrictMode-safe 로컬 프리미티브로 대체한다.
- */
+/** Only fetch the selected dock, pinned to the exact graph head. Health is dataset-wide. */
 export function useLineageDatasetExplorer(
   selection: LineageDatasetExplorerSelection,
 ): FoundryLiteDatasetExplorerState {
   const client = useFoundryLiteClient();
   const recipe = useMemo(() => createDatasetExplorerRecipe(client), [client]);
-  const { namespace, name, previewLimit } = selection;
+  const {
+    namespace,
+    name,
+    previewLimit,
+    version,
+    includePreview,
+    includeHealth,
+  } = selection;
 
   const load =
     useCallback(async (): Promise<FoundryLiteDatasetExplorerData> => {
-      if (!namespace || !name) {
-        return {
-          datasets: await recipe.listDatasets(),
-          versions: [],
-          inspection: null,
-          previewRows: [],
-          qualitySummary: null,
-          lineage: [],
-        };
-      }
-      const datasetSelection = { namespace, name, previewLimit };
-      const [
-        datasets,
-        versions,
-        inspection,
-        previewRows,
-        qualitySummary,
-        lineage,
-      ] = await Promise.all([
-        recipe.listDatasets(),
-        recipe.listVersions(datasetSelection),
-        recipe.inspect(datasetSelection),
-        recipe.preview(datasetSelection),
-        recipe.qualitySummary(datasetSelection),
-        recipe.lineage(datasetSelection),
+      if (!namespace || !name || !version)
+        throw new Error("데이터셋 버전이 필요합니다.");
+      const selected = { namespace, name, previewLimit, version };
+      const [inspection, previewRows, qualitySummary] = await Promise.all([
+        includePreview ? recipe.inspect(selected) : null,
+        includePreview ? recipe.preview(selected) : [],
+        includeHealth ? recipe.qualitySummary(selected) : null,
       ]);
       return {
-        datasets,
-        versions,
+        datasets: [],
+        versions: [],
+        lineage: [],
         inspection,
         previewRows,
         qualitySummary,
-        lineage,
       };
-    }, [recipe, namespace, name, previewLimit]);
+    }, [
+      recipe,
+      namespace,
+      name,
+      version,
+      previewLimit,
+      includePreview,
+      includeHealth,
+    ]);
 
   const query = useLineageQuery<FoundryLiteDatasetExplorerData>(
-    ["lineage", "dataset-explorer", namespace, name, previewLimit],
+    [
+      "lineage",
+      "dataset-explorer",
+      namespace,
+      name,
+      version,
+      previewLimit,
+      includePreview,
+      includeHealth,
+    ],
     load,
+    {
+      enabled: !!(
+        namespace &&
+        name &&
+        version &&
+        (includePreview || includeHealth)
+      ),
+    },
   );
   const view = useMemo(
     () =>
@@ -75,8 +88,9 @@ export function useLineageDatasetExplorer(
         namespace,
         name,
         previewLimit,
+        version,
       }),
-    [query.data, namespace, name, previewLimit],
+    [query.data, namespace, name, previewLimit, version],
   );
   return { ...query, ...view };
 }

@@ -105,6 +105,9 @@ def _upsert_dataset_resource(
     folder_id: str | None,
     display_name: str,
 ) -> dict[str, Any]:
+    repo.lock_source(
+        transaction=transaction, tenant_id=ctx.tenant_id, source_surface="dataset", source_ref="raw.orders"
+    )
     return repo.upsert_resource(
         transaction=transaction,
         record=resource_record(
@@ -144,6 +147,19 @@ def _write_favorite_and_idempotency(
         response_payload={"resource": {"rid": rid}},
         now=_NOW,
     )
+    repo.store_idempotency_record(
+        transaction=transaction,
+        tenant_id="second-tenant",
+        scope="resources.register",
+        idempotency_key="resource-key",
+        request_hash="hash-b",
+        response_payload={"resource": {"rid": "second-rid"}},
+        now=_NOW,
+    )
+    other = repo.idempotency_record(
+        transaction=transaction, tenant_id="second-tenant", scope="resources.register", idempotency_key="resource-key"
+    )
+    assert other is not None and other["request_hash"] == "hash-b"
 
 
 def _read_catalog(repo: SqlAlchemyResourceCatalogRepository, transaction: Any, project_id: str) -> dict[str, Any]:
@@ -187,6 +203,37 @@ def _assert_catalog(seed: dict[str, Any], read: dict[str, Any]) -> None:
     assert read["otherTenantResources"] == []
 
 
+def _check_project_operations(repo: SqlAlchemyResourceCatalogRepository, tx: Any, seed: dict[str, Any]) -> None:
+    project_id = seed["project"]["id"]
+    opts = {"transaction": tx, "tenant_id": _TENANT}
+    repo.lock_project(**opts, project_id=project_id)
+    assert repo.list_project_tree(**opts, project_ids=[project_id], include_trashed=True) == [seed["folder"]]
+    assert repo.list_project_tree(**opts, project_ids=[], include_trashed=False) == []
+    assert repo.list_member_grants(**opts, actor_user_id="nobody", roles=[]) == []
+    grants = repo.list_member_grants(**opts, actor_user_id="nobody", roles=["analyst"])
+    assert grants == [seed["updatedGrant"]]
+    args = {"transaction": tx, "tenant_id": "other", "project_id": project_id}
+    assert repo.update_project(**args, values={"display_name": "wrong"}) is None
+    assert not repo.delete_project_grant(**args, grant_id=grants[0]["id"])
+    row = repo.update_project(**opts, project_id=project_id, values={"description": "Planning"})
+    assert row and row["display_name"] == "Operations" and row["description"] == "Planning"
+    assert repo.delete_project_grant(**opts, project_id=project_id, grant_id=grants[0]["id"])
+    assert not repo.list_project_grants(**opts, project_id=project_id)
+
+
+def _check_command_cas(repo: SqlAlchemyResourceCatalogRepository, tx: Any) -> None:
+    key = {"tenant_id": "second-tenant", "scope": "resources.register", "idempotency_key": "resource-key"}
+    record = repo.idempotency_record(transaction=tx, **key)
+    assert record is not None
+    opts = {"transaction": tx, "response_payload": {"status": "done"}, "now": "2026-07-05T00:00:01Z"}
+    assert not repo.update_idempotency_response(record={**record, "tenant_id": _TENANT}, **opts)
+    assert not repo.update_idempotency_response(record={**record, "request_hash": "changed"}, **opts)
+    assert repo.update_idempotency_response(record=record, **opts)
+    assert not repo.update_idempotency_response(record=record, **opts)
+    current = repo.idempotency_record(transaction=tx, **key)
+    assert current is not None and current["response_payload"] == {"status": "done"}
+
+
 def _assert_resource_catalog_round_trip(engine: Engine) -> None:
     repo = SqlAlchemyResourceCatalogRepository(engine)
     ctx = RequestContext(tenant_id=_TENANT, actor_user_id="owner-a", roles=("admin",))
@@ -206,6 +253,9 @@ def _assert_resource_catalog_round_trip(engine: Engine) -> None:
         "stableRid": resource["rid"],
     }
     _assert_catalog(seed, read)
+    with _txn(engine) as tx:
+        _check_project_operations(repo, tx, seed)
+        _check_command_cas(repo, tx)
 
 
 def test_resource_catalog_repository_round_trip_sqlite() -> None:

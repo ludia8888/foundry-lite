@@ -23,6 +23,7 @@ from foundry_lite.application.ports import (
     StreamEvent,
     TabularRow,
 )
+from foundry_lite.application.ports.compute_adapter import DatasetExplorationQuery, DatasetExplorationResult
 from foundry_lite.application.primitives import CommitResult
 from foundry_lite.application.services.dataset_service import DatasetServices
 from foundry_lite.domain.context import RequestContext
@@ -114,6 +115,18 @@ class DatasetWorkspace:
             limit=limit,
             version=version,
             partition_filter=partition_filter,
+        )
+
+    def explore(
+        self,
+        dataset_ref: str,
+        query: DatasetExplorationQuery,
+        *,
+        ctx: RequestContext | None = None,
+        version: str = "latest",
+    ) -> DatasetExplorationResult:
+        return self._datasets.registry.query_dataset_preview(
+            dataset_ref, query, ctx=ctx or RequestContext(), version=version
         )
 
     def aggregate(

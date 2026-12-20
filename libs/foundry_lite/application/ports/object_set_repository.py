@@ -37,6 +37,20 @@ class ObjectSetObjectTypeRow(TypedDict):
     config: Mapping[str, object]
 
 
+class ObjectSetSummary(TypedDict):
+    id: str
+    name: str
+    objectType: str
+    setType: str
+    accessScope: str
+    lifecycle: str
+    createdAt: str
+
+
+class ObjectSetSummaries(TypedDict):
+    items: list[ObjectSetSummary]
+
+
 class ObjectSetPayload(TypedDict):
     id: str
     name: str
@@ -73,6 +87,10 @@ class ObjectSetRecord:
 
 class ObjectSetRepository(Protocol):
     """DB boundary for object set rows and supporting object membership reads."""
+
+    def lock_create(self, *, transaction: TransactionContext, tenant_id: str, key: str) -> None:
+        """Serialize writers for one tenant and object set creation key."""
+        ...
 
     def create_object_set(self, *, transaction: TransactionContext, record: ObjectSetRecord) -> None:
         """Persist a new object set."""

@@ -1,3 +1,5 @@
+import { arrangeColumns } from "./pipeline-layout.ts";
+import { joinedColumns } from "./join-columns.ts";
 import type {
   PipelineEdge,
   PipelineGraph,
@@ -169,6 +171,8 @@ export const NODE_TYPE_META: Record<PipelineCanvasNodeType, NodeTypeMeta> = {
     "text-[#A48BE8]",
     true,
   ),
+  filter: transformMeta("행 필터", "필터"),
+  split: nodeMeta("조건으로 분기", "분기", "bg-[#238551] text-white", "bg-[#E6F6ED]", "text-[#238551]", true),
   select_cast: nodeMeta(
     "컬럼 선택/캐스트",
     "선택/캐스트",
@@ -245,6 +249,8 @@ const DESCRIPTOR_BY_LEGACY_TYPE: Record<PipelineNodeType, string> = {
   python: "transform.python",
   join: "transform.join",
   union: "transform.union",
+  filter: "transform.filter",
+  split: "transform.split",
   select_cast: "transform.select_cast",
   output_dataset: "output.dataset",
 };
@@ -259,6 +265,8 @@ const CANVAS_TYPE_BY_DESCRIPTOR: Record<string, PipelineCanvasNodeType> = {
   "transform.python": "python",
   "transform.join": "join",
   "transform.union": "union",
+  "transform.filter": "filter",
+  "transform.split": "split",
   "transform.select_cast": "select_cast",
   "transform.document_extract": "document_extract",
   "transform.chunk": "chunk",
@@ -300,6 +308,8 @@ const LEGACY_PORTS: Record<
   "transform.python": { inputs: ["inputs"], outputs: ["dataset"] },
   "transform.join": { inputs: ["left", "right"], outputs: ["dataset"] },
   "transform.union": { inputs: ["inputs"], outputs: ["dataset"] },
+  "transform.filter": { inputs: ["input"], outputs: ["dataset"] },
+  "transform.split": { inputs: ["input"], outputs: ["true", "false"] },
   "transform.select_cast": { inputs: ["input"], outputs: ["dataset"] },
   "transform.document_extract": { inputs: ["media"], outputs: ["content"] },
   "transform.chunk": { inputs: ["content"], outputs: ["content"] },
@@ -348,6 +358,8 @@ const EXECUTION_FIELDS_BY_NODE_TYPE: Record<
     "rightNodeId",
   ],
   union: ["outputDatasetRef"],
+  filter: ["outputDatasetRef", "conditions", "match"],
+  split: ["outputDatasetRef", "conditions", "match"],
   select_cast: ["outputDatasetRef", "columns"],
   document_extract: [
     "processorId",
@@ -676,25 +688,10 @@ export function withLayoutPositions(
   };
 }
 
-const COLUMN_GAP = 280;
-const ROW_GAP = 130;
-
 export function autoLayoutPositions(
   graph: PipelineCanvasGraph,
 ): PositionsByNodeId {
-  const depthByNodeId = nodeDepths(graph);
-  const rowsUsedByDepth: Record<number, number> = {};
-  const positions: PositionsByNodeId = {};
-  for (const node of graph.nodes) {
-    const depth = depthByNodeId[node.id] ?? 0;
-    const row = rowsUsedByDepth[depth] ?? 0;
-    rowsUsedByDepth[depth] = row + 1;
-    positions[node.id] = {
-      x: 40 + depth * COLUMN_GAP,
-      y: 40 + row * ROW_GAP + (depth % 2) * 32,
-    };
-  }
-  return positions;
+  return arrangeColumns(graph, nodeDepths(graph));
 }
 
 export function topologicalNodeIds(graph: PipelineCanvasGraph): string[] {
@@ -1445,7 +1442,8 @@ function derivedSchemaFor(
 ): PipelineSchemaColumn[] {
   const configured = configuredSchema(nodeDataOf(node).schema);
   if (node.type === "dataset") return configured;
-  if (node.type === "join") return mergeColumns(inputSchemas);
+  if (node.type === "join")
+    return joinedColumns(inputSchemas, nodeDataOf(node));
   if (node.type === "select_cast") {
     const columns = selectCastColumnsOf(node);
     return columns.length > 0
@@ -1519,6 +1517,8 @@ function defaultDescriptorConfig(
       joinType: "inner",
     },
     "transform.union": { outputDatasetRef: outputRef },
+    "transform.filter": { outputDatasetRef: outputRef, match: "all", conditions: [] },
+    "transform.split": { outputDatasetRef: outputRef, match: "all", conditions: [] },
     "transform.select_cast": { outputDatasetRef: outputRef, columns: [] },
     "source.media_set": {
       mediaSetRef: "media.pipeline_input",
@@ -1915,6 +1915,8 @@ function descriptorLabel(descriptorId: string): string {
     "transform.python": "Python",
     "transform.join": "Join",
     "transform.union": "Union",
+    "transform.filter": "Filter",
+    "transform.split": "Split on condition",
     "transform.select_cast": "Select / Cast",
     "transform.document_extract": "Document extract",
     "transform.chunk": "Chunk content",

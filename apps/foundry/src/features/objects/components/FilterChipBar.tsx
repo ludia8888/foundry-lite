@@ -1,15 +1,8 @@
 import type { FoundryLiteOntologyObjectView } from "@foundry-lite/sdk/react";
-import {
-  ChevronRight,
-  CircleHelp,
-  Link2,
-  Plus,
-  Search,
-  Users,
-  X,
-} from "lucide-react";
-import { useState } from "react";
+import { ChevronRight, CircleHelp, Link2, Plus, Search, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
+import { propertySearch } from "../lib/exploration-filters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -28,6 +21,7 @@ import { cn } from "@/lib/utils";
 
 import {
   createPillId,
+  isNumericDataType,
   FILTER_OPS,
   objectTypeIconClass,
   pillLabelParts,
@@ -37,6 +31,11 @@ import {
 } from "../lib/explorer-model";
 
 interface FilterChipBarProps {
+  share: ReactNode;
+  detailVisible: boolean;
+  savedName?: string;
+  onClearScope: () => void;
+  onHome: () => void;
   objectView: FoundryLiteOntologyObjectView | null;
   explorationName: string;
   linkOrigin: LinkOrigin | null;
@@ -48,6 +47,7 @@ interface FilterChipBarProps {
   onClearAll: () => void;
   onApplySearch: (text: string) => void;
   onOpenOrigin: (typeName: string) => void;
+  canSave: boolean;
   onOpenSaveObjectSet: () => void;
 }
 
@@ -60,13 +60,17 @@ function AddFilterPopover({
   const [op, setOp] = useState<FilterOp>("eq");
   const [value, setValue] = useState("");
   const properties = objectView?.properties ?? [];
-  const canAdd = property.length > 0 && value.length > 0;
+  const dataType =
+    properties.find((p) => p.apiName === property)?.dataType ?? "string";
+  const canAdd =
+    property.length > 0 &&
+    value.trim().length > 0 &&
+    (dataType !== "boolean" || ["true", "false"].includes(value)) &&
+    (!isNumericDataType(dataType) || Number.isFinite(Number(value)));
 
   const handleAdd = () => {
     if (!canAdd) return;
-    const dataType =
-      properties.find((candidate) => candidate.apiName === property)
-        ?.dataType ?? "string";
+
     onAddPill({ id: createPillId(), property, op, value, dataType });
     setValue("");
     setIsOpen(false);
@@ -85,7 +89,14 @@ function AddFilterPopover({
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64 space-y-2 p-3">
         <div className="section-label">필터 조건</div>
-        <Select value={property} onValueChange={setProperty}>
+        <Select
+          value={property}
+          onValueChange={(v) => {
+            setProperty(v);
+            setOp("eq");
+            setValue("");
+          }}
+        >
           <SelectTrigger size="sm" className="w-full">
             <SelectValue placeholder="속성 선택" />
           </SelectTrigger>
@@ -105,7 +116,15 @@ function AddFilterPopover({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {FILTER_OPS.map((candidate) => (
+            {FILTER_OPS.filter(
+              (candidate) =>
+                candidate.op === "eq" ||
+                (dataType === "boolean"
+                  ? false
+                  : candidate.op === "contains"
+                    ? !isNumericDataType(dataType)
+                    : true),
+            ).map((candidate) => (
               <SelectItem key={candidate.op} value={candidate.op}>
                 {candidate.label}
               </SelectItem>
@@ -114,7 +133,7 @@ function AddFilterPopover({
         </Select>
         <Input
           className="h-8 text-xs"
-          placeholder="비교 값"
+          placeholder={dataType === "boolean" ? "true 또는 false" : "비교 값"}
           value={value}
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
@@ -165,6 +184,11 @@ function FilterPillChip({
 export function FilterChipBar({
   objectView,
   explorationName,
+  share,
+  detailVisible,
+  savedName,
+  onClearScope,
+  onHome,
   linkOrigin,
   originView,
   pills,
@@ -174,23 +198,31 @@ export function FilterChipBar({
   onClearAll,
   onApplySearch,
   onOpenOrigin,
+  canSave,
   onOpenSaveObjectSet,
 }: FilterChipBarProps) {
   const [searchDraft, setSearchDraft] = useState("");
   const hasConditions = pills.length > 0 || appliedSearch.length > 0;
 
   return (
-    <div className="flex h-14 shrink-0 items-center gap-3 border-b border-[#d5dce1] bg-white px-3">
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-2 border-b border-[#d5dce1] bg-white px-2 max-md:flex-wrap max-md:py-2 md:h-14 md:gap-3 md:px-3",
+        detailVisible && "max-md:hidden",
+      )}
+    >
       <button
         type="button"
         aria-label="Object Explorer 홈"
-        className="flex size-9 shrink-0 items-center justify-center rounded bg-[#ece9fb] hover:bg-[#e0dbf7]"
+        onClick={onHome}
+        title="새 탐색으로 돌아가기"
+        className="hidden size-9 shrink-0 items-center justify-center rounded bg-[#ece9fb] md:flex hover:bg-[#e0dbf7]"
       >
         <Search className="size-4.5 text-[#7961db]" />
       </button>
-      <span className="h-9 w-px shrink-0 bg-[#e4e9ed]" />
+      <span className="hidden h-9 w-px shrink-0 bg-[#e4e9ed] md:block" />
       {objectView ? (
-        <div className="flex min-w-0 shrink-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5 max-md:flex-1 md:shrink-0">
           <span
             className={cn(
               "flex size-9 shrink-0 items-center justify-center rounded text-[15px] font-bold text-white",
@@ -209,7 +241,18 @@ export function FilterChipBar({
           </span>
         </div>
       ) : null}
-      <div className="flex h-10 min-w-0 flex-1 items-center gap-1.5 overflow-x-auto rounded border border-[#d3d8de] bg-[#f6f8fa] px-2">
+      <div className="flex h-10 min-w-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap max-md:order-last max-md:basis-full md:flex-1 rounded border border-[#d3d8de] bg-[#f6f8fa] px-2">
+        {savedName && (
+          <button
+            type="button"
+            onClick={onClearScope}
+            title="저장한 목록 해제"
+            className="flex h-7 shrink-0 items-center gap-1.5 rounded bg-[#dbeafb] px-2 text-xs font-semibold text-[#215db0]"
+          >
+            {savedName}
+            <X size={12} />
+          </button>
+        )}
         {pills.map((pill) => (
           <FilterPillChip
             key={pill.id}
@@ -257,11 +300,24 @@ export function FilterChipBar({
         <AddFilterPopover objectView={objectView} onAddPill={onAddPill} />
         <Input
           className="h-8 min-w-44 flex-1 rounded-none border-none bg-transparent px-1.5 text-[13px] shadow-none placeholder:text-[#8b98a6] focus-visible:ring-0 dark:bg-transparent"
-          placeholder="속성을 검색해 차트나 필터 추가..."
+          aria-label="객체 검색"
+          disabled={!objectView || !propertySearch(objectView).length}
+          placeholder={
+            objectView && propertySearch(objectView).length
+              ? "이름이나 ID로 검색 후 Enter"
+              : "필터 추가로 검색"
+          }
+          title={
+            objectView
+              ? propertySearch(objectView)
+                  .map((p) => p.displayName)
+                  .join(", ")
+              : undefined
+          }
           value={searchDraft}
           onChange={(event) => setSearchDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
             onApplySearch(searchDraft.trim());
             setSearchDraft("");
           }}
@@ -275,24 +331,29 @@ export function FilterChipBar({
             모두 지우기
           </button>
         ) : null}
-        <CircleHelp
-          className="size-4 shrink-0 text-[#5f6b7c]"
-          aria-label="필터 도움말"
-        />
+        <Popover>
+          <PopoverTrigger asChild>
+            <button type="button" aria-label="필터 도움말">
+              <CircleHelp className="size-4 text-[#5f6b7c]" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent className="space-y-2 text-xs leading-5">
+            <p>
+              검색어를 입력하고 Enter를 누르세요. 두 개 이상의 조건을 추가하면
+              모두 만족하는 결과만 표시합니다.
+            </p>
+            <p>
+              막대를 선택하면 해당 값으로 좁힙니다. 비교를 시작한 뒤에 추가한
+              조건은 두 집합에 함께 적용됩니다.
+            </p>
+          </PopoverContent>
+        </Popover>
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        {share}
         <button
           type="button"
-          disabled
-          title="공유 · 준비 중"
-          className="flex h-8 items-center gap-1.5 px-1.5 text-[13px] font-medium text-[#404854] disabled:cursor-not-allowed"
-        >
-          <Users className="size-4" />
-          공유
-        </button>
-        <button
-          type="button"
-          disabled={!objectView}
+          disabled={!objectView || !canSave}
           className="h-8 rounded bg-[#2d72d2] px-4 text-[13px] font-semibold text-white hover:bg-[#215db0] disabled:bg-[#9bbddb]"
           onClick={onOpenSaveObjectSet}
         >

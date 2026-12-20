@@ -7,6 +7,7 @@ from typing import Protocol, cast
 
 from foundry_lite.application.ports import ObjectSetRepository, ObjectTypeRow, TransactionContext
 from foundry_lite.application.query_filters import FILTER_OPERATIONS, validate_filter_ast
+from foundry_lite.application.services.object_store.row_policies import row_policy_scope, row_visible
 from foundry_lite.application.services.object_store.set_members import search_around_next_object_type
 from foundry_lite.application.services.object_store.set_protocols import SetOntologyLookup
 from foundry_lite.application.services.object_store.set_search_around import SearchAroundHops, search_around_parts
@@ -77,7 +78,7 @@ def validate_object_set_definition(
 ) -> None:
     definition = normalized["definition"]
     if "ids" in definition:
-        _validate_static_ids(conn, ctx, object_type, definition["ids"], object_set_repository)
+        _validate_static_ids(conn, ctx, object_type, definition["ids"], object_set_repository, ontology_service)
         return
     if "filter" in definition:
         _validate_dynamic_filter(
@@ -145,22 +146,37 @@ def _search_around_result_type(
     return result_type
 
 
+def _requested_ids(object_ids: object) -> list[str]:
+    if not isinstance(object_ids, list) or not all(isinstance(item, str) and item for item in object_ids):
+        raise ValidationFailed("static object set ids must be non-empty strings")
+    return cast(list[str], object_ids)
+
+
 def _validate_static_ids(
     conn: TransactionContext,
     ctx: RequestContext,
     object_type: ObjectTypeRow,
     object_ids: object,
     object_set_repository: ObjectSetRepository,
+    ontology: SetOntologyLookup,
 ) -> None:
-    if not isinstance(object_ids, list) or not all(isinstance(item, str) and item for item in object_ids):
-        raise ValidationFailed("static object set ids must be non-empty strings")
-    requested_ids = cast(list[str], object_ids)
-    existing = object_set_repository.active_object_ids(
-        transaction=conn,
-        tenant_id=ctx.tenant_id,
-        object_type_api_name=object_type["api_name"],
-        object_ids=requested_ids,
-    )
+    requested_ids = _requested_ids(object_ids)
+    scope = row_policy_scope(object_type, ctx.roles, ontology._properties_for_object_type(conn, object_type["id"]))
+    if scope.is_unrestricted:
+        existing = object_set_repository.active_object_ids(
+            transaction=conn,
+            tenant_id=ctx.tenant_id,
+            object_type_api_name=object_type["api_name"],
+            object_ids=requested_ids,
+        )
+    else:
+        records = object_set_repository.active_object_records_by_ids(
+            transaction=conn,
+            tenant_id=ctx.tenant_id,
+            object_type_api_name=object_type["api_name"],
+            object_ids=requested_ids,
+        )
+        existing = {record["object_id"] for record in records if row_visible(scope, record["properties"])}
     missing = [object_id for object_id in requested_ids if object_id not in existing]
     if missing:
         raise ValidationFailed("static object set references missing objects", details={"objectIds": missing})

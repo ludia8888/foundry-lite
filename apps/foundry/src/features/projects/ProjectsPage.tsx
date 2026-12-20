@@ -1,419 +1,385 @@
-import { FolderSync, PanelRight, RotateCw, Star } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-
-import { EmptyState } from "@/components/shared/EmptyState";
+import type { ProjectFolder } from "@foundry-lite/sdk";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { X } from "lucide-react";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
-import { PageHeader } from "@/components/shared/PageHeader";
-import { StatusPill } from "@/components/shared/StatusPill";
 import { Button } from "@/components/ui/button";
-import { DEMO_CONTEXT } from "@/lib/api";
-import { cn } from "@/lib/utils";
-
 import {
   CatalogCreateDialog,
   type CatalogCreateMode,
 } from "./CatalogCreateDialog";
-import { NewResourceMenu } from "./NewResourceMenu";
-import { ProjectSidebar, type WorkspaceNav } from "./ProjectSidebar";
-import { ResourceDetailDrawer } from "./ResourceDetailDrawer";
-import { ResourceTable } from "./ResourceTable";
-import type { ResourceKind, ResourceRow } from "./resource-model";
-import { collectFolderIds, findFolderNode } from "./resource-model";
 import {
+  MoveEntryDialog,
+  TrashFolderDialog,
+  type LocationChange,
+} from "./CatalogLocationDialogs";
+import { EntryEditor } from "./EntryEditor";
+import { FilesLanding, FilesTabs } from "./FilesLanding";
+import { PermissionPanel } from "./PermissionPanel";
+import { ResolveReference } from "./ResolveReference";
+import { ProjectDashboard } from "./ProjectDashboard";
+import { ResourceDetailDrawer } from "./ResourceDetailDrawer";
+import type { FileItem } from "./ResourceTable";
+import type { ResourceRow } from "./resource-model";
+import {
+  fileEntry,
+  isPinned,
+  openTarget,
+  projectHref,
   useResourceBrowser,
-  type ResourceBrowserState,
-  type ResourceSourceStatus,
+  type Entry,
+  type FilesScope,
+  type WorkspaceNav,
 } from "./use-resource-browser";
 
-const TOP_TABS: ReadonlyArray<{
-  id: string;
-  label: string;
-  isFuture: boolean;
-}> = [
-  { id: "catalog", label: "데이터 카탈로그", isFuture: true },
-  { id: "projects", label: "프로젝트", isFuture: false },
-  { id: "my-files", label: "내 파일", isFuture: true },
-  { id: "shared", label: "공유됨", isFuture: true },
-];
-
-function TopTabStrip() {
-  return (
-    <div className="flex items-center border-b bg-card px-3">
-      {TOP_TABS.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          disabled={tab.isFuture}
-          className={cn(
-            "flex h-9 items-center gap-1.5 border-b-2 px-3 text-[12px]",
-            tab.isFuture
-              ? "cursor-not-allowed border-transparent text-muted-foreground/60"
-              : "border-primary font-medium text-primary",
-          )}
-        >
-          {tab.label}
-          {tab.isFuture ? (
-            <StatusPill intent="neutral">future</StatusPill>
-          ) : null}
-        </button>
-      ))}
-    </div>
-  );
+function filesScope(value: string | null): FilesScope {
+  return value === "projects" ||
+    value === "your" ||
+    value === "shared" ||
+    value === "data"
+    ? value
+    : "all";
+}
+function area(value: string | null): WorkspaceNav {
+  return value === "cover" ||
+    value === "usage" ||
+    value === "catalog" ||
+    value === "references" ||
+    value === "access" ||
+    value === "trash"
+    ? value
+    : "files";
 }
 
-function SourceIssueStrips({ issues }: { issues: ResourceSourceStatus[] }) {
-  if (issues.length === 0) return null;
-  return (
-    <div className="space-y-1.5">
-      {issues.map((issue) => (
-        <div
-          key={issue.id}
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-warning/40 bg-warning/5 px-2.5 py-1.5 text-[12px]"
-        >
-          <span className="font-medium text-warning">
-            {issue.label} 목록을 불러오지 못했습니다.
-          </span>
-          <span className="font-mono text-[11px] text-muted-foreground">
-            code={issue.error?.code}
-            {issue.error?.requestId
-              ? ` request_id=${issue.error.requestId}`
-              : ""}
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            className="ml-auto h-6 px-2 text-[11px]"
-            onClick={() => void issue.reload()}
-          >
-            <RotateCw className="size-3" />
-            재시도
-          </Button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function CatalogGuideStrip({
-  browser,
-  onCreateProject,
-}: {
-  browser: ResourceBrowserState;
-  onCreateProject: () => void;
-}) {
-  if (browser.activeProject === null) {
-    return (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-dashed px-2.5 py-1.5 text-[11px] text-muted-foreground">
-        <span>
-          프로젝트가 없습니다. 새 프로젝트를 만들거나 카탈로그 동기화를 실행하면
-          기존 리소스가 등록됩니다.
-        </span>
-        <span className="ml-auto flex items-center gap-1.5">
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-6 px-2 text-[11px]"
-            onClick={onCreateProject}
-          >
-            새 프로젝트
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-6 px-2 text-[11px]"
-            disabled={browser.isSyncing}
-            onClick={() => void browser.syncCatalog()}
-          >
-            <FolderSync className="size-3" />
-            {browser.isSyncing ? "동기화 중…" : "카탈로그 동기화"}
-          </Button>
-        </span>
-      </div>
-    );
-  }
-  if (browser.isCatalogEmpty) {
-    return (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-dashed px-2.5 py-1.5 text-[11px] text-muted-foreground">
-        <span>
-          카탈로그에 등록된 리소스가 없습니다. 카탈로그 동기화를 실행하면 기존
-          데이터셋·소스·파이프라인·온톨로지가 이 프로젝트에 등록됩니다.
-        </span>
-        <Button
-          size="sm"
-          variant="outline"
-          className="ml-auto h-6 px-2 text-[11px]"
-          disabled={browser.isSyncing}
-          onClick={() => void browser.syncCatalog()}
-        >
-          <FolderSync className="size-3" />
-          {browser.isSyncing ? "동기화 중…" : "카탈로그 동기화"}
-        </Button>
-      </div>
-    );
-  }
-  return null;
-}
-
-/** Projects & Resources: 카탈로그 API 기반 리소스 브라우저 (트리 + 테이블 + 상세 drawer). */
 export default function ProjectsPage() {
-  const browser = useResourceBrowser();
-  const [activeNav, setActiveNav] = useState<WorkspaceNav>("files");
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
-  const [selectedRid, setSelectedRid] = useState<string | null>(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(true);
-  const [searchText, setSearchText] = useState("");
-  const [kindFilter, setKindFilter] = useState<ResourceKind | "all">("all");
-  const [isFavoriteOnly, setIsFavoriteOnly] = useState(false);
-  const [createDialogMode, setCreateDialogMode] =
-    useState<CatalogCreateMode | null>(null);
-
-  const isTrashView = activeNav === "trash";
-
-  const folderIdFilter = useMemo(() => {
-    if (selectedFolderId === null) return null;
-    const node = findFolderNode(browser.tree, selectedFolderId);
-    return new Set(node ? collectFolderIds(node) : [selectedFolderId]);
-  }, [browser.tree, selectedFolderId]);
-
-  const visibleRows = useMemo(() => {
-    const query = searchText.trim().toLowerCase();
-    const baseRows = isTrashView ? browser.trashedRows : browser.rows;
-    return baseRows.filter((row) => {
-      if (
-        !isTrashView &&
-        folderIdFilter !== null &&
-        (row.folderId === null || !folderIdFilter.has(row.folderId))
-      ) {
-        return false;
-      }
-      if (kindFilter !== "all" && row.kind !== kindFilter) return false;
-      if (isFavoriteOnly && !row.isFavorite) return false;
-      if (
-        query !== "" &&
-        !row.name.toLowerCase().includes(query) &&
-        !row.rid.toLowerCase().includes(query)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [
-    browser.rows,
-    browser.trashedRows,
-    isTrashView,
-    folderIdFilter,
-    kindFilter,
-    isFavoriteOnly,
-    searchText,
-  ]);
-
-  const selectedRow = useMemo(
-    () =>
-      [...browser.rows, ...browser.trashedRows].find(
-        (row) => row.rid === selectedRid,
-      ) ?? null,
-    [browser.rows, browser.trashedRows, selectedRid],
-  );
+  const [params] = useSearchParams();
+  const rid = params.get("reference");
+  return rid ? <ResolveReference key={rid} rid={rid} /> : <FileBrowser />;
+}
+function FileBrowser() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const loc = useLocation();
+  const projectId = params.get("projectId");
+  const scope = filesScope(params.get("scope"));
+  const nav = area(params.get("view"));
+  const browser = useResourceBrowser(projectId, scope);
+  const project = browser.activeProject;
+  const requestedFolder = nav === "files" ? params.get("folderId") : null;
+  const folder =
+    browser.folders.find(
+      (f) => f.id === requestedFolder && f.status === "active",
+    ) ?? null;
+  const [picked, setPicked] = useState<{
+    path: string;
+    rid: string | null;
+    kind?: ResourceRow["kind"];
+  } | null>(null);
+  const [create, setCreate] = useState<CatalogCreateMode | null>(null);
+  const [editor, edit] = useState<Entry | null>(null);
+  const [transfer, move] = useState<LocationChange | null>(null);
+  const [trashing, trash] = useState<ProjectFolder | null>(null);
+  const [sharing, share] = useState(false);
+  const [accessRevision, refreshAccess] = useState(0);
+  const [created, setCreated] = useState<{
+    mode: CatalogCreateMode;
+    id: string;
+  } | null>(null);
+  const path = loc.pathname + loc.search;
+  const chosen = picked?.path === path ? picked.rid : params.get("rid");
+  const kind = picked?.path === path ? picked.kind : null;
+  const selected =
+    [...browser.allRows, ...browser.workspace.rows].find(
+      (row) =>
+        row.rid === chosen &&
+        (!kind || row.kind === kind) &&
+        (!projectId || row.projectId === projectId),
+    ) ?? null;
+  const rowProject = selected?.projectId
+    ? (browser.roles.get(selected.projectId) ?? null)
+    : null;
+  const entry = selected ? fileEntry(selected) : null;
+  const busy = browser.pendingRids;
+  const lookup = params.get("lookup");
 
   useEffect(() => {
-    if (selectedRid === null) return;
-    if (visibleRows.some((row) => row.rid === selectedRid)) return;
-    setSelectedRid(null);
-  }, [selectedRid, visibleRows]);
+    share(false);
+    edit(null);
+    move(null);
+    trash(null);
+    setPicked(null);
+  }, [path]);
+  useEffect(() => {
+    if (!lookup || !browser.query.data) return;
+    const known = browser.query.data;
+    const project = known.projects.find((p) => p.rid === lookup);
+    const folder = known.folders.find((f) => f.rid === lookup);
+    const file = known.items.find((r) => r.rid === lookup);
+    if (project) navigate(projectHref(project.id), { replace: true });
+    else if (folder)
+      navigate(
+        projectHref(
+          folder.projectId,
+          folder.status === "active" ? folder.id : null,
+          null,
+          folder.status === "active" ? "files" : "trash",
+        ),
+        { replace: true },
+      );
+    else if (file)
+      navigate(
+        projectHref(
+          file.projectId,
+          file.folderId,
+          file.rid,
+          file.status === "active" ? "files" : "trash",
+        ),
+        { replace: true },
+      );
+  }, [lookup, browser.query.data, navigate]);
 
-  const objectTypeApiNames = useMemo(
-    () =>
-      browser.rows
-        .filter((row) => row.kind === "object_type" && row.ontologyApiName)
-        .map((row) => row.ontologyApiName as string),
-    [browser.rows],
-  );
-
-  const handleSelectRow = (row: ResourceRow) => {
-    setSelectedRid(row.rid);
-    setIsDrawerOpen(true);
+  const chooseProject = (id: string) => navigate(projectHref(id));
+  const go = (view: WorkspaceNav, folderId?: string | null) => {
+    if (projectId) navigate(projectHref(projectId, folderId, null, view));
+    share(false);
+    setPicked(null);
   };
-
-  const handleSelectProject = (projectId: string) => {
-    browser.selectProject(projectId);
-    setSelectedFolderId(null);
-    setSelectedRid(null);
-    setActiveNav("files");
+  const close = () => {
+    setPicked({ path, rid: null });
+    if (params.has("rid")) {
+      const next = new URLSearchParams(params);
+      next.delete("rid");
+      navigate(
+        { pathname: loc.pathname, search: next.toString() },
+        { replace: true },
+      );
+    }
   };
-
-  const hasAnyRows = browser.rows.length > 0;
-  const isEverySourceFailed =
-    browser.failedSourceStatuses.length === browser.sourceStatuses.length;
-
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <TopTabStrip />
-      <div className="border-b bg-card px-4 py-2.5">
-        <PageHeader
-          title={browser.activeProject?.displayName ?? "프로젝트 없음"}
-          description="프로젝트를 열고 폴더에서 리소스를 찾아 새 데이터/파이프라인/앱을 만듭니다."
-          meta={
-            <>
-              <Star className="size-3.5 fill-warning text-warning" />
-              <StatusPill intent="info">{DEMO_CONTEXT.tenantId}</StatusPill>
-              <span className="font-mono text-[11px] text-muted-foreground">
-                리소스 {browser.rows.length}개
-              </span>
-            </>
-          }
-          actions={
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-7 text-[12px]"
-                disabled={browser.isRefreshing}
-                onClick={() => void browser.reloadAll()}
-              >
-                <RotateCw
-                  className={cn(
-                    "size-3.5",
-                    browser.isRefreshing && "animate-spin",
-                  )}
-                />
-                새로고침
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-7 text-[12px]"
-                disabled={browser.isSyncing}
-                onClick={() => void browser.syncCatalog()}
-              >
-                <FolderSync className="size-3.5" />
-                {browser.isSyncing ? "동기화 중…" : "카탈로그 동기화"}
-              </Button>
-              <NewResourceMenu
-                objectTypeApiNames={objectTypeApiNames}
-                onCreated={() => void browser.reloadAll()}
-                onCreateProject={() => setCreateDialogMode("project")}
-                onCreateFolder={() => setCreateDialogMode("folder")}
-                canCreateFolder={browser.activeProject !== null}
-              />
-              <Button
-                size="sm"
-                variant="ghost"
-                className="size-7 p-0"
-                aria-label="상세 패널 토글"
-                onClick={() => setIsDrawerOpen((previous) => !previous)}
-              >
-                <PanelRight className="size-4" />
-              </Button>
-            </>
-          }
+  const changeStatus = async (rid: string, shouldRestore: boolean) => {
+    close();
+    const ok = shouldRestore
+      ? await browser.restoreFromTrash(rid)
+      : await browser.moveToTrash(rid);
+    if (!ok)
+      setPicked((current) =>
+        current?.path === path && current.rid === null
+          ? { path, rid }
+          : current,
+      );
+  };
+  const select = (item: FileItem) => {
+    if (item.type === "project") {
+      chooseProject(item.project.id);
+      return;
+    }
+    if (item.type === "folder") {
+      if (item.folder.status === "active")
+        navigate(projectHref(item.folder.projectId, item.folder.id));
+      return;
+    }
+    const row = item.row;
+    share(false);
+    setPicked({ path, rid: row.rid, kind: row.kind });
+  };
+  const open = (item: FileItem) => {
+    const to =
+      item.type === "resource" && !item.row.isTrashed
+        ? openTarget(item.row)
+        : null;
+    if (to) navigate(to);
+    else select(item);
+  };
+  const afterCreate = () => {
+    setCreate(null);
+    if (created?.mode === "project") chooseProject(created.id);
+    setCreated(null);
+  };
+  if (browser.query.isLoading)
+    return (
+      <div className="p-5">
+        <LoadingState rowCount={9} />
+      </div>
+    );
+  if (browser.query.error)
+    return (
+      <div className="p-5">
+        <ErrorState
+          error={browser.query.error}
+          onRetry={() => void browser.reloadAll()}
         />
       </div>
+    );
+  if (
+    (projectId &&
+      (!project ||
+        project.role === "discoverer" ||
+        (requestedFolder && !folder))) ||
+    lookup
+  )
+    return (
+      <div className="p-6 text-sm">
+        <h1 className="font-semibold">
+          {lookup
+            ? "항목을 찾을 수 없습니다"
+            : requestedFolder && project
+              ? "폴더를 열 수 없습니다"
+              : "프로젝트를 열 수 없습니다"}
+        </h1>
+        <p className="my-2 text-xs text-muted-foreground">
+          현재 접근 권한과 항목의 위치를 확인해 주세요.
+        </p>
+        <Link
+          className="text-xs text-primary hover:underline"
+          to={
+            project && project.role !== "discoverer"
+              ? projectHref(project.id)
+              : "/projects"
+          }
+        >
+          목록으로 돌아가기
+        </Link>
+      </div>
+    );
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <ProjectSidebar
-          projects={browser.projects}
-          activeProject={browser.activeProject}
-          onSelectProject={handleSelectProject}
-          onCreateProject={() => setCreateDialogMode("project")}
-          onCreateFolder={() => setCreateDialogMode("folder")}
-          tree={browser.tree}
-          selectedFolderId={selectedFolderId}
-          onSelectFolder={(folderId) => {
-            setSelectedFolderId(folderId);
-            setActiveNav("files");
-          }}
-          onOpenCatalog={() => {
-            setSelectedFolderId(null);
-            setActiveNav("files");
-          }}
-          activeNav={activeNav}
-          onSelectNav={setActiveNav}
-          trashCount={browser.trashedRows.length}
-          totalCount={browser.rows.length}
-          isLoading={browser.isInitialLoading}
-        />
-
-        <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
-          {!isTrashView ? (
-            <CatalogGuideStrip
-              browser={browser}
-              onCreateProject={() => setCreateDialogMode("project")}
-            />
-          ) : null}
-          <SourceIssueStrips issues={browser.failedSourceStatuses} />
-          {browser.isInitialLoading ? (
-            <LoadingState rowCount={8} />
-          ) : !hasAnyRows && isEverySourceFailed ? (
-            <ErrorState
-              error={browser.failedSourceStatuses[0]?.error}
-              onRetry={() => void browser.reloadAll()}
-            />
-          ) : !hasAnyRows && !isTrashView ? (
-            <EmptyState
-              title="아직 리소스가 없습니다"
-              description="새로 만들기 메뉴에서 파이프라인 브랜치·객체 세트·OSDK 앱을 만들거나, 데이터 연결에서 소스를 온보딩하세요."
-              action={
-                <NewResourceMenu
-                  objectTypeApiNames={objectTypeApiNames}
-                  onCreated={() => void browser.reloadAll()}
-                  onCreateProject={() => setCreateDialogMode("project")}
-                  onCreateFolder={() => setCreateDialogMode("folder")}
-                  canCreateFolder={browser.activeProject !== null}
-                />
-              }
-            />
-          ) : (
-            <ResourceTable
-              rows={visibleRows}
-              selectedRid={selectedRid}
-              onSelectRow={handleSelectRow}
-              pendingRids={browser.pendingRids}
-              onToggleFavorite={(rid) => void browser.toggleFavorite(rid)}
-              isTrashView={isTrashView}
-              onRestore={(rid) => void browser.restoreFromTrash(rid)}
-              searchText={searchText}
-              onSearchTextChange={setSearchText}
-              kindFilter={kindFilter}
-              onKindFilterChange={setKindFilter}
-              isFavoriteOnly={isFavoriteOnly}
-              onToggleFavoriteOnly={() =>
-                setIsFavoriteOnly((previous) => !previous)
-              }
-            />
-          )}
-        </div>
-
-        {isDrawerOpen && selectedRow ? (
-          <ResourceDetailDrawer
-            row={selectedRow}
-            project={browser.activeProject}
-            folders={browser.folders}
-            isPending={browser.pendingRids.has(selectedRow.rid)}
-            onToggleFavorite={(rid) => void browser.toggleFavorite(rid)}
-            onMoveToTrash={(rid) => void browser.moveToTrash(rid)}
-            onRestore={(rid) => void browser.restoreFromTrash(rid)}
-            onMoveToFolder={(rid, folderId) =>
-              void browser.moveToFolder(rid, folderId)
+  return (
+    <div className="flex h-full min-w-0 flex-col overflow-hidden">
+      {!project && <FilesTabs scope={scope} />}
+      <div className="relative flex min-h-0 min-w-0 flex-1">
+        {project ? (
+          <ProjectDashboard
+            key={project.id}
+            accessRevision={accessRevision}
+            browser={browser}
+            project={project}
+            folder={folder}
+            nav={nav}
+            go={go}
+            chooseProject={chooseProject}
+            create={() => setCreate("folder")}
+            share={() => {
+              setPicked({ path, rid: null });
+              share(true);
+            }}
+            edit={edit}
+            move={(target) => move({ kind: "folder", folder: target })}
+            trash={trash}
+            selected={chosen}
+            select={select}
+            open={open}
+          />
+        ) : (
+          <FilesLanding
+            key={scope}
+            browser={browser}
+            scope={scope}
+            onCreate={() => setCreate("project")}
+            selected={chosen}
+            onSelect={select}
+            onOpen={open}
+            onPersonal={() =>
+              void browser.createPersonal().then((id) => {
+                if (id) chooseProject(id);
+              })
             }
-            onClose={() => setIsDrawerOpen(false)}
+          />
+        )}
+        {project && sharing ? (
+          <aside className="absolute inset-y-0 right-0 z-20 w-[min(21rem,92vw)] shrink-0 overflow-y-auto border-l bg-white p-3 shadow-lg lg:static lg:shadow-none">
+            <header className="mb-4 flex items-center justify-between">
+              <h2 className="text-sm font-semibold">프로젝트 공유</h2>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-6"
+                aria-label="공유 닫기"
+                onClick={() => {
+                  share(false);
+                  close();
+                }}
+              >
+                <X className="size-4" />
+              </Button>
+            </header>
+            <PermissionPanel
+              key={project.id}
+              project={project}
+              onChanged={() => {
+                refreshAccess((v) => v + 1);
+                void browser.query.reload();
+              }}
+            />
+          </aside>
+        ) : selected ? (
+          <ResourceDetailDrawer
+            browser={browser}
+            key={selected.rid}
+            row={selected}
+            project={rowProject}
+            folders={browser.snapshot.folders.filter(
+              (f) => f.projectId === selected.projectId,
+            )}
+            isPending={busy.has(selected.rid)}
+            onToggleFavorite={(rid) => void browser.toggleFavorite(rid)}
+            onMoveToTrash={(rid) => void changeStatus(rid, false)}
+            onRestore={(rid) => void changeStatus(rid, true)}
+            onMoveToFolder={(rid, folderId) =>
+              void browser.moveFile(rid, folderId).then((ok) => {
+                if (ok && project && nav === "files")
+                  navigate(projectHref(project.id, folderId, rid));
+              })
+            }
+            onClose={close}
+            onChanged={() => void browser.query.reload()}
+            onEdit={() => edit(entry)}
+            onPin={() => {
+              if (entry)
+                void browser.edit(entry, { isPinned: !isPinned(entry) });
+            }}
+            onTransfer={() => move({ kind: "file", row: selected })}
           />
         ) : null}
       </div>
-
       <CatalogCreateDialog
-        mode={createDialogMode}
-        activeProject={browser.activeProject}
+        mode={create}
+        activeProject={project}
         folders={browser.folders}
-        onClose={() => setCreateDialogMode(null)}
-        onCreated={(created) => {
-          if (created.mode === "project") {
-            browser.selectProject(created.id);
-            setSelectedFolderId(null);
-          }
-          void browser.reloadAll();
+        initialFolderId={folder?.id}
+        onClose={afterCreate}
+        onCreated={(result) => {
+          setCreated(result);
+          void browser.query.reload();
         }}
       />
+      {editor && (
+        <EntryEditor
+          entry={editor}
+          browser={browser}
+          onClose={() => edit(null)}
+        />
+      )}
+      {transfer && (
+        <MoveEntryDialog
+          browser={browser}
+          target={transfer}
+          onClose={() => move(null)}
+          onDone={() => {
+            move(null);
+            if (transfer.kind === "file") close();
+          }}
+        />
+      )}
+      {trashing && (
+        <TrashFolderDialog
+          browser={browser}
+          folder={trashing}
+          onClose={() => trash(null)}
+          onDone={() => {
+            trash(null);
+            go("files", trashing.parentFolderId);
+          }}
+        />
+      )}
     </div>
   );
 }

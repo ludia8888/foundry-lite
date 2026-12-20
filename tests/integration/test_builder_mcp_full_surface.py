@@ -338,16 +338,21 @@ def _run_governance_tools(runner: _FullSurfaceRunner, foundry: Any) -> dict[str,
         idempotency_key="mcp-full-surface-folder",
         ctx=FDE_USER,
     )["folder"]
-    resource = foundry.resources.register_resource(
-        resource_type="dataset",
-        display_name="clean.mcp_surface_orders",
+    # Dataset creation already registered this resource in the author's default project.
+    source = next(
+        item
+        for item in foundry.resources.list_resources(ctx=FDE_USER)["items"]
+        if item["sourceSurface"] == "dataset" and item["sourceRef"] == "clean.mcp_surface_orders"
+    )
+    resource = foundry.resources.move_resource(
+        source["rid"],
         project_id=project["id"],
         folder_id=folder["id"],
-        source_surface="dataset",
-        source_ref="clean.mcp_surface_orders",
         idempotency_key="mcp-full-surface-resource",
         ctx=FDE_USER,
     )["resource"]
+    assert resource["rid"] == source["rid"]
+    assert resource["projectId"] == project["id"] and resource["folderId"] == folder["id"]
     inspected = runner.call(
         "governance",
         f"project:{project['id']}",
@@ -1037,8 +1042,8 @@ def _mode_resources(mode: str) -> list[dict[str, Any]]:
     if mode == "exploration":
         return [
             {"resourceType": "object", "resourceApiName": "Order", "scopes": ["osdk:object:Order:read"]},
-            # Traversal needs the link's own read scope on top of the object's: reaching a
-            # neighbour is a separate grant from reading the object you started at.
+            # Search Around reads the source, the relationship and the destination independently.
+            {"resourceType": "object", "resourceApiName": "Customer", "scopes": ["osdk:object:Customer:read"]},
             {
                 "resourceType": "link",
                 "resourceApiName": "OrderCustomer",

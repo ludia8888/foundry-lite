@@ -64,6 +64,7 @@ interface BuilderToolbarProps {
   activeView: BuilderView;
   isDirty: boolean;
   isSaving: boolean;
+  isSaveStale: boolean;
   isProposing: boolean;
   isTesting: boolean;
   testState: "missing" | "passed" | "failed" | "stale";
@@ -100,6 +101,7 @@ export function BuilderToolbar({
   activeView,
   isDirty,
   isSaving,
+  isSaveStale,
   isProposing,
   isTesting,
   testState,
@@ -147,7 +149,7 @@ export function BuilderToolbar({
   };
 
   return (
-    <header className="flex h-11 shrink-0 items-stretch border-b border-[#C5CBD3] bg-card">
+    <header className="flex min-h-11 shrink-0 flex-wrap items-stretch border-b min-[1200px]:flex-nowrap border-[#C5CBD3] bg-card">
       <Link
         to="/"
         aria-label="Foundry 홈으로 이동"
@@ -156,7 +158,7 @@ export function BuilderToolbar({
         <PipelineGlyph />
       </Link>
 
-      <div className="flex min-w-0 flex-col justify-center gap-0.5 border-r border-[#C5CBD3] pr-3 pl-3">
+      <div className="flex min-h-11 min-w-0 flex-col justify-center gap-0.5 border-r min-[1200px]:max-w-[calc(100vw-1000px)] border-[#C5CBD3] pr-3 pl-3">
         <div className="flex min-w-0 items-center gap-1 leading-none">
           <span className="hidden truncate text-[12px] text-muted-foreground lg:inline">
             Pipeline Builder
@@ -166,7 +168,7 @@ export function BuilderToolbar({
             {pipelineName}
           </span>
           <BreadcrumbCaret />
-          <span className="max-w-44 truncate text-[13px] font-bold">
+          <span className="max-w-44 truncate text-[13px] font-bold" title={branchName}>
             {branchName}
           </span>
           <button
@@ -188,6 +190,7 @@ export function BuilderToolbar({
           <BuilderHeaderMenus
             isDirty={isDirty}
             isSaving={isSaving}
+            isSaveStale={isSaveStale}
             onSave={onSave}
             onCreateBranch={onCreateBranch}
             onViewChange={onViewChange}
@@ -241,9 +244,9 @@ export function BuilderToolbar({
         ))}
       </nav>
 
-      <div className="ml-auto flex items-center gap-1.5 overflow-x-auto pr-2">
+      <div className="ml-auto flex min-h-9 w-full min-w-0 items-center gap-1.5 overflow-x-auto px-2 *:shrink-0 min-[1200px]:w-auto">
         {/* undo/redo: 로컬 그래프 편집 스택 */}
-        <div className="flex overflow-hidden rounded-[2px] border border-[#AEB6C1]">
+        <div className="flex shrink-0 overflow-hidden rounded-[2px] border border-[#AEB6C1]">
           <button
             type="button"
             aria-label="실행 취소"
@@ -276,7 +279,11 @@ export function BuilderToolbar({
               <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
               <SelectValue placeholder="브랜치 선택" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent
+              position="popper"
+              align="start"
+              className="max-h-[min(60vh,400px)] max-w-[min(28rem,92vw)]"
+            >
               {branches.map((item) => (
                 <SelectItem
                   key={item.id}
@@ -308,8 +315,8 @@ export function BuilderToolbar({
         <Button
           size="sm"
           className="h-7 rounded-[2px] border border-[#238551] bg-white px-2.5 text-[12px] text-[#1C6B42] hover:bg-[#F1FAF5] disabled:opacity-60"
-          disabled={!isDirty || isSaving || !branchId}
-          title={isDirty ? "변경 사항 저장" : "저장할 변경이 없습니다"}
+          disabled={!isDirty || isSaving || isSaveStale || !branchId}
+          title={isSaveStale ? "서버에 다른 변경이 있습니다" : isDirty ? "변경 사항 저장" : "저장할 변경이 없습니다"}
           onClick={onSave}
         >
           <CircleArrowUp className="size-3.5" />
@@ -457,12 +464,14 @@ export function BuilderToolbar({
 function BuilderHeaderMenus({
   isDirty,
   isSaving,
+  isSaveStale,
   onSave,
   onCreateBranch,
   onViewChange,
 }: {
   isDirty: boolean;
   isSaving: boolean;
+  isSaveStale: boolean;
   onSave: () => void;
   onCreateBranch: () => void;
   onViewChange: (view: BuilderView) => void;
@@ -475,7 +484,7 @@ function BuilderHeaderMenus({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-44">
           <DropdownMenuItem
-            disabled={!isDirty || isSaving}
+            disabled={!isDirty || isSaving || isSaveStale}
             onSelect={onSave}
           >
             변경 사항 저장

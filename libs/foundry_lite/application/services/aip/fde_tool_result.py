@@ -103,9 +103,13 @@ def scope_value(scope_ref: str, prefix: str) -> str:
     return value
 
 
+def tool_output_size(output: JsonObject) -> int:
+    """Count the ASCII-escaped JSON bytes used by the platform tool budget."""
+    return len(json.dumps(output, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode())
+
+
 def _bounded_output(request: FdePlatformToolRequest, output: JsonObject) -> JsonObject:
-    payload = json.dumps(output, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
-    if len(payload.encode()) <= request.max_output_bytes:
+    if tool_output_size(output) <= request.max_output_bytes:
         return output
     if request.spec.effect == "READ":
         raise FdePlatformToolError("budget_exceeded", "AI FDE tool result exceeds max_tool_output_bytes")

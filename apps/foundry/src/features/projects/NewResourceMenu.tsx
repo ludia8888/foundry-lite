@@ -1,4 +1,5 @@
 import { idempotencyKey } from "@foundry-lite/sdk";
+import { useCreateObjectSet } from "../objects/hooks/use-create-object-set";
 import {
   useFoundryLiteClient,
   useFoundryLiteMutation,
@@ -54,32 +55,29 @@ const CREATABLE_META: Record<
 > = {
   pipeline_branch: {
     title: "새 파이프라인 브랜치",
-    description:
-      "pipelines.branches.create — idempotency key와 함께 생성합니다.",
+    description: "기존 파이프라인의 모델을 별도 브랜치에서 편집합니다.",
   },
   object_set: {
     title: "새 객체 세트",
-    description: "objectSets.create — static 세트를 생성합니다.",
+    description: "객체 목록을 고정해서 보관할 세트를 만듭니다.",
   },
   osdk_app: {
     title: "새 OSDK 애플리케이션",
-    description:
-      "developerConsole.osdkApplications.create — idempotency key와 함께 생성합니다.",
+    description: "개발자 콘솔에서 사용할 애플리케이션을 만듭니다.",
   },
 };
 
 interface CreateSuccessEvidence {
   createdName: string;
   createdId: string;
-  idempotencyKeyUsed: string | null;
+  idempotencyKeyUsed: string;
 }
 
 interface NewResourceMenuProps {
   objectTypeApiNames: string[];
   onCreated: () => void;
   onCreateProject: () => void;
-  onCreateFolder: () => void;
-  canCreateFolder: boolean;
+  onCreateFolder?: () => void;
 }
 
 interface CreateFormFields {
@@ -101,6 +99,7 @@ function useCreateResource(
   onEvidence: (evidence: CreateSuccessEvidence) => void,
 ) {
   const client = useFoundryLiteClient();
+  const createSet = useCreateObjectSet();
 
   return useFoundryLiteMutation(
     async (fields: CreateFormFields) => {
@@ -117,7 +116,7 @@ function useCreateResource(
         return { createdName: fields.name, createdId: branch.id, key };
       }
       if (kind === "object_set") {
-        const objectSet = await client.objectSets.create({
+        const { item: objectSet, key } = await createSet({
           name: fields.name,
           objectType: fields.objectType,
           setType: "static",
@@ -126,7 +125,7 @@ function useCreateResource(
         return {
           createdName: objectSet.name,
           createdId: objectSet.id,
-          key: null,
+          key,
         };
       }
       const key = idempotencyKey("projects.create_osdk_app", fields.appApiName);
@@ -240,13 +239,9 @@ function SuccessEvidenceBox({ evidence }: { evidence: CreateSuccessEvidence }) {
       <div className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
         <div>name={evidence.createdName}</div>
         <div>id={evidence.createdId}</div>
-        {evidence.idempotencyKeyUsed ? (
-          <div className="break-all">
-            idempotency_key={evidence.idempotencyKeyUsed}
-          </div>
-        ) : (
-          <div>이 endpoint는 idempotency key를 받지 않습니다.</div>
-        )}
+        <div className="break-all">
+          idempotency_key={evidence.idempotencyKeyUsed}
+        </div>
         {session.lastRequestId ? (
           <div>request_id={session.lastRequestId}</div>
         ) : null}
@@ -261,7 +256,6 @@ export function NewResourceMenu({
   onCreated,
   onCreateProject,
   onCreateFolder,
-  canCreateFolder,
 }: NewResourceMenuProps) {
   const navigate = useNavigate();
   const [dialogKind, setDialogKind] = useState<CreatableKind | null>(null);
@@ -300,7 +294,7 @@ export function NewResourceMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
           <DropdownMenuLabel className="section-label">
-            지금 생성 가능
+            작업 공간에서 만들기
           </DropdownMenuLabel>
           <DropdownMenuItem onClick={() => handleOpenDialog("pipeline_branch")}>
             <GitBranch className="size-3.5" />
@@ -327,13 +321,12 @@ export function NewResourceMenu({
             <Briefcase className="size-3.5" />
             프로젝트
           </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!canCreateFolder}
-            onClick={onCreateFolder}
-          >
-            <FolderPlus className="size-3.5" />
-            폴더
-          </DropdownMenuItem>
+          {onCreateFolder && (
+            <DropdownMenuItem onClick={onCreateFolder}>
+              <FolderPlus className="size-3.5" />
+              폴더
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 

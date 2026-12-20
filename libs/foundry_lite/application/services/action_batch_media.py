@@ -52,7 +52,7 @@ def resolved_batch_media_command(
 def batch_media_edit_plan(
     command: ActionBatchApplyCommand,
     records: list[ObjectRecordRow],
-    patch: Mapping[str, object],
+    patches: Mapping[str, Mapping[str, object]],
 ) -> EditPlan:
     return EditPlan(
         objects_to_modify=tuple(
@@ -62,7 +62,7 @@ def batch_media_edit_plan(
                 object_type=command.object_type,
                 object_id=record["object_id"],
                 expected_version=record["object_version"],
-                patch=patch,
+                patch=patches[record["object_id"]],
             )
             for record in records
         )

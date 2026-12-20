@@ -1,3 +1,5 @@
+import type { DiscoveryModel } from "../lib/use-discovery";
+import { FavoriteButton, GroupBadge, projectName } from "./DiscoveryPins";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeftRight,
@@ -9,6 +11,7 @@ import {
   ListFilter,
   PlusCircle,
   Settings,
+  Star,
   Zap,
 } from "lucide-react";
 
@@ -114,6 +117,12 @@ function ResourceVisibilityPill({ isRestricted }: { isRestricted: boolean }) {
 }
 
 interface ResourceTableProps {
+  grouping?: {
+    model: DiscoveryModel;
+    filter: string | null;
+    onFilter: (id: string) => void;
+    open: (id: string) => void;
+  };
   sectionLabel: string;
   rows: readonly OntologyResourceRow[];
   /** 활성 검색어 — 매치 텍스트를 <mark>로 하이라이트한다. */
@@ -132,6 +141,7 @@ interface ResourceTableProps {
 
 /** 메인 테이블 카드: 타이틀 툴바 + 대문자 헤더(이름/상태/공개 범위/이슈) + 체크박스 행. */
 export function ResourceTable({
+  grouping,
   sectionLabel,
   rows,
   search = "",
@@ -153,6 +163,7 @@ export function ResourceTable({
     return <ErrorState className={className} error={error} onRetry={onRetry} />;
   }
 
+  const groups = grouping?.model.home?.groups ?? [];
   const isAllChecked = rows.length > 0 && checkedKeys.size === rows.length;
 
   return (
@@ -187,7 +198,42 @@ export function ResourceTable({
           <ListFilter className="size-4 text-muted-foreground" />
         </div>
       </div>
-      <table className="w-full border-collapse text-[13px]">
+      {grouping && (groups.length > 0 || grouping.filter) ? (
+        <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2 text-xs">
+          <ListFilter size={13} className="text-muted-foreground" />
+          <label className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0">그룹 필터</span>
+            <select
+              aria-label="그룹 필터"
+              className="h-7 max-w-60 min-w-0 rounded-sm border bg-background px-1.5"
+              value={grouping.filter ?? ""}
+              onChange={(e) => grouping.onFilter(e.target.value)}
+            >
+              <option value="">모든 그룹</option>
+              {grouping.filter &&
+              !groups.some((g) => g.id === grouping.filter) ? (
+                <option disabled value={grouping.filter}>
+                  확인할 수 없는 그룹
+                </option>
+              ) : null}
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {projectName(grouping.model, g.projectId)} / {g.displayName}
+                </option>
+              ))}
+            </select>
+          </label>
+          {grouping.filter ? (
+            <button
+              className="text-primary"
+              onClick={() => grouping.onFilter("")}
+            >
+              필터 해제
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <table className="w-full border-collapse text-[13px] max-sm:table-fixed max-sm:[&_tr>:nth-child(n+3)]:hidden">
         <thead>
           <tr className="border-y bg-[#f6f7f9]">
             <th className="w-10 px-3" />
@@ -201,10 +247,14 @@ export function ResourceTable({
               공개 범위
             </th>
             <th className="h-9 w-[22%] border-l px-3 text-left align-middle text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-              이슈
+              {grouping ? "그룹" : "이슈"}
             </th>
             <th className="w-11 px-0 text-center align-middle">
-              <Settings className="inline size-3.5 text-muted-foreground" />
+              {grouping ? (
+                <Star className="inline size-3.5 text-muted-foreground" />
+              ) : (
+                <Settings className="inline size-3.5 text-muted-foreground" />
+              )}
             </th>
           </tr>
         </thead>
@@ -214,7 +264,11 @@ export function ResourceTable({
               <td colSpan={6} className="p-3">
                 <EmptyState
                   title={`${sectionLabel}이(가) 없습니다`}
-                  description="브랜치를 만든 뒤 하단 YAML 드래프트 편집기에서 정의를 추가하고 검증하세요."
+                  description={
+                    grouping?.filter
+                      ? "다른 그룹을 선택하거나 필터를 해제하세요."
+                      : "브랜치를 만든 뒤 하단 YAML 드래프트 편집기에서 정의를 추가하고 검증하세요."
+                  }
                   className="border-0"
                 />
               </td>
@@ -246,7 +300,7 @@ export function ResourceTable({
                   <td className="px-1 align-middle">
                     <span className="flex items-center gap-3">
                       <ResourceKindIcon kind={row.kind} />
-                      <span className="min-w-0">
+                      <span className="min-w-0 flex-1">
                         <span className="block truncate text-[13px] font-medium">
                           <HighlightedText
                             text={row.displayName}
@@ -261,6 +315,12 @@ export function ResourceTable({
                             />
                           </span>
                         ) : null}
+                        <span className="mt-0.5 hidden items-center gap-1 max-sm:flex">
+                          <ResourceStatusPill status={row.status} />
+                          <ResourceVisibilityPill
+                            isRestricted={row.isRestricted}
+                          />
+                        </span>
                       </span>
                     </span>
                   </td>
@@ -270,8 +330,35 @@ export function ResourceTable({
                   <td className="w-[18%] px-3 align-middle">
                     <ResourceVisibilityPill isRestricted={row.isRestricted} />
                   </td>
-                  <td className="w-[22%] px-3 align-middle" />
-                  <td className="w-11 px-0 align-middle" />
+                  <td className="w-[22%] px-3 align-middle">
+                    {grouping ? (
+                      <div
+                        className="flex max-w-48 flex-wrap gap-1 py-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {groups
+                          .filter((g) => g.objectTypes.includes(row.apiName))
+                          .map((g) => (
+                            <GroupBadge
+                              key={g.id}
+                              group={g}
+                              open={grouping.open}
+                            />
+                          ))}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td className="w-11 px-0 align-middle">
+                    {grouping ? (
+                      <span onClick={(e) => e.stopPropagation()}>
+                        <FavoriteButton
+                          model={grouping.model}
+                          object={row.apiName}
+                          label={row.displayName}
+                        />
+                      </span>
+                    ) : null}
+                  </td>
                 </tr>
               );
             })

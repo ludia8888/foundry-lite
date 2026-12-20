@@ -58,6 +58,15 @@ export type MetricLayout = "card" | "list" | "tags";
  * 위젯 인스턴스 설정. 위젯 종류에 따라 관련 필드만 사용한다(나머지는 무시).
  * 모든 바인딩은 온톨로지 apiName 기준이라 런타임에서 실 데이터로 해석된다.
  */
+export type SegmentMode = "stacked" | "percentage" | "grouped";
+
+export type ChartOptions = {
+  segmentMode: SegmentMode;
+  legendPosition?: "top" | "bottom" | "right" | "hidden";
+  showLabels: boolean;
+  filterWidgetIds: string[];
+};
+
 export type WidgetConfig = {
   /** 표시 제목(비우면 위젯 기본 라벨). */
   title?: string;
@@ -67,6 +76,15 @@ export type WidgetConfig = {
   actionApiName?: string | null;
   /** 다중 액션 apiName (buttonGroup). */
   actionApiNames?: string[];
+  /** 현재 행과 체크 목록은 서로 다른 표 출력이다. */
+  autoSelectFirst?: boolean;
+  enableMultiSelect?: boolean;
+  selectionOverlayId?: string | null;
+  actionSource?: { tableId: string; output: "active" | "selected" } | null;
+  actionLayout?: "inline" | "menu" | "split";
+  inlineInput?: {layout:"form"|"table";canSwitch:boolean;allowCsv:boolean} | null;
+  invalidActionDisplay?: "disabled" | "hidden";
+  successOverlayId?: string | null;
   /** 실행 전에 명시적인 사람 확인 단계를 보여줄 고위험 액션 apiName. */
   humanApprovalActionApiNames?: string[];
   /** 표시할 속성 apiName 목록 (테이블 컬럼 / 상세 속성 / 필터 대상). */
@@ -79,6 +97,7 @@ export type WidgetConfig = {
   groupByProperty?: string | null;
   /** Chart XY 유형 (막대/가로막대/라인/영역/산점도). */
   chartType?: ChartType;
+  chartOptions?: ChartOptions;
   /** 시리즈(누적·브레이크다운) 속성. 지정 시 시리즈별 누적 + 범례. */
   seriesProperty?: string | null;
   /** 타임라인 정렬 기준 날짜/타임스탬프 속성. */
@@ -270,7 +289,25 @@ export type AppHeaderSlots = {
   right: AppSection;
 };
 
+export type ModuleHeaderOptions = {
+  heightPx: number;
+  widthPx: number;
+  collapsible: boolean;
+  collapsedByDefault: boolean;
+  tone: "white" | "mist" | "navy";
+};
+
+export const DEFAULT_MODULE_HEADER: ModuleHeaderOptions = {
+  heightPx: 56,
+  widthPx: 200,
+  collapsible: true,
+  collapsedByDefault: false,
+  tone: "white",
+};
+
 export type AppHeader = {
+  /** Older modules retain their product navigation until the editor opts in. */
+  module?: ModuleHeaderOptions;
   visible: boolean;
   title: string;
   slots: AppHeaderSlots;
@@ -318,7 +355,7 @@ export type AppDefinition = {
   overlays: AppOverlay[];
   /** 앱 스코프 변수(파라미터). 위젯 간 명시적 배선. */
   variables: AppVariable[];
-  /** 저장 시각 (published evidence). */
+  /** 이 버전을 서버에 저장한 시각. 게시 여부는 모듈의 publishedVersion으로 확인한다. */
   savedAt: string | null;
   /** 저장 시 부여되는 버전. */
   version: number;
@@ -484,8 +521,6 @@ export const WIDGET_PALETTE: readonly PaletteItem[] = [
     isAvailable: false,
   },
 ];
-
-const STORAGE_KEY = "foundry-lite:workshop:app-definition";
 
 export const WORKSHOP_APP_RESOURCE_TYPE = "workshop_app";
 export const WORKSHOP_APP_SOURCE_SURFACE = "workshop";
@@ -720,39 +755,12 @@ export function replaceAppPage(
   return withAppPages({ ...definition, page: nextPage }, pages);
 }
 
-export function loadAppDefinition(): AppDefinition {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createEmptyAppDefinition();
-    const migrated = migrateAppDefinition(JSON.parse(raw));
-    return migrated ?? createEmptyAppDefinition();
-  } catch {
-    return createEmptyAppDefinition();
-  }
-}
-
-/** 보조 로컬 캐시: 서버 저장 실패·오프라인에서도 마지막 상태를 복구한다. */
-export function saveAppDefinition(definition: AppDefinition): AppDefinition {
-  const synchronized = replaceAppPage(definition, definition.page);
-  const next: AppDefinition = {
-    ...synchronized,
-    savedAt: new Date().toISOString(),
-    version: synchronized.version + 1,
-  };
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    /* localStorage 미지원 환경에서도 화면 상태는 유지 */
-  }
-  return next;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
- * 저장된 정의를 현재 스키마(v4)로 정규화한다.
+ * 저장된 정의를 현재 스키마(v5)로 정규화한다.
  * v1-v3 contracts gain safe shell, theme, intent, responsive-span, and
  * customer-facing business-language defaults.
  */
@@ -772,6 +780,7 @@ export function migrateAppDefinition(value: unknown): AppDefinition | null {
             ? value.header.title
             : value.name,
         slots: headerSlots,
+        ...readModuleHeader(value.header.module),
       }
     : { visible: true, title: value.name, slots: headerSlots };
 
@@ -863,6 +872,22 @@ function migrateVariable(value: unknown): AppVariable | null {
     name: typeof value.name === "string" ? value.name : "공유 조건",
     type,
     defaultValue,
+  };
+}
+
+function readModuleHeader(value: unknown): Pick<AppHeader, "module"> {
+  if (!isRecord(value)) return {};
+  const size = (v: unknown, min: number, max: number, fallback: number) =>
+    typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : fallback;
+  const collapsible = value.collapsible === true;
+  return {
+    module: {
+      heightPx: size(value.heightPx, 40, 144, DEFAULT_MODULE_HEADER.heightPx),
+      widthPx: size(value.widthPx, 160, 420, DEFAULT_MODULE_HEADER.widthPx),
+      collapsible,
+      collapsedByDefault: collapsible && value.collapsedByDefault === true,
+      tone: value.tone === "mist" || value.tone === "navy" ? value.tone : "white",
+    },
   };
 }
 

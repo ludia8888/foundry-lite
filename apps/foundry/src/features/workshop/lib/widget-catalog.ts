@@ -204,7 +204,7 @@ export const WIDGET_DEFINITIONS: Record<WidgetKind, WidgetDefinition> = {
     compact: false,
     defaultConfig: (s) => ({
       objectApiName: s.objectApiName,
-      chartType: "bar",
+      chartType: "horizontalBar",
       groupByProperty: s.statusProperty,
       metric: "count",
       metricProperty: s.numericProperty,

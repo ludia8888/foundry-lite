@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
+from foundry_lite.application.services.pipeline_conditions import predicate_errors
 from foundry_lite.application.services.pipeline_graph_contracts import (
     MAX_PIPELINE_EDGES,
     MAX_PIPELINE_NODES,
@@ -19,14 +20,17 @@ from foundry_lite.application.services.pipeline_graph_contracts import (
 )
 from foundry_lite.application.services.pipeline_graph_normalizer import normalize_pipeline_graph
 from foundry_lite.application.services.pipeline_graph_v2_topology import pipeline_topology_errors
+from foundry_lite.application.services.pipeline_join_options import checked_join_options
 from foundry_lite.application.services.pipeline_trained_model_contracts import imported_trained_model_refs
+from foundry_lite.application.services.pipeline_union_columns import union_schema_errors
 from foundry_lite.domain.errors import ValidationFailed
 
 
-def validate_pipeline_graph_v2(graph: Mapping[str, object]) -> JsonObject:
+def validate_pipeline_graph_v2(graph: Mapping[str, object], *, preview_target: str | None = None) -> JsonObject:
+    """A targeted, non-committing preview may stop before an output has been added."""
     nodes = _object_rows(graph.get("nodes"), "nodes")
     edges = _object_rows(graph.get("edges"), "edges")
-    errors = _limit_errors(nodes, edges)
+    errors = _limit_errors(nodes, edges, preview_target)
     errors.extend(_node_shape_errors(nodes))
     errors.extend(_edge_shape_errors(edges))
     if errors:
@@ -52,6 +56,7 @@ def _result(
 def _limit_errors(
     nodes: Sequence[Mapping[str, object]],
     edges: Sequence[Mapping[str, object]],
+    preview_target: str | None,
 ) -> list[JsonObject]:
     errors: list[JsonObject] = []
     if len(nodes) > MAX_PIPELINE_NODES:
@@ -59,7 +64,10 @@ def _limit_errors(
     if len(edges) > MAX_PIPELINE_EDGES:
         errors.append({"code": "too_many_edges", "limit": MAX_PIPELINE_EDGES, "actual": len(edges)})
     output_count = sum(1 for node in nodes if node.get("kind") == PipelineNodeKind.OUTPUT.value)
-    if output_count < 1:
+    if preview_target is not None:
+        if not preview_target or not any(node.get("id") == preview_target for node in nodes):
+            errors.append({"code": "unknown_preview_target", "targetNodeId": preview_target})
+    elif output_count < 1:
         errors.append({"code": "output_node_count", "minimum": 1, "actual": output_count})
     return errors
 
@@ -199,6 +207,10 @@ def _operation_errors(graph: PipelineGraphV2) -> list[JsonObject]:
     nodes = {node["id"]: node for node in graph["nodes"]}
     errors: list[JsonObject] = []
     for node in graph["nodes"]:
+        if node["descriptorId"] in {"transform.filter", "transform.split"}:
+            source = _source_node_for_port(node["id"], "input", nodes, graph["edges"])
+            columns = _schema_column_names(source) if source else None
+            errors.extend(predicate_errors(node["id"], node["config"], columns))
         if node["descriptorId"] == "transform.join":
             errors.extend(_join_schema_errors(node, nodes, graph["edges"]))
         if node["descriptorId"] == "transform.union":
@@ -206,6 +218,26 @@ def _operation_errors(graph: PipelineGraphV2) -> list[JsonObject]:
             errors.extend(_union_schema_errors(node, nodes, graph["edges"]))
         if node["descriptorId"] == "transform.trained_model":
             errors.extend(_trained_model_import_errors(node, graph))
+    errors.extend(_split_ref_errors(graph["nodes"]))
+    return errors
+
+
+def _split_ref_errors(nodes: Sequence[PipelineV2Node]) -> list[JsonObject]:
+    occupied: set[str] = set()
+    for node in nodes:
+        for key in ("datasetRef", "outputDatasetRef"):
+            ref = node["config"].get(key)
+            if isinstance(ref, str):
+                occupied.add(ref.strip().casefold())
+    errors: list[JsonObject] = []
+    for node in nodes:
+        if node["descriptorId"] != "transform.split":
+            continue
+        base = str(node["config"].get("outputDatasetRef", "")).strip().casefold()
+        for suffix in ("_true", "_false"):
+            if base + suffix in occupied:
+                errors.append({"code": "split_output_conflict", "nodeId": node["id"], "port": suffix[1:]})
+            occupied.add(base + suffix)
     return errors
 
 
@@ -240,14 +272,19 @@ def _join_schema_errors(
     edges: Sequence[PipelineV2Edge],
 ) -> list[JsonObject]:
     errors: list[JsonObject] = []
-    for port, key_name in (("left", "leftKey"), ("right", "rightKey")):
+    options = checked_join_options(node["config"], node["id"], errors)
+    if options is None:
+        return errors
+    for port in ("left", "right"):
         source = _source_node_for_port(node["id"], port, nodes, edges)
-        key = node["config"].get(key_name)
-        if source is None or not isinstance(key, str):
+        if source is None:
             continue
         columns = _schema_column_names(source)
-        if columns is not None and key not in columns:
-            errors.append(_join_key_missing(node["id"], port, source["id"], key))
+        if columns is None:
+            continue
+        for key in options.source_names(port):
+            if key not in columns:
+                errors.append(_join_key_missing(node["id"], port, source["id"], key))
     return errors
 
 
@@ -280,9 +317,7 @@ def _union_schema_errors(
         signature = _schema_signature(source) if source is not None else None
         if signature is not None:
             signatures.append((edge["sourceNodeId"], signature))
-    if len(signatures) < 2 or all(item[1] == signatures[0][1] for item in signatures[1:]):
-        return []
-    return [{"code": "union_schema_mismatch", "nodeId": node["id"]}]
+    return union_schema_errors(node["id"], signatures)
 
 
 def _schema_column_names(node: PipelineV2Node) -> set[str] | None:

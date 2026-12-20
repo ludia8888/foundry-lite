@@ -9,8 +9,10 @@ the left's and understate the preview's governance passport.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from itertools import islice
 
+from foundry_lite.application.services.pipeline_join_options import JoinOptions
 from foundry_lite.domain.classification import classification_rank
 
 JsonObject = dict[str, object]
@@ -19,41 +21,74 @@ JsonObject = dict[str, object]
 def join_rows(
     left: Sequence[JsonObject],
     right: Sequence[JsonObject],
-    left_key: str,
-    right_key: str,
+    options: JoinOptions,
     join_type: str,
+    *,
+    limit: int | None = None,
 ) -> list[JsonObject]:
-    rows, matched_right = _left_join_rows(left, right, left_key, right_key, join_type)
-    if join_type in {"right", "full outer"}:
-        rows.extend(dict(row) for index, row in enumerate(right) if index not in matched_right)
-    return rows
+    """Stop at the preview boundary even for many-to-many joins."""
+    names = {} if options.columns else _right_column_names(left, right)
+    matches = _pairs(left, right, options, join_type)
+    return [_output_row(lhs, rhs, options, names) for lhs, rhs in islice(matches, limit)]
 
 
-def _left_join_rows(
+def _right_column_names(left: Sequence[JsonObject], right: Sequence[JsonObject]) -> dict[str, str]:
+    # Use the same case-insensitive duplicate names as our DuckDB subquery.
+    # Classifications are merged separately and must never become an ordinary field.
+    used = {name.lower() for row in left for name in row}
+    result: dict[str, str] = {}
+    for name in dict.fromkeys(key for row in right for key in row):
+        if name == "securityEnvelope":
+            continue
+        alias = name
+        index = 0
+        while alias.lower() in used:
+            index += 1
+            alias = f"{name}_{index}"
+        used.add(alias.lower())
+        result[name] = alias
+    return result
+
+
+def _pairs(
     left: Sequence[JsonObject],
     right: Sequence[JsonObject],
-    left_key: str,
-    right_key: str,
+    options: JoinOptions,
     join_type: str,
-) -> tuple[list[JsonObject], set[int]]:
-    rows: list[JsonObject] = []
+) -> Iterator[tuple[JsonObject, JsonObject]]:
     matched_right: set[int] = set()
     for left_row in left:
-        matches = [(index, row) for index, row in enumerate(right) if left_row.get(left_key) == row.get(right_key)]
-        rows.extend(_merged_join_row(left_row, right_row) for _, right_row in matches)
-        matched_right.update(index for index, _ in matches)
-        if not matches and join_type in {"left", "full outer"}:
-            rows.append(dict(left_row))
-    return rows, matched_right
+        matched = False
+        for index, row in enumerate(right):
+            if not _matches(left_row, row, options):
+                continue
+            matched = True
+            matched_right.add(index)
+            yield left_row, row
+        if not matched and join_type in {"left", "full outer"}:
+            yield left_row, {}
+    if join_type in {"right", "full outer"}:
+        for index, row in enumerate(right):
+            if index not in matched_right:
+                yield {}, row
 
 
-def _merged_join_row(left_row: JsonObject, right_row: JsonObject) -> JsonObject:
-    merged = {**left_row, **right_row}
-    # The dict-merge lets the right input's securityEnvelope overwrite the left's,
-    # dropping the left classification from the joined row and understating the
-    # preview's governance passport. The merged row must carry the strongest
-    # classification of its inputs.
-    envelope = _stronger_security_envelope(left_row.get("securityEnvelope"), right_row.get("securityEnvelope"))
+def _matches(left: JsonObject, right: JsonObject, options: JoinOptions) -> bool:
+    # The optional null-safe comparison is SQL IS NOT DISTINCT FROM.
+    return all(
+        (null_safe or left.get(lhs) is not None) and left.get(lhs) == right.get(rhs)
+        for lhs, rhs, null_safe in options.keys
+    )
+
+
+def _output_row(left: JsonObject, right: JsonObject, options: JoinOptions, names: Mapping[str, str]) -> JsonObject:
+    if options.columns:
+        sides = {"left": left, "right": right}
+        merged = {field.name: sides[field.side].get(field.source) for field in options.columns}
+    else:
+        merged = {**left, **{names.get(key, key): value for key, value in right.items()}}
+    # Selecting a subset of fields never discards either row's security envelope.
+    envelope = _stronger_security_envelope(left.get("securityEnvelope"), right.get("securityEnvelope"))
     if envelope is not None:
         merged["securityEnvelope"] = envelope
     else:

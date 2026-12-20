@@ -15,8 +15,12 @@ import type {
   FoundryLiteOntologyBranchState,
   FoundryLiteOntologyObjectView,
 } from "@foundry-lite/sdk/react";
-import { useFoundryLiteProvidedOntologyResourceInsights } from "@foundry-lite/sdk/react";
-import { AlertTriangle, Pencil, PlusCircle, Puzzle, Star } from "lucide-react";
+import { useSearchParams } from "react-router";
+import { ObjectUsage } from "./ObjectUsage";
+import { ObjectOverviewActivity } from "./ObjectOverviewActivity";
+import { AlertTriangle, PlusCircle, Puzzle } from "lucide-react";
+import type { DiscoveryModel } from "../lib/use-discovery";
+import { FavoriteButton, ObjectGroups } from "./DiscoveryPins";
 import { useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -40,6 +44,8 @@ import { PropertyEditorForm } from "./PropertyEditorForm";
 import { ResourceKindIcon } from "./ResourceTable";
 
 interface ObjectTypeViewProps {
+  initialProperty?: string;
+  identity?: { rid: string; id: string };
   apiName: string;
   objectView: FoundryLiteOntologyObjectView | null;
   catalog: OntologyCatalog | null;
@@ -49,8 +55,8 @@ interface ObjectTypeViewProps {
   isEditable: boolean;
   /** 상위 draft override가 base와 다르면 dirty (Advanced JSON 편집기용). */
   isDraftDirty: boolean;
-  /** 선택된 브랜치가 있으면 색인 상태 배지가 색인됨으로 바뀐다. */
-  isIndexedOnBranch: boolean;
+  discovery: DiscoveryModel;
+  onGroup: (id: string) => void;
   branchDetail: FoundryLiteOntologyBranchState;
   updateMutation: FoundryLiteOntologyBranchMutationsState["update"];
   onDraftChange: (yamlText: string) => void;
@@ -66,13 +72,16 @@ interface ObjectTypeViewProps {
  */
 export function ObjectTypeView({
   apiName,
+  initialProperty,
+  identity,
   objectView,
   catalog,
   versionLabel,
   yamlText,
   isEditable,
   isDraftDirty,
-  isIndexedOnBranch,
+  discovery,
+  onGroup,
   branchDetail,
   updateMutation,
   onDraftChange,
@@ -80,8 +89,22 @@ export function ObjectTypeView({
   onOntologyChanged,
   onBack,
 }: ObjectTypeViewProps) {
-  const [section, setSection] = useState<ObjectTypeSection>("overview");
-  const [selectedProperty, setSelectedProperty] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const [currentSection, chooseSection] = useState<ObjectTypeSection>(
+    initialProperty ? "properties" : "overview",
+  );
+  const section = params.get("tab") === "usage" ? "usage" : currentSection;
+  const setSection = (next: ObjectTypeSection) => {
+    if (next !== "usage") chooseSection(next);
+    if ((next === "usage") === (params.get("tab") === "usage")) return;
+    const query = new URLSearchParams(params);
+    if (next === "usage") query.set("tab", "usage");
+    else query.delete("tab");
+    setParams(query);
+  };
+  const [selectedProperty, setSelectedProperty] = useState<string | null>(
+    initialProperty ?? null,
+  );
   const [isNewPropertyOpen, setIsNewPropertyOpen] = useState(false);
 
   const draft = useMemo(
@@ -140,7 +163,7 @@ export function ObjectTypeView({
 
   if (!draftObject) {
     return (
-      <div className="flex min-h-0 flex-1 items-start gap-3">
+      <div className="flex min-h-0 min-w-0 flex-1 items-start gap-3 max-lg:w-full max-lg:flex-none max-md:flex-col max-md:items-stretch">
         <EmptyState
           title="객체 타입을 찾을 수 없습니다"
           description="선택한 객체 타입이 현재 드래프트에 없습니다."
@@ -162,7 +185,7 @@ export function ObjectTypeView({
   const displayName = draftObject.displayName ?? draftObject.apiName;
 
   return (
-    <div className="flex min-h-0 flex-1 items-start gap-3">
+    <div className="flex min-h-0 min-w-0 flex-1 items-start gap-3 max-lg:w-full max-lg:flex-none max-md:flex-col max-md:items-stretch">
       <ObjectTypeSectionNav
         displayName={displayName}
         objectCountLabel={objectCountLabel}
@@ -176,7 +199,7 @@ export function ObjectTypeView({
         onBack={onBack}
       />
 
-      <main className="min-w-0 flex-1 space-y-3">
+      <main className="min-w-0 flex-1 space-y-3 max-md:flex-none">
         <div className="rounded border bg-card p-4">
           <div className="flex items-start gap-2.5">
             <ResourceKindIcon
@@ -188,12 +211,16 @@ export function ObjectTypeView({
                 <span className="truncate text-[22px] font-medium leading-tight">
                   {displayName}
                 </span>
-                <Star className="size-4 text-muted-foreground" />
+                <FavoriteButton
+                  model={discovery}
+                  object={apiName}
+                  label={displayName}
+                />
               </div>
               <div className="text-xs text-muted-foreground">
                 Object type · {objectView?.propertyCount ?? 0} properties
               </div>
-              <div className="mt-2 flex items-center gap-2">
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded bg-[#eff0f2] px-1.5 py-0.5 text-[11px] text-foreground/80">
                   <span className="size-3 rounded-[2px] bg-primary" />
                   기본 온톨로지
@@ -201,13 +228,11 @@ export function ObjectTypeView({
                     {catalog?.objectTypes.length ?? 0}
                   </span>
                 </span>
-                <button
-                  type="button"
-                  className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
-                >
-                  <Pencil className="size-3" />
-                  Edit groups
-                </button>
+                <ObjectGroups
+                  model={discovery}
+                  open={onGroup}
+                  object={apiName}
+                />
               </div>
             </div>
           </div>
@@ -215,12 +240,12 @@ export function ObjectTypeView({
 
         {section === "overview" ? (
           <ObjectTypeOverviewForm
+            identity={identity}
             draftObject={draftObject}
             objectView={objectView}
             catalog={catalog}
             versionLabel={versionLabel}
             isEditable={isEditable}
-            isIndexedOnBranch={isIndexedOnBranch}
             onUpdateObjectType={handleUpdateObjectType}
             onSelectProperty={(propertyApiName) => {
               setSelectedProperty(propertyApiName);
@@ -230,9 +255,18 @@ export function ObjectTypeView({
           />
         ) : null}
 
+        {section === "overview" ? (
+          <ObjectOverviewActivity
+            apiName={apiName}
+            sources={datasources}
+            onSources={() => setSection("datasources")}
+            onUsage={() => setSection("usage")}
+          />
+        ) : null}
+
         {section === "properties" ? (
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1 rounded border bg-card">
+          <div className="flex items-start gap-3 max-lg:flex-col-reverse max-lg:items-stretch">
+            <div className="min-w-0 flex-1 rounded border bg-card max-lg:flex-none">
               <div className="flex h-11 items-center gap-2 px-3">
                 <span className="text-[13px] font-semibold">속성</span>
                 <span className="rounded bg-[#eff0f2] px-1.5 py-0.5 font-mono text-[11px] text-foreground/70">
@@ -282,7 +316,15 @@ export function ObjectTypeView({
                   const property = draftObject.properties.find(
                     (item) => item.apiName === selectedProperty,
                   );
-                  if (!property) return null;
+                  if (!property)
+                    return (
+                      <p
+                        role="alert"
+                        className="rounded border bg-card p-3 text-xs text-muted-foreground"
+                      >
+                        현재 초안에서 이 속성을 찾을 수 없습니다.
+                      </p>
+                    );
                   return (
                     <PropertyEditorForm
                       property={property}
@@ -364,7 +406,7 @@ export function ObjectTypeView({
           />
         ) : null}
 
-        {section === "usage" ? <UsageSection apiName={apiName} /> : null}
+        {section === "usage" ? <ObjectUsage key={apiName} apiName={apiName} /> : null}
 
         {section === "advanced" ? (
           <AdvancedSection
@@ -459,43 +501,6 @@ function InterfacesSection({
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-function UsageSection({ apiName }: { apiName: string }) {
-  const insights = useFoundryLiteProvidedOntologyResourceInsights(
-    "object_type",
-    apiName,
-    { windowDays: 30 },
-  );
-  return (
-    <div className="rounded border bg-card p-4">
-      <div className="section-label mb-2">사용량 (최근 30일)</div>
-      {insights.isLoading ? (
-        <p className="text-xs text-muted-foreground">로딩 중…</p>
-      ) : (
-        <div className="grid grid-cols-3 gap-3 text-center">
-          <UsageStat label="액션 실행" value={insights.usage?.actionRuns} />
-          <UsageStat label="인덱스 실행" value={insights.usage?.indexRuns} />
-          <UsageStat label="감사 이벤트" value={insights.usage?.auditEvents} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function UsageStat({ label, value }: { label: string; value: unknown }) {
-  const display =
-    typeof value === "number"
-      ? String(value)
-      : value && typeof value === "object" && "count" in value
-        ? String((value as { count: unknown }).count)
-        : "—";
-  return (
-    <div className="rounded border bg-muted/20 p-3">
-      <div className="font-mono text-lg font-semibold">{display}</div>
-      <div className="text-[11px] text-muted-foreground">{label}</div>
     </div>
   );
 }

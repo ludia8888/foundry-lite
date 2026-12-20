@@ -1,96 +1,68 @@
-import type { GenericObject, ObjectQueryRequest, ObjectQueryResult } from "@foundry-lite/sdk";
-import {
-  useFoundryLiteClient,
-  useFoundryLiteQuery,
-  type FoundryLiteOntologyActionView,
-  type FoundryLiteOntologyObjectView,
+import type {
+  FoundryLiteOntologyActionView,
+  FoundryLiteOntologyObjectView,
 } from "@foundry-lite/sdk/react";
-import { AlertTriangle, Inbox, LayoutGrid, LoaderCircle, LockKeyhole, type LucideIcon } from "lucide-react";
-import { useCallback, useMemo, type ReactNode } from "react";
+import {
+  AlertTriangle,
+  Inbox,
+  LayoutGrid,
+  LoaderCircle,
+  LockKeyhole,
+  type LucideIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { chartMatches } from "../../lib/aggregate";
 import type { AppWidget, VariableFilter } from "../../lib/app-model";
 import {
   applyRuntimeFilters,
   applyVariableFilters,
   useRuntimeState,
 } from "../../lib/runtime-state";
-import { useWorkshopRuntimeApplicationId, useWorkshopRuntimeDefinition } from "../runtime-application-context";
+import { usePageObjects } from "../page-objects";
+import { useWorkshopRuntimeDefinition } from "../runtime-application-context";
 
 /**
  * 모든 런타임 위젯 렌더러가 받는 공통 props.
- * 데이터 페치·필터는 위젯이 useWidgetObjects로 직접 수행하고,
+ * 같은 앱 페이지 안에서는 한 객체 조회를 공유하고 위젯별 필터는 따로 적용한다.
  * 선택/필터/검색은 useRuntimeState/useRuntimeDispatch 컨텍스트로 공유한다.
  */
 export type WidgetRuntimeProps = {
   widget: AppWidget;
+  ontologyVersion?: string;
   objectViewsByApiName: Record<string, FoundryLiteOntologyObjectView>;
   actionViews: readonly FoundryLiteOntologyActionView[];
 };
 
-export type WidgetObjectsResult = {
-  allObjects: GenericObject[];
-  objects: GenericObject[];
-  isLoading: boolean;
-  error: ReturnType<typeof useFoundryLiteQuery<GenericObject[]>>["error"];
-  reload: () => void;
-  /** 상한에 걸려 일부만 읽었는가. 집계 위젯은 이걸 화면에 드러내야 한다. */
-  isTruncated: boolean;
-};
-
-const WIDGET_PAGE_SIZE = 500;
-/** 브라우저로 끌어올 수 있는 상한. 넘으면 자르되, 자른 사실을 숨기지 않는다. */
-export const WIDGET_OBJECT_CAP = 10_000;
-
-/**
- * 위젯의 객체 타입을 끝까지 읽고 공유 런타임 필터·검색을 적용해 반환한다.
- *
- * 예전에는 첫 200건 한 페이지만 읽고 그 위에서 집계했다. 차트는 그 표본을 전체인 양
- * 표시했기 때문에 1,000건짜리 객체 타입에서 "총 200건"이라고 단언했다. 표본이라는 표시가
- * 없는 수치는 틀린 수치보다 나쁘다 — 읽는 사람이 검증할 방법이 없기 때문이다.
- * dataVersion이 바뀌면(액션 apply 후) 리페치한다.
- */
+/** Resolve one page snapshot, then apply each widget's own filter variables. */
 export function useWidgetObjects(
   objectApiName: string | null,
   variableFilters?: readonly VariableFilter[],
-): WidgetObjectsResult {
-  const client = useFoundryLiteClient();
-  const applicationId = useWorkshopRuntimeApplicationId();
+  widgetId?: string,
+) {
+  const source = usePageObjects(objectApiName);
   const state = useRuntimeState();
-  const load = useCallback(async () => {
-    if (!objectApiName) return [] as GenericObject[];
-    const collected: GenericObject[] = [];
-    let cursor: string | null = null;
-    do {
-      const options: ObjectQueryRequest = { limit: WIDGET_PAGE_SIZE, ...(cursor ? { cursor } : {}) };
-      const page: ObjectQueryResult<GenericObject> = applicationId
-        ? await client.aip.pilot.queryObjects(applicationId, objectApiName, options)
-        : await client.objects.generic.query(objectApiName, options);
-      collected.push(...page.items);
-      cursor = page.nextCursor;
-    } while (cursor && collected.length < WIDGET_OBJECT_CAP);
-    return collected;
-  }, [applicationId, client, objectApiName]);
-  const query = useFoundryLiteQuery<GenericObject[]>(
-    ["workshop-widget", objectApiName ?? "none", state.dataVersion],
-    load,
-    { enabled: Boolean(objectApiName) },
-  );
-  const allObjects = useMemo(() => query.data ?? [], [query.data]);
-  const filtered = applyRuntimeFilters(allObjects, state);
+  const filtered = applyRuntimeFilters(source.allObjects, state);
   const objects = applyVariableFilters(
     filtered,
     variableFilters,
     state.variables,
   );
+  const charts = widgetId
+    ? Array.from(state.chartFilters.values()).filter(
+        (filter) =>
+          filter.objectApiName === objectApiName &&
+          filter.targets.includes(widgetId),
+      )
+    : [];
+  if (!charts.length) return { ...source, objects };
   return {
-    allObjects,
-    objects,
-    isLoading: query.isLoading,
-    error: query.error,
-    reload: query.reload,
-    isTruncated: allObjects.length >= WIDGET_OBJECT_CAP,
+    ...source,
+    objects: objects.filter((object) =>
+      charts.every((filter) => chartMatches(object, filter)),
+    ),
   };
 }
 
@@ -195,16 +167,46 @@ export function WidgetDataState({
 }) {
   const definition = useWorkshopRuntimeDefinition();
   const copy = definition.presentation.feedback;
-  if (isLoading) return <WidgetPlaceholder icon={LoaderCircle} label={copy.loadingTitle} hint={copy.loadingDescription} />;
+  if (isLoading)
+    return (
+      <WidgetPlaceholder
+        icon={LoaderCircle}
+        label={copy.loadingTitle}
+        hint={copy.loadingDescription}
+      />
+    );
   if (error) {
-    const isForbidden = typeof error === "object" && error !== null && "status" in error && (error as { status?: number }).status === 403;
+    const isForbidden =
+      typeof error === "object" &&
+      error !== null &&
+      "status" in error &&
+      (error as { status?: number }).status === 403;
     return (
       <div className="relative">
-        <WidgetPlaceholder icon={isForbidden ? LockKeyhole : AlertTriangle} label={isForbidden ? copy.forbiddenTitle : copy.errorTitle} hint={isForbidden ? copy.forbiddenDescription : copy.errorDescription} />
-        {onRetry ? <button type="button" onClick={onRetry} className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-xl bg-[var(--workshop-accent)] px-4 py-2 text-[12px] font-bold text-white">다시 시도</button> : null}
+        <WidgetPlaceholder
+          icon={isForbidden ? LockKeyhole : AlertTriangle}
+          label={isForbidden ? copy.forbiddenTitle : copy.errorTitle}
+          hint={isForbidden ? copy.forbiddenDescription : copy.errorDescription}
+        />
+        {onRetry ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-xl bg-[var(--workshop-accent)] px-4 py-2 text-[12px] font-bold text-white"
+          >
+            다시 시도
+          </button>
+        ) : null}
       </div>
     );
   }
-  if (isEmpty) return <WidgetPlaceholder icon={Inbox} label={copy.emptyTitle} hint={copy.emptyDescription} />;
+  if (isEmpty)
+    return (
+      <WidgetPlaceholder
+        icon={Inbox}
+        label={copy.emptyTitle}
+        hint={copy.emptyDescription}
+      />
+    );
   return null;
 }

@@ -1,6 +1,6 @@
 import type {
   Dataset,
-  ObjectSetPayload,
+  ObjectSetSummary,
   OntologyCatalog,
   OsdkApplication,
   PipelineBranch,
@@ -9,13 +9,14 @@ import type {
   SourceConnection,
 } from "@foundry-lite/sdk";
 
-/**
- * 리소스 브라우저가 다루는 타입.
- * 카탈로그(/api/resources) 등록 리소스와, 카탈로그가 아직 커버하지 못하는
- * 합성 surface 리소스(객체 타입·객체 세트·OSDK 앱 등)를 함께 표기한다.
- */
+/** Project members and separately labeled workspace search results. */
 export type ResourceKind =
   | "dataset"
+  | "data_lineage"
+  | "object_exploration"
+  | "sql_worksheet"
+  | "dataset_link"
+  | "file_reference"
   | "source"
   | "pipeline_branch"
   | "object_type"
@@ -72,6 +73,31 @@ export const RESOURCE_KIND_META: Record<ResourceKind, ResourceKindMeta> = {
     sourceSurface: "Ontology Manager",
     surfaceRoute: "/ontology",
   },
+  object_exploration: {
+    label: "객체 탐색 및 목록",
+    sourceSurface: "Object Explorer",
+    surfaceRoute: "/objects",
+  },
+  sql_worksheet: {
+    label: "SQL 워크시트",
+    sourceSurface: "SQL Studio",
+    surfaceRoute: "/sql-studio",
+  },
+  data_lineage: {
+    label: "데이터 리니지",
+    sourceSurface: "계보 그래프",
+    surfaceRoute: "/lineage",
+  },
+  dataset_link: {
+    label: "데이터셋 링크",
+    sourceSurface: "원본 데이터셋",
+    surfaceRoute: "/datasets",
+  },
+  file_reference: {
+    label: "파일 참조",
+    sourceSurface: "원본 파일",
+    surfaceRoute: "/projects",
+  },
   registered: {
     label: "등록 리소스",
     sourceSurface: "Resource Catalog",
@@ -94,6 +120,7 @@ export interface ResourceRow {
   isFavorite: boolean;
   isTrashed: boolean;
   description: string | null;
+  metadata?: Record<string, unknown>;
   sourceSurface?: string;
   sourceRef?: string;
   operationsPath?: string | null;
@@ -116,13 +143,18 @@ const SURFACE_ROW_DEFAULTS = {
   origin: "surface" as const,
   projectId: null,
   folderId: null,
-  folderLabel: "카탈로그 미등록",
+  folderLabel: "작업 공간 카탈로그",
   isFavorite: false,
   isTrashed: false,
 };
 
 const KIND_BY_RESOURCE_TYPE: Record<string, ResourceKind> = {
   dataset: "dataset",
+  data_lineage: "data_lineage",
+  object_exploration: "object_exploration",
+  sql_worksheet: "sql_worksheet",
+  dataset_link: "dataset_link",
+  file_reference: "file_reference",
   source: "source",
   pipeline: "pipeline_branch",
   ontology: "ontology",
@@ -160,7 +192,9 @@ export function toCatalogRows(
   foldersById: ReadonlyMap<string, ProjectFolder>,
 ): ResourceRow[] {
   return items.map((item) => {
-    const kind = KIND_BY_RESOURCE_TYPE[item.resourceType] ?? "registered";
+    const kind = Object.hasOwn(KIND_BY_RESOURCE_TYPE, item.resourceType)
+      ? KIND_BY_RESOURCE_TYPE[item.resourceType]
+      : "registered";
     const folder =
       item.folderId !== null ? foldersById.get(item.folderId) : undefined;
     const datasetRef =
@@ -177,7 +211,9 @@ export function toCatalogRows(
       status: item.status,
       isFavorite: item.isFavorite,
       isTrashed: item.status === "trashed",
-      description: null,
+      description: readString(item.metadata, ["description"]),
+      metadata: item.metadata,
+      surfaceKey: catalogSurfaceKey(item),
       sourceSurface: item.sourceSurface,
       sourceRef: item.sourceRef,
       operationsPath: item.operationsPath,
@@ -260,7 +296,7 @@ export function toOntologyRows(catalog: OntologyCatalog): ResourceRow[] {
 }
 
 export function toObjectSetRows(
-  objectSets: readonly ObjectSetPayload[],
+  objectSets: readonly ObjectSetSummary[],
 ): ResourceRow[] {
   return objectSets.map((objectSet) => ({
     ...SURFACE_ROW_DEFAULTS,
@@ -269,7 +305,7 @@ export function toObjectSetRows(
     kind: "object_set" as const,
     updatedAt: objectSet.createdAt,
     status: objectSet.lifecycle,
-    description: `${objectSet.objectType} · ${objectSet.setType} · ${objectSet.objectIds.length}건`,
+    description: `${objectSet.objectType} · ${objectSet.setType === "static" ? "고정" : objectSet.setType === "dynamic" ? "동적" : "연결"} · ${objectSet.accessScope === "private" ? "비공개" : "공유"}`,
   }));
 }
 

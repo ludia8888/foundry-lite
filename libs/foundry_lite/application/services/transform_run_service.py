@@ -77,9 +77,11 @@ class TransformRunService(CoreService):
     runtime_service: TransformRuntimeBoundary
     transform_source_store: TransformSourceStore
 
-    def run_transform(self, api_name: str, *, ctx: RequestContext | None = None) -> CommitResult:
+    def run_transform(
+        self, api_name: str, *, expected_revision: str | None = None, ctx: RequestContext | None = None
+    ) -> CommitResult:
         ctx = ctx or RequestContext()
-        plan = self._prepare_pipeline_transform_run(ctx, api_name)
+        plan = self._prepare_pipeline_transform_run(ctx, api_name, expected_revision=expected_revision)
         result = self._execute_pipeline_transform_run(ctx, plan)
         return result
 
@@ -88,10 +90,12 @@ class TransformRunService(CoreService):
         result = self._execute_pipeline_transform_run(ctx, plan)
         return result, plan
 
-    def _prepare_pipeline_transform_run(self, ctx: RequestContext, api_name: str) -> TransformRunPlan:
+    def _prepare_pipeline_transform_run(
+        self, ctx: RequestContext, api_name: str, *, expected_revision: str | None = None
+    ) -> TransformRunPlan:
         self.runtime_service._require_or_audit(ctx, "transform:run", "transform", api_name)
         require_transform_write_open(self.runtime_service, ctx, "run_transform", "transform", api_name)
-        return self._start_transform_run(ctx, api_name)
+        return self._start_transform_run(ctx, api_name, expected_revision=expected_revision)
 
     def _execute_pipeline_transform_run(
         self,
@@ -235,10 +239,13 @@ class TransformRunService(CoreService):
             adapter="compute_adapter.execute_transform",
         )
 
-    def _start_transform_run(self, ctx: RequestContext, api_name: str) -> TransformRunPlan:
+    def _start_transform_run(
+        self, ctx: RequestContext, api_name: str, *, expected_revision: str | None = None
+    ) -> TransformRunPlan:
         with self.engine.begin() as conn:
             return start_transform_run(
                 conn=conn,
+                expected_revision=expected_revision,
                 ctx=ctx,
                 api_name=api_name,
                 dataset_registry_service=self.dataset_registry_service,

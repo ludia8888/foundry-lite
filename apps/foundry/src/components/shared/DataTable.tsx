@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 export interface DataTableColumn<T> {
   key: string;
-  header: string;
+  header: ReactNode;
   className?: string;
   isMono?: boolean;
   render: (row: T) => ReactNode;
@@ -16,6 +16,7 @@ interface DataTableProps<T> {
   rowKey: (row: T) => string;
   onRowClick?: (row: T) => void;
   selectedKey?: string | null;
+  selectedKeys?: ReadonlySet<string>;
   emptyMessage?: string;
   className?: string;
 }
@@ -27,6 +28,7 @@ export function DataTable<T>({
   rowKey,
   onRowClick,
   selectedKey,
+  selectedKeys,
   emptyMessage = "표시할 항목이 없습니다.",
   className,
 }: DataTableProps<T>) {
@@ -61,15 +63,19 @@ export function DataTable<T>({
           ) : (
             rows.map((row) => {
               const key = rowKey(row);
-              const isSelected = selectedKey === key;
+              const isSelected = selectedKey === key || selectedKeys?.has(key);
               return (
                 <tr
                   key={key}
+                  aria-selected={selectedKeys ? isSelected : undefined}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   className={cn(
                     "border-b last:border-b-0",
                     onRowClick && "cursor-pointer hover:bg-muted/60",
-                    isSelected && "bg-accent hover:bg-accent",
+                    isSelected &&
+                      (selectedKeys
+                        ? "bg-blue-50 hover:bg-blue-100"
+                        : "bg-accent hover:bg-accent"),
                   )}
                 >
                   {columns.map((column) => (

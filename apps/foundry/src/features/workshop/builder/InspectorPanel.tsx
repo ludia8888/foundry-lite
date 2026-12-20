@@ -75,6 +75,7 @@ import {
   type WidgetConfigField,
 } from "../lib/widget-catalog";
 import { WidgetPalette } from "./WidgetPalette";
+import { ModuleHeaderSettings } from "./ModuleHeaderSettings";
 import { AppAppearancePanel } from "./AppAppearancePanel";
 import {
   findOverlay,
@@ -84,6 +85,9 @@ import {
   findWidget,
   type BuilderSelection,
 } from "./selection";
+
+import { ChartSettings } from "./ChartSettings";
+import { SelectionInspector } from "./SelectionInspector";
 
 interface InspectorPanelProps {
   definition: AppDefinition;
@@ -156,6 +160,10 @@ export function InspectorPanel({
             onPatch={patch}
           />
         ))}
+        {widget.kind === "barChart" ? (
+          <ChartSettings definition={definition} widget={widget} patch={patch} />
+        ) : null}
+        <SelectionInspector widget={widget} definition={definition} patch={patch}/>
       </InspectorShell>
     );
   }
@@ -319,8 +327,9 @@ export function InspectorPanel({
   }
 
   if (selection.type === "header") {
+    const vertical = !!definition.header.module && definition.shell.navigation === "sidebar";
     return (
-      <InspectorShell title="앱 상단 설정">
+      <InspectorShell title="헤더 설정">
         <label className="flex items-center gap-2 text-[12px] text-[#404854]">
           <input
             type="checkbox"
@@ -334,19 +343,22 @@ export function InspectorPanel({
         <Field label="제목">
           <Input
             className="h-8 text-[12px]"
+            aria-label="헤더 제목"
+            placeholder={definition.name}
             value={definition.header.title}
             onChange={(event) =>
               onChange(setHeaderTitle(definition, event.target.value))
             }
           />
         </Field>
+        <ModuleHeaderSettings definition={definition} onChange={onChange} />
         <Field label="헤더에 보여줄 정보">
           <p className="mb-1.5 text-[11px] text-muted-foreground">
-            화면 위쪽의 왼쪽·가운데·오른쪽에 핵심 숫자, 버튼, 검색을 배치합니다.
+            {vertical ? "왼쪽 메뉴의 위·가운데·아래에 정보와 도구를 배치합니다." : "화면 위쪽의 왼쪽·가운데·오른쪽에 핵심 숫자, 버튼, 검색을 배치합니다."}
           </p>
           <div className="space-y-2">
             <HeaderSlotEditor
-              label="좌측"
+              label={vertical ? "상단" : "좌측"}
               slot={definition.header.slots.left}
               definition={definition}
               objectViews={objectViews}
@@ -355,7 +367,7 @@ export function InspectorPanel({
               onSelect={onSelect}
             />
             <HeaderSlotEditor
-              label="중앙"
+              label={vertical ? "가운데" : "중앙"}
               slot={definition.header.slots.center}
               definition={definition}
               objectViews={objectViews}
@@ -364,7 +376,7 @@ export function InspectorPanel({
               onSelect={onSelect}
             />
             <HeaderSlotEditor
-              label="우측"
+              label={vertical ? "하단" : "우측"}
               slot={definition.header.slots.right}
               definition={definition}
               objectViews={objectViews}
@@ -375,8 +387,9 @@ export function InspectorPanel({
           </div>
         </Field>
         <p className="text-[11px] text-muted-foreground">
-          헤더는 모든 페이지 상단에 고정 표시되며, 페이지가 2개 이상이면 페이지
-          탭이 함께 나타납니다.
+          {definition.header.module
+            ? "제목은 브라우저 탭에도 표시됩니다. 페이지가 두 개 이상이면 이동 메뉴가 나타납니다."
+            : "페이지가 두 개 이상이면 업무 메뉴에서 이동할 수 있습니다."}
         </p>
       </InspectorShell>
     );
@@ -889,9 +902,10 @@ function WidgetField({
         actionViews,
         config.objectApiName ?? null,
       );
-      const selected = new Set(config.actionApiNames ?? []);
+      const selected = new Set(config.actionApiNames ?? options);
       return (
-        <Field label="사용자가 할 수 있는 일">
+        <fieldset className="space-y-1">
+          <legend className="text-[11px] font-medium text-[#404854]">사용자가 할 수 있는 일</legend>
           <div className="space-y-1 rounded border border-[#e4e9ed] p-2">
             {options.length === 0 ? (
               <p className="text-[11px] text-muted-foreground">
@@ -923,7 +937,7 @@ function WidgetField({
               })
             )}
           </div>
-        </Field>
+        </fieldset>
       );
     }
     case "properties": {

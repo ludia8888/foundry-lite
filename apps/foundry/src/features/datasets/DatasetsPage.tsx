@@ -1,13 +1,16 @@
 import type { Dataset, MediaSet } from "@foundry-lite/sdk";
-import { Database, GitBranch } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Database, ChevronDown, FolderOpen, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
-import { PageHeader } from "@/components/shared/PageHeader";
-import { RequestTelemetry } from "@/components/shared/RequestTelemetry";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 
 import { DatasetCatalog } from "./DatasetCatalog";
@@ -20,141 +23,123 @@ import { useDatasetExplorer } from "./use-dataset-explorer";
 
 const PREVIEW_LIMIT = 50;
 
-/**
- * Dataset / Media Set 상세 화면 (route /datasets).
- * 좌측 카탈로그 + 메인 상세(스키마·프리뷰 동시 표시, 버전/품질/리니지 evidence,
- * 미디어 upload→commit→process→search 파이프라인).
- */
-function initialSelectionFromRef(ref: string | null): CatalogSelection | null {
+function selectionFromRef(
+  ref: string | null,
+  version: string | null,
+): CatalogSelection | null {
   if (!ref) return null;
-  const separatorIndex = ref.indexOf(".");
-  if (separatorIndex <= 0 || separatorIndex === ref.length - 1) return null;
+  const separator = ref.indexOf(".");
+  if (separator <= 0 || separator === ref.length - 1) return null;
   return {
     kind: "dataset",
-    namespace: ref.slice(0, separatorIndex),
-    name: ref.slice(separatorIndex + 1),
+    namespace: ref.slice(0, separator),
+    name: ref.slice(separator + 1),
+    version: version || undefined,
   };
 }
 
 export default function DatasetsPage() {
-  const [searchParams] = useSearchParams();
-  const [selection, setSelection] = useState<CatalogSelection | null>(() =>
-    initialSelectionFromRef(searchParams.get("ref")),
-  );
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const path = useParams()["*"]?.split("/");
   const [mediaSets, setMediaSets] = useState<MediaSet[]>([]);
-
-  const datasetSelection = selection?.kind === "dataset" ? selection : null;
-  const lineageHref = datasetSelection
-    ? `/lineage?ref=${encodeURIComponent(
-        `${datasetSelection.namespace}.${datasetSelection.name}`,
-      )}`
-    : "/lineage";
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const ref = params.get("ref") || (path?.length === 2 ? path.join(".") : null);
+  const media = params.get("media");
+  const selection: CatalogSelection | null = media
+    ? media === "new"
+      ? { kind: "media-new" }
+      : { kind: "media", mediaSetId: media }
+    : selectionFromRef(ref, params.get("version"));
+  const dataset = selection?.kind === "dataset" ? selection : null;
   const explorer = useDatasetExplorer(
-    datasetSelection
+    dataset
       ? {
-          namespace: datasetSelection.namespace,
-          name: datasetSelection.name,
-          version: datasetSelection.version,
+          namespace: dataset.namespace,
+          name: dataset.name,
+          version: dataset.version,
           previewLimit: PREVIEW_LIMIT,
         }
       : null,
   );
 
   useEffect(() => {
-    if (selection !== null || explorer.datasets.length === 0) return;
-    const firstDataset = explorer.datasets[0];
-    setSelection({
-      kind: "dataset",
-      namespace: firstDataset.namespace,
-      name: firstDataset.name,
-    });
-  }, [explorer.datasets, selection]);
-
-  useEffect(() => {
-    if (selection?.kind !== "dataset" || explorer.datasets.length === 0) {
-      return;
+    const first = explorer.datasets[0];
+    if (first && !ref && !media) {
+      navigate(
+        `/datasets?ref=${encodeURIComponent(first.namespace + "." + first.name)}`,
+        { replace: true },
+      );
     }
-    const selectedExists = explorer.datasets.some(
-      (dataset) =>
-        dataset.namespace === selection.namespace &&
-        dataset.name === selection.name,
-    );
-    if (selectedExists) return;
-    const firstDataset = explorer.datasets[0];
-    setSelection({
-      kind: "dataset",
-      namespace: firstDataset.namespace,
-      name: firstDataset.name,
-    });
-  }, [explorer.datasets, selection]);
+  }, [explorer.datasets, ref, media, navigate]);
 
-  const handleSelectDataset = useCallback((dataset: Dataset) => {
-    setSelection({
-      kind: "dataset",
-      namespace: dataset.namespace,
-      name: dataset.name,
-    });
-  }, []);
-
-  const handleSelectVersion = useCallback((versionId: string) => {
-    setSelection((previous) =>
-      previous?.kind === "dataset"
-        ? { ...previous, version: versionId }
-        : previous,
-    );
-  }, []);
-
-  const handleRegisterMediaSet = useCallback((mediaSet: MediaSet) => {
+  const openSelection = (query: Record<string, string>) => {
+    setCatalogOpen(false);
+    navigate(`/datasets?${new URLSearchParams(query)}`);
+  };
+  const handleSelectDataset = (item: Dataset) =>
+    openSelection({ ref: `${item.namespace}.${item.name}` });
+  const handleSelectVersion = (version: string) => {
+    if (ref) openSelection(version ? { ref, version } : { ref });
+  };
+  const handleRegisterMediaSet = (item: MediaSet) => {
     setMediaSets((previous) =>
-      previous.some((item) => item.media_set_id === mediaSet.media_set_id)
+      previous.some((m) => m.media_set_id === item.media_set_id)
         ? previous
-        : [...previous, mediaSet],
+        : [...previous, item],
     );
-    setSelection({ kind: "media", mediaSetId: mediaSet.media_set_id });
-  }, []);
+    openSelection({ media: item.media_set_id });
+  };
 
   const selectedMediaSet =
-    selection?.kind === "media"
-      ? (mediaSets.find(
-          (mediaSet) => mediaSet.media_set_id === selection.mediaSetId,
-        ) ?? null)
-      : null;
-
+    mediaSets.find((item) => item.media_set_id === media) ?? null;
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="border-b px-4 py-3">
-        <PageHeader
-          title="Dataset / Media Set"
-          description="스키마·프리뷰를 함께 확인하고 버전, 품질, 리니지, 미디어 처리 evidence를 검사합니다."
-          actions={
-            <>
-              <RequestTelemetry />
-              <Button size="sm" variant="outline" asChild>
-                <Link to={lineageHref}>
-                  <GitBranch />
-                  Data Lineage
-                </Link>
-              </Button>
-            </>
-          }
-        />
+    <div className="flex h-full min-h-0 flex-col bg-background">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-xs">
+        <Popover open={catalogOpen} onOpenChange={setCatalogOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="flex h-7 shrink-0 items-center gap-1.5 rounded px-1.5 hover:bg-muted"
+            >
+              <FolderOpen className="size-3.5 text-primary" /> Dataset / Media
+              Set <ChevronDown className="size-3" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-72 p-0">
+            <DatasetCatalog
+              datasets={explorer.datasets}
+              isLoading={explorer.isLoading}
+              mediaSets={mediaSets}
+              selection={selection}
+              onSelectDataset={handleSelectDataset}
+              onSelectMediaSet={(id) => openSelection({ media: id })}
+              onOpenMediaSetForm={() => openSelection({ media: "new" })}
+              className="h-[min(60vh,560px)]"
+            />
+          </PopoverContent>
+        </Popover>
+        <span className="text-muted-foreground">/</span>
+        <strong className="min-w-0 flex-1 truncate">
+          {ref ?? selectedMediaSet?.name ?? "미디어 세트"}
+        </strong>
+        <Link
+          className="flex shrink-0 items-center gap-1 rounded px-2 py-1 text-primary hover:bg-accent"
+          to="/data/connections"
+        >
+          <Plus className="size-3.5" /> 데이터 연결
+        </Link>
       </div>
-
-      <div className="flex min-h-0 flex-1">
-        <DatasetCatalog
-          datasets={explorer.datasets}
-          isLoading={explorer.isLoading}
-          mediaSets={mediaSets}
-          selection={selection}
-          onSelectDataset={handleSelectDataset}
-          onSelectMediaSet={(mediaSetId) =>
-            setSelection({ kind: "media", mediaSetId })
-          }
-          onOpenMediaSetForm={() => setSelection({ kind: "media-new" })}
-          className="w-64 shrink-0 border-r"
-        />
-
-        <main className="min-h-0 min-w-0 flex-1 overflow-auto bg-canvas">
+      <div className="min-h-0 flex-1 overflow-auto">
+        {dataset &&
+        !explorer.isLoading &&
+        !explorer.error &&
+        !explorer.selectedDataset ? (
+          <EmptyState
+            title="이 데이터셋을 열 수 없습니다"
+            description="경로와 접근 권한을 확인하거나 목록에서 다른 데이터셋을 선택하세요."
+          />
+        ) : (
           <MainContent
             selection={selection}
             explorer={explorer}
@@ -162,7 +147,7 @@ export default function DatasetsPage() {
             onSelectVersion={handleSelectVersion}
             onRegisterMediaSet={handleRegisterMediaSet}
           />
-        </main>
+        )}
       </div>
     </div>
   );

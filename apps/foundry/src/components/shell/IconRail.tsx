@@ -1,4 +1,10 @@
-import { Home, Menu, Search } from "lucide-react";
+import { RecentMenu } from "./RecentMenu";
+import {
+  openApplications,
+  usePinnedApps,
+  manageFavorites,
+} from "./application-pins";
+import { Grid3x3, Home, Menu, Search, Star, FolderClosed } from "lucide-react";
 import { NavLink, useLocation } from "react-router";
 
 import {
@@ -43,7 +49,13 @@ function RailButton({
 /** 좌측 끝 고정 다크 아이콘 레일 — Palantir 전 앱 공통 글로벌 네비게이션. */
 export function IconRail({ onToggleSidebar, onOpenSearch }: IconRailProps) {
   const { pathname } = useLocation();
-  const pinnedScreens = SCREENS.filter((screen) => screen.isPinnedToRail);
+  const { pins, isPinned } = usePinnedApps();
+  const pinnedScreens = [
+    ...pins,
+    ...SCREENS.filter(
+      (s) => s.isPinnedToRail && !isPinned(s.id) && s.id !== "projects",
+    ),
+  ];
 
   return (
     <nav className="flex w-12 shrink-0 flex-col items-center gap-1 bg-rail py-2">
@@ -53,7 +65,7 @@ export function IconRail({ onToggleSidebar, onOpenSearch }: IconRailProps) {
         aria-label="네비게이션 열기"
         className="mb-1"
       >
-        <RailButton label="네비게이션">
+        <RailButton label="네비게이션 (⌘O)">
           <Menu className="size-4" />
         </RailButton>
       </button>
@@ -62,9 +74,30 @@ export function IconRail({ onToggleSidebar, onOpenSearch }: IconRailProps) {
           <Home className="size-4" />
         </RailButton>
       </NavLink>
-      <button type="button" onClick={onOpenSearch} aria-label="검색 (⌘K)">
-        <RailButton label="검색 (⌘K)">
+      <button type="button" onClick={onOpenSearch} aria-label="검색 (⌘J)">
+        <RailButton label="검색 (⌘J)">
           <Search className="size-4" />
+        </RailButton>
+      </button>
+      <div className="my-1 h-px w-7 bg-sidebar-border" />
+      <RecentMenu />
+      <NavLink to="/projects" aria-label="파일 탐색">
+        <RailButton label="Files" isActive={pathname === "/projects"}>
+          <FolderClosed className="size-4" />
+        </RailButton>
+      </NavLink>
+      <button type="button" aria-label="모든 앱" onClick={openApplications}>
+        <RailButton label="Applications">
+          <Grid3x3 className="size-4" />
+        </RailButton>
+      </button>
+      <button
+        type="button"
+        aria-label="즐겨찾기 관리"
+        onClick={manageFavorites}
+      >
+        <RailButton label="즐겨찾기 관리">
+          <Star className="size-4" />
         </RailButton>
       </button>
       <div className="my-1 h-px w-6 bg-sidebar-border" />

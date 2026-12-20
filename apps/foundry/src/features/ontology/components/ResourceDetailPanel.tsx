@@ -14,8 +14,22 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import type { OntologyResourceRow } from "../lib/ontology-view";
+import { Link } from "react-router";
+import { ontologyUrl } from "../lib/catalog-search";
 import { RESOURCE_KIND_LABELS, truncateMiddle } from "../lib/ontology-view";
 import { ResourceKindIcon } from "./ResourceTable";
+
+function ObjectReference({ name }: { name?: string }) {
+  if (!name) return <>—</>;
+  return (
+    <Link
+      className="text-primary hover:underline"
+      to={ontologyUrl({ kind: "objectType", apiName: name })}
+    >
+      {name}
+    </Link>
+  );
+}
 
 const INSIGHT_RESOURCE_TYPES: Record<string, string> = {
   objectType: "object_type",
@@ -55,9 +69,9 @@ function recordCount(value: unknown): string {
   }
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    if (typeof record.count === "number") return String(record.count);
-    if (typeof record.total === "number") return String(record.total);
-    return `${Object.keys(record).length}개 항목`;
+    for (const count of [record.totalRuns, record.totalEvents, record.count, record.total]) {
+      if (typeof count === "number") return String(count);
+    }
   }
   return "—";
 }
@@ -92,8 +106,16 @@ function detailMetaRows(
     );
     return [
       { label: "API 이름", value: row.apiName, isMono: true },
-      { label: "시작 객체", value: link?.fromObjectType ?? "—", isMono: true },
-      { label: "대상 객체", value: link?.toObjectType ?? "—", isMono: true },
+      {
+        label: "시작 객체",
+        value: <ObjectReference name={link?.fromObjectType} />,
+        isMono: true,
+      },
+      {
+        label: "대상 객체",
+        value: <ObjectReference name={link?.toObjectType} />,
+        isMono: true,
+      },
       { label: "카디널리티", value: link?.cardinality ?? "—", isMono: true },
       { label: "온톨로지", value: "기본 온톨로지" },
     ];
@@ -113,7 +135,19 @@ function detailMetaRows(
       { label: "API 이름", value: row.apiName, isMono: true },
       {
         label: "구현 객체",
-        value: item ? item.implementedBy.join(", ") || "없음" : "—",
+        value: item ? (
+          item.implementedBy.length ? (
+            <span className="flex flex-wrap gap-2">
+              {item.implementedBy.map((name) => (
+                <ObjectReference key={name} name={name} />
+              ))}
+            </span>
+          ) : (
+            "없음"
+          )
+        ) : (
+          "—"
+        ),
         isMono: true,
       },
       { label: "온톨로지", value: "기본 온톨로지" },
@@ -225,7 +259,7 @@ function ActionOverviewCard({
                   <Zap className="size-2.5" />
                 </span>
                 <span className="min-w-0 truncate">
-                  {actionView.targetObjectApiName}
+                  <ObjectReference name={actionView.targetObjectApiName} />
                 </span>
               </div>
               <p className="mt-1 text-[11px] text-muted-foreground">
@@ -275,7 +309,7 @@ export function ResourceDetailPanel({
     dependentActionTypes.length + dependentLinkTypes.length;
 
   return (
-    <div className="w-[400px] shrink-0 space-y-3">
+    <div className="w-[400px] shrink-0 space-y-3 max-xl:w-full">
       <div className="rounded border bg-card">
         <div className="flex items-start gap-2.5 p-3">
           <ResourceKindIcon kind={row.kind} className="size-9 rounded-[4px]" />

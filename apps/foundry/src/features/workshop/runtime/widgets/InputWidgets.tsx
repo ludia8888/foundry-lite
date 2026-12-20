@@ -595,12 +595,14 @@ export function SearchBarWidget(props: WidgetRuntimeProps) {
           onChange={(event) =>
             dispatch({ type: "setSearch", text: event.target.value })
           }
+          aria-label={config.title || "검색"}
           placeholder={config.title || "검색..."}
         />
         {state.searchText ? (
           <button
             type="button"
             className="absolute top-1/2 right-2 flex size-4 -translate-y-1/2 items-center justify-center rounded text-[#8f99a8] hover:bg-[#e4e9ed] hover:text-[#1c2127]"
+            aria-label="검색 지우기"
             onClick={() => dispatch({ type: "setSearch", text: "" })}
           >
             <X className="size-3" />

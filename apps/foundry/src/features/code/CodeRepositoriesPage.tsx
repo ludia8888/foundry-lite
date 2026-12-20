@@ -1,165 +1,184 @@
-import { useCallback, useMemo, useState } from "react";
-
+import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { ErrorState } from "@/components/shared/ErrorState";
-
 import {
-  FAILING_SQL,
-  referencedInputs,
-  SAMPLE_SQL,
-  type RegisteredTransform,
-} from "./code-model";
-import { CodeStatusBar } from "./components/CodeStatusBar";
-import { CodeToolbar } from "./components/CodeToolbar";
-import { ExecutionPanel } from "./components/ExecutionPanel";
-import { SqlEditor } from "./components/SqlEditor";
-import { TransformTree } from "./components/TransformTree";
+  ResizablePanelGroup,
+  ResizablePanel,
+  ResizableHandle,
+} from "@/components/ui/resizable";
+import {
+  useReviewWorkspace,
+  type ReviewWorkspace,
+} from "./use-review-workspace";
+import { ReviewDialog } from "./components/ReviewDialog";
+import { RepoHeader } from "./components/RepositoryNavigation";
+import { Branches, PullList, CommitList } from "./components/RepositoryLists";
+import { ImpactWorkspace } from "./components/ImpactWorkspace";
+import { PullReview } from "./components/PullReview";
+import { ReviewChecks } from "./components/ReviewChecks";
+import "./reviews.css";
+import { draftProblems } from "./code-model";
+import { useCodeTabs } from "./use-code-tabs";
 import { useCodeRepository } from "./use-code-repository";
+import { CodeToolbar } from "./components/CodeToolbar";
+import { CodeStatusBar } from "./components/CodeStatusBar";
+import { TransformTree } from "./components/TransformTree";
+import { SqlEditor } from "./components/SqlEditor";
+import { CodeInspector } from "./components/CodeInspector";
+import "./code.css";
 
-const DEFAULT_OUTPUT_REF = "pipelines.pipeline_demo_probe_output";
-const REPOSITORY_NAME = "supply-chain-transforms";
-
-const PHASE_STATUS_LABEL: Record<string, string> = {
-  idle: "대기",
-  registering: "등록 중",
-  running: "실행 중",
-  succeeded: "성공",
-  failed: "실패",
-};
-
-/** dataset ref에서 SQL 입력 alias를 만든다 (`clean.orders` → `clean_orders`). */
-function aliasForRef(ref: string): string {
-  return ref.replace(/[^A-Za-z0-9]+/g, "_");
-}
-
-/**
- * Code Repositories / Transforms (route /code) — partial IDE.
- * 좌: transform·dataset 트리 / 중앙: SQL 에디터 / 우: 실행·빌드 evidence.
- * SQL transform 등록→실행→출력 데이터셋 확인→Dataset Preview 딥링크, 실패→에러→수정 재실행.
- * 웹 IDE(git/PR/diff/debugger)와 Python 런타임은 future로 명시한다.
- */
 export default function CodeRepositoriesPage() {
-  const code = useCodeRepository();
-
-  const [apiName, setApiName] = useState("orders_over_500");
-  const [sql, setSql] = useState(SAMPLE_SQL);
-  const [inputs, setInputs] = useState<Record<string, string>>({
-    clean_orders: "clean.orders",
-  });
-  const [outputDatasetRef, setOutputDatasetRef] = useState(DEFAULT_OUTPUT_REF);
-
-  const handleAddInput = useCallback((ref: string) => {
-    setInputs((prev) => {
-      if (Object.values(prev).includes(ref)) return prev;
-      return { ...prev, [aliasForRef(ref)]: ref };
-    });
-  }, []);
-
-  const handleRemoveInput = useCallback((alias: string) => {
-    setInputs((prev) => {
-      const next = { ...prev };
-      delete next[alias];
-      return next;
-    });
-  }, []);
-
-  const handleSelectTransform = useCallback(
-    (transform: RegisteredTransform) => {
-      // 등록된 transform 선택 → 에디터 컨텍스트(API 이름·출력 ref)를 로드.
-      // (SQL 원문 조회 surface는 미제공이라 정의 메타만 채운다.)
-      setApiName(transform.apiName);
-      setOutputDatasetRef(transform.outputDatasetRef);
-    },
-    [],
-  );
-
-  const buildInputs = useMemo(
-    () => referencedInputs(sql, inputs),
-    [inputs, sql],
-  );
-
-  const handleBuild = useCallback(() => {
-    void code.registerAndRun({
-      apiName,
-      sql,
-      inputs: buildInputs,
-      outputDatasetRef,
-    });
-  }, [apiName, buildInputs, code, outputDatasetRef, sql]);
-
-  const handleLoadFailingSample = useCallback(() => {
-    setSql(FAILING_SQL);
-  }, []);
-
-  const canBuild = useMemo(
-    () =>
-      apiName.trim().length > 0 &&
-      sql.trim().length > 0 &&
-      outputDatasetRef.trim().length > 0 &&
-      Object.keys(buildInputs).length > 0,
-    [apiName, buildInputs, outputDatasetRef, sql],
-  );
-
-  const isBuilding =
-    code.submit.phase === "registering" || code.submit.phase === "running";
-
+  const repo = useReviewWorkspace();
+  const { page } = repo;
+  const error =
+    repo.workspace.error ??
+    (page === "code" && repo.branchId ? repo.branchQuery.error : null);
+  const editorReady = page === "code" && (!repo.branchId || repo.details);
   return (
-    <div className="flex h-full flex-col">
-      <CodeToolbar
-        repositoryName={REPOSITORY_NAME}
-        isBuilding={isBuilding}
-        canBuild={canBuild}
-        onBuild={handleBuild}
-      />
-
-      {code.transformsQuery.error ? (
-        <div className="border-b px-3 py-2">
-          <ErrorState
-            error={code.transformsQuery.error}
-            onRetry={() => void code.transformsQuery.reload()}
-          />
+    <div className="code-workspace flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-card">
+      {!editorReady && <RepoHeader repo={repo} />}
+      {error && <ErrorState error={error} onRetry={() => void repo.reload()} />}
+      {repo.error != null && !repo.action && (
+        <div className="flex max-h-36 items-start overflow-auto border-b p-2">
+          <ErrorState className="flex-1" error={repo.error} />
+          <button className="cr-btn" onClick={repo.clearError}>
+            닫기
+          </button>
         </div>
-      ) : null}
-
-      <div className="flex min-h-0 flex-1">
-        <TransformTree
-          transforms={code.registeredTransforms}
-          datasets={code.datasets}
-          selectedApiName={apiName}
-          isLoading={
-            code.transformsQuery.isLoading || code.datasetsQuery.isLoading
-          }
-          onSelectTransform={handleSelectTransform}
-          onAddInput={handleAddInput}
-          onRefresh={() => {
-            void code.transformsQuery.reload();
-            void code.datasetsQuery.reload();
-          }}
-        />
-
-        <SqlEditor
-          apiName={apiName}
-          sql={sql}
-          inputs={inputs}
-          outputDatasetRef={outputDatasetRef}
-          onChangeApiName={setApiName}
-          onChangeSql={setSql}
-          onChangeOutputDatasetRef={setOutputDatasetRef}
-          onRemoveInput={handleRemoveInput}
-          onLoadFailingSample={handleLoadFailingSample}
-        />
-
-        <ExecutionPanel
-          code={code}
-          lastIdempotencyKey={code.lastIdempotencyKey}
-          onRerun={handleBuild}
-          canRerun={canBuild}
-        />
+      )}
+      {repo.data?.isLimited && (
+        <p className="border-b bg-muted px-3 py-1">
+          종류별로 최근 200개 항목을 표시합니다.
+        </p>
+      )}
+      {editorReady ? (
+        <Editor key={repo.scope} repo={repo} />
+      ) : page === "code" ? (
+        !error && <p className="p-4">코드 불러오는 중…</p>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-auto bg-muted/55">
+          {page === "checks" ? (
+            <ReviewChecks repo={repo} />
+          ) : page === "impact" ? (
+            <ImpactWorkspace key={repo.scope} repo={repo} />
+          ) : page === "commits" ? (
+            <CommitList repo={repo} />
+          ) : page === "pulls" ? (
+            <PullList repo={repo} />
+          ) : page === "review" ? (
+            <PullReview repo={repo} />
+          ) : (
+            <Branches repo={repo} />
+          )}
+        </div>
+      )}
+      {repo.action && <ReviewDialog action={repo.action} repo={repo} />}
+    </div>
+  );
+}
+function Editor({ repo }: { repo: ReviewWorkspace }) {
+  const tabs = useCodeTabs(repo);
+  const code = useCodeRepository(tabs, repo);
+  const [files, setFiles] = useState(() => window.innerWidth >= 680);
+  const [expanded, setExpanded] = useState(false);
+  const [cursor, setCursor] = useState("Ln 1, Col 1");
+  const canRun =
+    !draftProblems(tabs.current.draft).length &&
+    !tabs.readonly &&
+    !code.stale &&
+    !tabs.current.file?.runId &&
+    !tabs.opening &&
+    !code.submit.isRunning &&
+    !tabs.openError;
+  useEffect(() => {
+    if (!code.panel) setExpanded(false);
+  }, [code.panel]);
+  useEffect(() => {
+    setCursor("Ln 1, Col 1");
+  }, [tabs.current.id]);
+  return (
+    <div className="code-workspace flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-card">
+      <CodeToolbar
+        tabs={tabs}
+        code={code}
+        canRun={canRun}
+        toggleFiles={() => setFiles(!files)}
+        revealFiles={() => setFiles(true)}
+      />
+      {code.stale && (
+        <div
+          role="alert"
+          className="flex items-center gap-3 border-b bg-amber-100 px-3 py-1 text-amber-950"
+        >
+          현재 파일과 브랜치의 최신 버전이 다릅니다. 편집 내용을 유지한 채 최신
+          파일을 열어 비교하세요.
+          <button
+            className="cr-link"
+            onClick={() =>
+              void tabs.open(tabs.current.draft.apiName, undefined, true)
+            }
+          >
+            최신 파일 열기
+          </button>
+        </div>
+      )}
+      {tabs.opening && (
+        <div role="status" className="flex gap-2 bg-muted px-3 py-1">
+          <Loader2 size={13} className="animate-spin" />
+          {tabs.opening}.sql 불러오는 중…
+        </div>
+      )}
+      {tabs.openError != null && (
+        <div className="flex max-h-32 items-start gap-3 overflow-auto border-b p-2">
+          <ErrorState className="flex-1" error={tabs.openError} />
+          <button
+            className="ide-action border"
+            onClick={() => tabs.select(tabs.current)}
+          >
+            닫기
+          </button>
+        </div>
+      )}
+      <div className="min-h-0 min-w-0 flex-1">
+        <ResizablePanelGroup orientation="vertical">
+          {!(expanded && code.panel) && (
+            <ResizablePanel id="editor" minSize="28%" defaultSize="55%">
+              <ResizablePanelGroup orientation="horizontal">
+                {files && (
+                  <>
+                    <ResizablePanel
+                      id="files"
+                      minSize="145px"
+                      defaultSize="18%"
+                      maxSize="45%"
+                    >
+                      <TransformTree tabs={tabs} code={code} />
+                    </ResizablePanel>
+                    <ResizableHandle className="hover:bg-primary" />
+                  </>
+                )}
+                <ResizablePanel id="code" minSize="55%">
+                  <SqlEditor tabs={tabs} code={code} onCursor={setCursor} />
+                </ResizablePanel>
+              </ResizablePanelGroup>
+            </ResizablePanel>
+          )}
+          {code.panel && (
+            <>
+              {!expanded && <ResizableHandle className="hover:bg-primary" />}
+              <ResizablePanel id="helpers" minSize="23%" defaultSize="45%">
+                <CodeInspector code={code} tabs={tabs} canRun={canRun} />
+              </ResizablePanel>
+            </>
+          )}
+        </ResizablePanelGroup>
       </div>
-
       <CodeStatusBar
-        transformCount={code.registeredTransforms.length}
-        datasetCount={code.datasets.length}
-        phaseLabel={PHASE_STATUS_LABEL[code.submit.phase] ?? "대기"}
+        code={code}
+        tabs={tabs}
+        expanded={expanded}
+        toggle={() => setExpanded(!expanded)}
+        cursor={cursor}
       />
     </div>
   );

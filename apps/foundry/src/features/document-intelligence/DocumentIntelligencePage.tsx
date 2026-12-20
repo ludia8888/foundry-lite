@@ -2,6 +2,7 @@ import type {
   FoundryLiteApiError,
   MediaProcessorDescriptor,
   PipelineBranch,
+  PipelineGraphUpdateRequest,
   PipelinePreviewRun,
 } from "@foundry-lite/sdk";
 import {
@@ -475,6 +476,11 @@ export default function DocumentIntelligencePage() {
     [],
   );
 
+  const pendingPromotion = useRef<{
+    intent: string;
+    payload: PipelineGraphUpdateRequest;
+    key: string;
+  } | null>(null);
   const handlePromote = useCallback(async () => {
     if (!run || !isSuccessfulRun(run)) return;
     const profileConfig = runProfiles[run.id];
@@ -487,17 +493,28 @@ export default function DocumentIntelligencePage() {
       setError(null);
       setPromotionMessage(null);
       try {
-        const branch = await client.pipelines.branches.get(target.branchId);
-        const graph = promoteDocumentExtractProfile(
-          branch,
-          target.nodeId,
-          profileConfig,
-          run,
+        const intent = JSON.stringify([target.branchId, target.nodeId, run.id, profileConfig]);
+        if (pendingPromotion.current?.intent !== intent) {
+          const branch = await client.pipelines.branches.get(target.branchId);
+          const graph = promoteDocumentExtractProfile(
+            branch,
+            target.nodeId,
+            profileConfig,
+            run,
+          );
+          pendingPromotion.current = {
+            intent,
+            payload: { graph, expectedFingerprint: branch.graphFingerprint },
+            key: idempotencyKey("document-profile-save", run.id),
+          };
+        }
+        const { payload, key } = pendingPromotion.current;
+        const updated = await client.pipelines.branches.updateGraph(
+          target.branchId,
+          payload,
+          { idempotencyKey: key },
         );
-        const updated = await client.pipelines.branches.updateGraph(branch.id, {
-          graph,
-          expectedFingerprint: branch.graphFingerprint,
-        });
+        pendingPromotion.current = null;
         setBranches((items) =>
           items.map((item) => (item.id === updated.id ? updated : item)),
         );
@@ -505,7 +522,9 @@ export default function DocumentIntelligencePage() {
           `${target.label}에 ${run.id}의 exact extraction${profileConfig.strategy === "traditional" ? "" : " + Use LLM"} profile을 저장했습니다.`,
         );
       } catch (caught) {
-        setError(normalizeFoundryLiteError(caught));
+        const problem = normalizeFoundryLiteError(caught);
+        if (problem.status === 409 || problem.status === 403) pendingPromotion.current = null;
+        setError(problem);
       } finally {
         setIsPromoting(false);
       }

@@ -1285,6 +1285,9 @@ test("Trained Model reusable imports remain isolated by Pipeline graph", async (
 
   await page.getByLabel("파이프라인 브랜치").click();
   await page.getByRole("option", { name: secondBranchName }).click();
+  await expect(catalog.getByLabel("파이프라인 노드 검색")).toHaveValue(
+    "transform.trained_model",
+  );
   await expect(
     catalog.getByRole("button", { name: "Import to pipeline" }),
   ).toBeVisible();
@@ -1637,6 +1640,37 @@ test("Pipeline Builder previews the unsaved draft without creating a serving out
   await expect(page.getByText("Artifact Passport")).toBeVisible();
   await expect(page.getByText("serving=false").last()).toBeVisible();
 
+  await expect(
+    page.locator(".react-flow__node").filter({ hasText: "Preview output" }),
+  ).toBeInViewport({ ratio: 0.7 });
+  const sample = page.getByRole("region", { name: "데이터 표본" });
+  const amount = sample.getByRole("button", { name: "amount 열 메뉴" });
+  await amount.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "통계 보기" }).click();
+  const profile = sample.getByRole("region", { name: "amount 표본 통계" });
+  await expect(profile).toContainText("반환된 표본 3행 중 3행 기준");
+  await expect(profile.getByText("1,200", { exact: true })).toBeVisible();
+  await expect(profile.getByText("숫자 분포")).toBeVisible();
+  await amount.press("Enter");
+  await page.getByRole("menuitem", { name: "오름차순 정렬" }).click();
+  const records = sample.locator("tbody tr");
+  await expect(records.first()).toContainText("O-1003");
+  await amount.click();
+  await page.getByRole("menuitem", { name: "열 고정" }).click();
+  await expect(sample.locator("thead th").nth(1)).toContainText("amount");
+  await sample.getByLabel("미리보기 열 검색").fill("order");
+  await expect(sample.getByLabel("amount 통계 보기")).toHaveCount(0);
+  await sample.getByLabel("order_id 열 메뉴").click();
+  await page.getByRole("menuitem", { name: "필터" }).click();
+  await sample.getByLabel("표본 필터 값").fill("1002");
+  await expect(records).toHaveCount(1);
+  await expect(profile).toContainText("반환된 표본 3행 중 1행 기준");
+  await expect(profile).toContainText("800");
+  await sample.getByLabel("표본 필터 해제").click();
+  await sample.getByLabel("order_id 통계 보기").click();
+  await expect(sample.getByText("문자열 길이 (최대 8개)")).toBeVisible();
+  await sample.getByLabel("열 통계 닫기").click();
+  await expect(records).toHaveCount(3);
   const created = (await createResponse.json()) as {
     id: string;
     commitForbidden: boolean;
@@ -3358,4 +3392,166 @@ test("Pipeline Builder edits, proposes, deploys, runs, and materializes a backen
     "O-1002",
     "O-1003",
   ]);
+});
+
+test("Pipeline Builder verifies selected dataset versions, adds all or none and persists the draft", async ({
+  page,
+}) => {
+  const pipelineId = e2eSlug("order_inputs");
+  const branch = await apiPost<PipelineBranch>(
+    page,
+    "/api/pipelines/branches",
+    { pipelineId, name: "inputs-" + pipelineId },
+    { "Idempotency-Key": "inputs-" + pipelineId },
+  );
+  await page.goto("/pipelines?branchId=" + branch.id);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const graph = page.locator(".react-flow__node");
+  await button("데이터셋 추가").click();
+  const dialog = page.getByRole("dialog", { name: "데이터 추가" });
+  const search = dialog.getByRole("searchbox", { name: "데이터셋 검색" });
+  await search.fill("raw.erp_orders");
+  await expect(dialog.getByRole("region", { name: "입력 정보" })).toContainText(
+    "3행",
+  );
+  await button("열").click();
+  await expect(dialog.getByRole("table", { name: "입력 열" })).toContainText(
+    "source_status",
+  );
+  const versionRequest = page.waitForRequest((req) =>
+    req.url().includes("/datasets/raw/erp_orders/preview?"),
+  );
+  await button("미리보기").click();
+  expect(
+    new URL((await versionRequest).url()).searchParams.get("version"),
+  ).toBeTruthy();
+  await expect(
+    dialog.getByRole("table", { name: "입력 데이터 미리보기" }),
+  ).toContainText("O-1001");
+  await button("raw.erp_orders 선택").click();
+  await search.fill("clean.orders");
+  await button("clean.orders 선택").click();
+  await expect(dialog.getByRole("region", { name: "입력 정보" })).toContainText(
+    "네임스페이스",
+  );
+  await button("검색 결과 모두 선택 (1)").click();
+  const add = button("선택한 입력 추가 (2)");
+  await expect(add).toBeEnabled();
+  // Simulate loss of permission for the second item after the list was loaded.
+  await page.route(
+    "**/datasets/clean/orders/inspect",
+    (route) =>
+      route.fulfill({
+        status: 403,
+        json: {
+          code: "PERMISSION_DENIED",
+          message: "Input is no longer visible",
+        },
+      }),
+    { times: 1 },
+  );
+  await add.click();
+  await expect(button("정보 새로고침")).toBeVisible();
+  await expect(graph).toHaveCount(0);
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(graph).toHaveCount(2);
+  await button("실행 취소").click();
+  await expect(graph).toHaveCount(0);
+  await button("다시 실행").click();
+  await expect(graph).toHaveCount(2);
+  const persisted = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/branches/" + branch.id + "/graph") &&
+      r.request().method() === "POST",
+  );
+  await button("저장").click();
+  const response = await persisted;
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const saved = await response.json();
+  expect(
+    saved.graph.nodes
+      .map((n: { config: { datasetRef: string } }) => n.config.datasetRef)
+      .sort(),
+  ).toEqual(["clean.orders", "raw.erp_orders"]);
+  expect(new Set(saved.graph.nodes.map((n: { id: string }) => n.id)).size).toBe(
+    2,
+  );
+  await page.reload();
+  await expect(graph).toHaveCount(2);
+  await expect(graph.filter({ hasText: "erp_orders" })).toHaveCount(1);
+  await expect(graph.filter({ hasText: "orders" })).toHaveCount(2);
+});
+
+test("Pipeline Builder rejects changed input revisions and discards work cancelled during inspection", async ({
+  page,
+}) => {
+  const pipelineId = e2eSlug("input_refresh");
+  const branch = await apiPost<PipelineBranch>(
+    page,
+    "/api/pipelines/branches",
+    { pipelineId, name: "check-" + pipelineId },
+    { "Idempotency-Key": "check-" + pipelineId },
+  );
+  await page.goto("/pipelines?branchId=" + branch.id);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const dialog = page.getByRole("dialog", { name: "데이터 추가" });
+  const add = button("선택한 입력 추가 (1)");
+  const nodes = page.locator(".react-flow__node");
+  await button("데이터셋 추가").click();
+  await button("raw.erp_orders 선택").click();
+  await expect(dialog.getByRole("region", { name: "입력 정보" })).toContainText(
+    "3행",
+  );
+  const endpoint = "**/datasets/raw/erp_orders/inspect";
+  await page.route(
+    endpoint,
+    async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...data,
+          version: { ...data.version, id: "moved-preview-version" },
+        },
+      });
+    },
+    { times: 1 },
+  );
+  await add.click();
+  await expect(dialog.getByText(/버전이 바뀌었습니다/)).toBeVisible();
+  await expect(nodes).toHaveCount(0);
+  await button("정보 새로고침").click();
+  await expect(dialog.getByRole("region", { name: "입력 정보" })).toContainText(
+    "3행",
+  );
+  let finish!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  await page.route(
+    endpoint,
+    async (route) => {
+      await blocked;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const request = page.waitForRequest(endpoint);
+  await add.click();
+  await request;
+  await button("취소").click();
+  await expect(dialog).toHaveCount(0);
+  const delivered = page.waitForResponse(endpoint);
+  finish();
+  await (await delivered).finished();
+  await button("데이터셋 추가").click();
+  await expect(dialog.getByText("추가할 입력 (0)")).toBeVisible();
+  await expect(nodes).toHaveCount(0);
+  await button("취소").click();
+  await expect(button("저장")).toBeDisabled();
 });

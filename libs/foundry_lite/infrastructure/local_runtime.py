@@ -170,6 +170,7 @@ from foundry_lite.infrastructure.repositories import (
     SqlAlchemyActionRepository,
     SqlAlchemyAiEvalRepository,
     SqlAlchemyAiRunRepository,
+    SqlAlchemyCodeRepository,
     SqlAlchemyConnectorRegistryRepository,
     SqlAlchemyDatasetQualityRepository,
     SqlAlchemyDatasetRepository,
@@ -202,6 +203,7 @@ from foundry_lite.infrastructure.repositories import (
     SqlAlchemySourceRegistryRepository,
     SqlAlchemyTransformRepository,
     SqlAlchemyVirtualTableRepository,
+    workspace_storage,
 )
 from foundry_lite.infrastructure.secrets import local_secret_vault_provider, secret_provider_from_env
 from foundry_lite.infrastructure.trained_model_runtime_adapters import (
@@ -760,6 +762,8 @@ def _data_dependencies(composition: _RuntimeComposition) -> DataDependencies:
         pipeline_execution_repository=SqlAlchemyPipelineExecutionRepository(engine),
         resource_catalog_repository=SqlAlchemyResourceCatalogRepository(engine),
         transform_repository=SqlAlchemyTransformRepository(engine),
+        code_repository=SqlAlchemyCodeRepository(engine),
+        **workspace_storage(engine),
         materialization_repository=SqlAlchemyMaterializationRepository(engine),
         dataset_quality_repository=SqlAlchemyDatasetQualityRepository(engine),
         compute_adapter=composition.execution.compute,

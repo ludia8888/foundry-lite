@@ -45,6 +45,18 @@ def test_local_transform_source_store_replaces_existing_source_without_partial_f
     assert Path(second.entrypoint).read_text(encoding="utf-8") == "select 2"
 
 
+def test_versioned_source_cannot_overwrite_active_transform_on_failed_registration(tmp_path: Path) -> None:
+    store = LocalTransformSourceStore(tmp_path)
+    previous = TransformSourceWrite("tenant-demo", "clean_rows", "sql", "select 1", is_immutable=True)
+    candidate = TransformSourceWrite("tenant-demo", "clean_rows", "sql", "select 2", is_immutable=True)
+    first = store.write_source(previous)
+    next_version = store.write_source(candidate)
+    assert first != next_version and first.entrypoint != next_version.entrypoint
+    assert store.read_source(TransformSourceRead(first.entrypoint)).source_code == "select 1"
+    assert store.write_source(candidate) == next_version
+    assert list(Path(first.entrypoint).parent.glob("*.tmp")) == []
+
+
 def test_local_transform_source_store_sanitizes_path_tokens_without_escaping_root(tmp_path: Path) -> None:
     store = LocalTransformSourceStore(tmp_path)
 

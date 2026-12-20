@@ -54,7 +54,7 @@ export function PropertyEditorForm({
   const [mode, setMode] = useState<"form" | "json">("form");
 
   return (
-    <div className="w-[360px] shrink-0 rounded border bg-card">
+    <div className="w-[360px] shrink-0 rounded border bg-card max-lg:w-full">
       <div className="flex h-11 items-center gap-2 px-3">
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
           {property.displayName ?? property.apiName}

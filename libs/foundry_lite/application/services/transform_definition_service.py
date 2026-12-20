@@ -20,6 +20,7 @@ from foundry_lite.application.services.transform_protocols import (
     TransformRuntimeBoundary,
     require_transform_write_open,
 )
+from foundry_lite.application.services.transform_revisions import require_revision
 from foundry_lite.application.services.transform_sql_guards import validate_sql_transform_uses_declared_inputs
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import InvariantViolation, ValidationFailed
@@ -71,6 +72,7 @@ class TransformDefinitionService(CoreService):
         api_name: str,
         *,
         sql: str,
+        expected_revision: str | None = None,
         inputs: Mapping[str, str],
         output_dataset_ref: str,
         checks: Sequence[TransformCheck] | None = None,
@@ -80,6 +82,11 @@ class TransformDefinitionService(CoreService):
         ctx = ctx or RequestContext()
         self.runtime_service._require_or_audit(ctx, "transform:run", "transform", api_name)
         require_transform_write_open(self.runtime_service, ctx, "register_sql_transform", "transform", api_name)
+        if expected_revision is not None:
+            with self.engine.begin() as conn:
+                require_revision(
+                    self._transform_by_api_name(conn, ctx, api_name), expected_revision, self.transform_source_store
+                )
         entrypoint = self._write_registered_sql(ctx, api_name, sql)
         return self._register_definition(
             ctx,
@@ -90,6 +97,7 @@ class TransformDefinitionService(CoreService):
             checks=checks,
             mode=mode,
             language="sql",
+            expected_revision=expected_revision,
         )
 
     def register_python_transform(
@@ -129,6 +137,7 @@ class TransformDefinitionService(CoreService):
                 api_name=api_name,
                 language="sql",
                 source_code=sql,
+                is_immutable=True,
             )
         )
         return Path(artifact.entrypoint)
@@ -167,13 +176,18 @@ class TransformDefinitionService(CoreService):
         checks: Sequence[TransformCheck] | None,
         mode: str,
         language: str,
+        expected_revision: str | None = None,
     ) -> TransformRow:
         normalized_language = normalize_transform_language(language)
         normalized_mode = normalize_transform_output_mode(mode)
         normalized_checks = [dict(check) for check in checks or ()]
         self.dataset_registry_service.ensure_dataset(output_dataset_ref, ctx=ctx)
         with self.engine.begin() as conn:
+            self.transform_repository.lock_transform_definition(
+                transaction=conn, tenant_id=ctx.tenant_id, api_name=api_name
+            )
             existing = self._transform_by_api_name(conn, ctx, api_name)
+            require_revision(existing, expected_revision, self.transform_source_store)
             return self._upsert_transform_definition(
                 conn,
                 ctx,

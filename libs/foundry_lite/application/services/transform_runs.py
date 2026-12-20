@@ -26,6 +26,7 @@ from foundry_lite.application.services.transform_protocols import (
     TransformDatasetTransactions,
     TransformDatasetVersions,
 )
+from foundry_lite.application.services.transform_revisions import sql_revision
 from foundry_lite.application.services.transform_sql_guards import (
     validate_sql_transform_uses_declared_inputs as validate_sql_transform_uses_declared_inputs,
 )
@@ -72,10 +73,15 @@ def start_transform_run(
     dataset_version_service: TransformDatasetVersions,
     transform_repository: TransformRepository,
     transform_source_store: TransformSourceStore,
+    expected_revision: str | None = None,
 ) -> TransformRunPlan:
     transform = _get_transform(conn, ctx, api_name, transform_repository)
     language = str(transform["language"])
     source = _read_transform_source(transform_source_store, str(transform["entrypoint"]), language)
+    if expected_revision is not None and (
+        language != "sql" or expected_revision != sql_revision(transform, source.sql_template)
+    ):
+        raise ConflictDetected("the SQL definition has changed since registration, reload before building")
     input_versions = _resolve_transform_inputs(
         conn,
         ctx,
@@ -108,7 +114,7 @@ def start_failed_transform_retry(
     failed_run = _failed_transform_run(conn, ctx, transform_run_id, transform_repository)
     _claim_failed_run_for_retry(conn, ctx, transform_run_id, transform_repository)
     snapshot = _required_run_definition_snapshot(failed_run, transform_run_id)
-    transform = _transform_from_run_snapshot(failed_run, ctx, transform_run_id, snapshot)
+    transform = transform_from_run_snapshot(failed_run, ctx, transform_run_id, snapshot)
     source = _source_from_run_snapshot(snapshot, transform_run_id)
     return _open_transform_run(
         conn=conn,
@@ -379,7 +385,7 @@ def _source_from_run_snapshot(snapshot: Mapping[str, object], transform_run_id: 
     )
 
 
-def _transform_from_run_snapshot(
+def transform_from_run_snapshot(
     failed_run: TransformRunRow,
     ctx: RequestContext,
     transform_run_id: str,

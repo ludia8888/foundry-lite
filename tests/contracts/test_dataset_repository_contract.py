@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -75,6 +76,40 @@ class FakeDatasetRepository:
             if dataset["tenant_id"] == tenant_id and dataset["id"] == dataset_id:
                 return dict(dataset)
         return None
+
+    def list_access_rows(
+        self, *, transaction: Any, tenant_id: str, refs: Sequence[tuple[str, str]]
+    ) -> list[dict[str, Any]]:
+        del transaction
+        return [
+            {
+                **{k: row[k] for k in ("namespace", "name", "classification")},
+                "version_id": None,
+                "transaction_id": None,
+                "security_contract": None,
+            }
+            for row in self.list_active_datasets(tenant_id=tenant_id)
+            if (row["namespace"], row["name"]) in refs and row["status"] == "active"
+        ]
+
+    def list_lineage_inputs(self, *, tenant_id: str, version_ids: Sequence[str], limit: int) -> list[dict[str, Any]]:
+        return []
+
+    def list_dataset_search_rows(self, *, tenant_id: str, limit: int, selection: Any = None) -> list[dict[str, Any]]:
+        if selection and selection.is_pinned_only:
+            return []
+        fields = ("id", "namespace", "name", "description", "classification", "updated_at")
+        return [
+            {
+                **{key: row[key] for key in fields},
+                "version_id": None,
+                "transaction_id": None,
+                "security_contract": None,
+                "serving_columns": None,
+                "schema_columns": None,
+            }
+            for row in self.list_active_datasets(tenant_id=tenant_id)[:limit]
+        ]
 
     def list_active_datasets(self, *, tenant_id: str) -> list[dict[str, Any]]:
         rows = [dict(dataset) for dataset in self.datasets if dataset["tenant_id"] == tenant_id]
@@ -202,3 +237,36 @@ def test_dataset_repository_contract_lists_active_datasets_by_tenant(
         ("clean", "customers", "ds_customers"),
         ("raw", "orders", "ds_orders"),
     ]
+
+    hits = harness.repository.list_dataset_search_rows(tenant_id="tenant-demo", limit=1)
+    assert [hit["id"] for hit in hits] == ["ds_customers"]
+    assert hits[0]["version_id"] is None
+    assert "storage_uri" not in hits[0]
+    assert harness.repository.list_lineage_inputs(tenant_id="tenant-demo", version_ids=["missing"], limit=5) == []
+    assert harness.repository.list_dataset_search_rows(tenant_id="absent", limit=5) == []
+
+
+def test_access_rows_preserve_empty_outputs_and_match_pairs_in_one_tenant(harness: DatasetRepositoryHarness) -> None:
+    from contextlib import nullcontext
+
+    harness.create_dataset(**_dataset_payload("ds_orders"))
+    harness.create_dataset(**{**_dataset_payload("ds_cross"), "name": "customers"})
+    harness.create_dataset(**_dataset_payload("ds_other", tenant_id="tenant-other"))
+    session = harness.engine.begin() if isinstance(harness, SqlAlchemyDatasetRepositoryHarness) else nullcontext()
+    with session as conn:
+
+        def lookup(refs: list[tuple[str, str]], tenant: str = "tenant-demo") -> list[Any]:
+            return harness.repository.list_access_rows(transaction=conn, tenant_id=tenant, refs=refs)
+
+        assert not lookup([])
+        assert not lookup([("raw", "orders")], "absent")
+        assert lookup([("raw", "orders"), ("raw", "orders"), ("clean", "customers")]) == [
+            {
+                "namespace": "raw",
+                "name": "orders",
+                "classification": "internal",
+                "version_id": None,
+                "transaction_id": None,
+                "security_contract": None,
+            }
+        ]

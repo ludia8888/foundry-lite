@@ -10,6 +10,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from foundry_lite.application.dependency_compat import required_dependency
+from foundry_lite.application.dependency_workspace_ports import (
+    CodeRepository,
+    ExplorationRepository,
+    OntologyDiscoveryRepository,
+    SqlWorksheetRepository,
+    WorkshopRepository,
+    WorkspaceNavigationRepository,
+)
 from foundry_lite.application.ports import (
     ComputeAdapter,
     DatasetQualityRepository,
@@ -38,6 +46,12 @@ class DataDependencies:
     pipeline_execution_repository: PipelineExecutionRepository
     resource_catalog_repository: ResourceCatalogRepository
     transform_repository: TransformRepository
+    code_repository: CodeRepository
+    ontology_discovery_repository: OntologyDiscoveryRepository
+    exploration_repository: ExplorationRepository
+    workshop_repository: WorkshopRepository
+    workspace_navigation_repository: WorkspaceNavigationRepository
+    sql_worksheet_repository: SqlWorksheetRepository
     materialization_repository: MaterializationRepository
     dataset_quality_repository: DatasetQualityRepository
     compute_adapter: ComputeAdapter
@@ -73,6 +87,30 @@ class DataDependencyAccessors:
     @property
     def pipeline_execution_repository(self) -> PipelineExecutionRepository:
         return self.data.pipeline_execution_repository
+
+    @property
+    def code_repository(self) -> CodeRepository:
+        return self.data.code_repository
+
+    @property
+    def ontology_discovery_repository(self) -> OntologyDiscoveryRepository:
+        return self.data.ontology_discovery_repository
+
+    @property
+    def exploration_repository(self) -> ExplorationRepository:
+        return self.data.exploration_repository
+
+    @property
+    def workshop_repository(self) -> WorkshopRepository:
+        return self.data.workshop_repository
+
+    @property
+    def workspace_navigation_repository(self) -> WorkspaceNavigationRepository:
+        return self.data.workspace_navigation_repository
+
+    @property
+    def sql_worksheet_repository(self) -> SqlWorksheetRepository:
+        return self.data.sql_worksheet_repository
 
     @property
     def transform_repository(self) -> TransformRepository:

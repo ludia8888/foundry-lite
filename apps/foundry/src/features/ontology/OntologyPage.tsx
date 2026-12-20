@@ -15,9 +15,16 @@ import {
   useFoundryLiteProvidedOntologyBranches,
   useFoundryLiteProvidedOntologyExplorer,
 } from "@foundry-lite/sdk/react";
-import { Box } from "lucide-react";
+import { Box, PanelLeft } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { CatalogSearch, SearchResults } from "./components/CatalogSearch";
+import { useCatalogNavigation } from "./lib/use-catalog-navigation";
+import { DiscoveryHome, DiscoveryState } from "./components/DiscoveryHome";
+import { TypeGroups } from "./components/TypeGroups";
+import { DiscoveryDialog } from "./components/DiscoveryDialog";
+import { ObjectSqlDock } from "./components/ObjectSqlDock";
 
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -40,26 +47,25 @@ import { ResourceDetailPanel } from "./components/ResourceDetailPanel";
 import { ResourceNav } from "./components/ResourceNav";
 import { ResourceTable } from "./components/ResourceTable";
 import { DraftPanel } from "./components/DraftPanel";
-import type { OntologySection } from "./lib/ontology-view";
 import {
   RESOURCE_KIND_LABELS,
   SECTION_TO_KIND,
   buildDiffKeySet,
   buildResourceRows,
-  buildSearchMatchCounts,
   ontologyResourceRowKey,
 } from "./lib/ontology-view";
 
 /** Ontology Manager: 카탈로그 탐색 + 브랜치/드래프트/제안 거버넌스 플로우. */
 export default function OntologyPage() {
+  const [isMenuOpen, showMenu] = useState(false);
   const [tab, setTab] = useState<OntologyTab>("ontology");
-  const [section, setSection] = useState<OntologySection>("objectTypes");
-  const [search, setSearch] = useState("");
-  const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null);
   const [checkedKeys, setCheckedKeys] = useState<ReadonlySet<string>>(
     new Set(),
   );
-  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(
+    () => params.get("branchId") || null,
+  );
   const [selectedProposalId, setSelectedProposalId] = useState<string | null>(
     null,
   );
@@ -67,6 +73,20 @@ export default function OntologyPage() {
   const [isNewObjectTypeOpen, setIsNewObjectTypeOpen] = useState(false);
 
   const explorer = useFoundryLiteProvidedOntologyExplorer();
+  const nav = useCatalogNavigation(explorer.catalog, () => {
+    setTab("ontology");
+    showMenu(false);
+    setCheckedKeys(new Set());
+  });
+  const { section, selectedRowKey, discovery } = nav;
+  const discoveryProps = explorer.catalog
+    ? {
+        model: discovery,
+        catalog: explorer.catalog,
+        openGroup: nav.showGroups,
+        openObject: nav.openObject,
+      }
+    : null;
   const branches = useFoundryLiteProvidedOntologyBranches({ pageSize: 50 });
   const branchDetail = useFoundryLiteProvidedOntologyBranch(selectedBranchId);
   const branchDiff = useFoundryLiteProvidedOntologyBranchDiff(selectedBranchId);
@@ -143,12 +163,10 @@ export default function OntologyPage() {
     () =>
       section === "overview"
         ? []
-        : buildResourceRows(section, explorer, changedKeys, search.trim()),
-    [section, explorer, changedKeys, search],
-  );
-  const searchMatchCounts = useMemo(
-    () => buildSearchMatchCounts(explorer, changedKeys, search.trim()),
-    [explorer, changedKeys, search],
+        : buildResourceRows(section, explorer, changedKeys, "").filter(
+            (row) => !nav.members || nav.members.includes(row.apiName),
+          ),
+    [section, explorer, changedKeys, nav.members],
   );
   const selectedRow = useMemo(
     () =>
@@ -190,13 +208,14 @@ export default function OntologyPage() {
     ? `v${explorer.catalog.versionNumber} 활성`
     : null;
 
-  const handleSelectSection = (nextSection: OntologySection) => {
-    setSection(nextSection);
-    setSelectedRowKey(null);
-    setCheckedKeys(new Set());
-  };
   const handleSelectBranch = (branchId: string | null) => {
     setSelectedBranchId(branchId);
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (branchId) next.set("branchId", branchId);
+      else next.delete("branchId");
+      return next;
+    }, { replace: true });
     setDraftOverride(null);
   };
   const handleToggleCheck = (key: string) => {
@@ -254,6 +273,11 @@ export default function OntologyPage() {
       expectedFingerprint: branchDetail.fingerprint,
     });
   };
+  const published = isObjectTypeDetail
+    ? explorer.catalog?.objectTypes.find(
+        (t) => t.apiName === selectedRow?.apiName,
+      )
+    : undefined;
   const handleOntologyChanged = () => {
     explorer.reload();
     if (selectedBranchId) void branchDiff.refetch();
@@ -264,7 +288,14 @@ export default function OntologyPage() {
       <OntologyToolbar
         tab={tab}
         versionLabel={versionLabel}
-        search={search}
+        searchControl={
+          <CatalogSearch
+            entries={nav.entries}
+            filter={nav.search}
+            onFilter={nav.filter}
+            openEntry={nav.open}
+          />
+        }
         isDraftDirty={isDraftDirty}
         editingBranchName={
           selectedBranchId !== null &&
@@ -276,7 +307,6 @@ export default function OntologyPage() {
         isSavingToBranch={branchMutations.update.isRunning}
         createMutation={branchMutations.create}
         onTabChange={setTab}
-        onSearchChange={setSearch}
         onDiscardDraft={() => setDraftOverride(null)}
         onReturnToMain={() => handleSelectBranch(null)}
         onSaveToBranch={() => handleSaveToBranch(yamlText)}
@@ -288,30 +318,66 @@ export default function OntologyPage() {
           onSelectProposal={setSelectedProposalId}
         />
       ) : (
-        <div className="flex min-h-0 flex-1 items-start gap-3 overflow-auto bg-canvas p-3">
+        <div className="flex min-h-0 flex-1 items-start gap-3 overflow-auto bg-canvas p-3 max-lg:flex-col max-lg:items-stretch max-sm:p-2">
           {isObjectTypeDetail ? null : (
-            <aside className="w-[272px] shrink-0 space-y-3">
-              <BranchPanel
-                branches={branches}
-                branchDetail={branchDetail}
-                selectedBranchId={selectedBranchId}
-                abandonMutation={branchMutations.abandon}
-                onSelectBranch={handleSelectBranch}
-                onAbandonBranch={(branchId) =>
-                  void branchMutations.abandon.execute({ branchId })
+            <aside className="w-[272px] shrink-0 max-lg:w-full">
+              <button
+                type="button"
+                onClick={() => showMenu(!isMenuOpen)}
+                aria-expanded={isMenuOpen}
+                aria-controls="catalog-menu"
+                className="flex w-full items-center gap-2 rounded border bg-card p-2 text-xs font-medium lg:hidden"
+              >
+                <PanelLeft size={15} />
+                리소스 메뉴
+                <span className="ml-auto text-muted-foreground">
+                  {nav.allResults
+                    ? "검색 결과"
+                    : section === "overview"
+                      ? nav.groupMode
+                        ? "그룹"
+                        : "홈 · Discover"
+                      : RESOURCE_KIND_LABELS[SECTION_TO_KIND[section]]}
+                </span>
+              </button>
+              <div
+                id="catalog-menu"
+                className={
+                  isMenuOpen
+                    ? "mt-2 space-y-3 lg:mt-0"
+                    : "hidden space-y-3 lg:block"
                 }
-              />
-              <ResourceNav
-                section={section}
-                counts={navCounts}
-                matchCounts={searchMatchCounts}
-                onSelectSection={handleSelectSection}
-              />
+              >
+                <BranchPanel
+                  branches={branches}
+                  branchDetail={branchDetail}
+                  selectedBranchId={selectedBranchId}
+                  abandonMutation={branchMutations.abandon}
+                  onSelectBranch={handleSelectBranch}
+                  onAbandonBranch={(branchId) =>
+                    void branchMutations.abandon.execute({ branchId })
+                  }
+                />
+                <ResourceNav
+                  section={section}
+                  counts={navCounts}
+                  matchCounts={nav.counts}
+                  groupMode={nav.groupMode}
+                  groupCount={discovery.home?.groups.length ?? 0}
+                  onGroups={nav.scopeGroups}
+                  showAll={nav.allResults}
+                  onShowAll={() => nav.filter(nav.search)}
+                  onSelectSection={nav.select}
+                />
+              </div>
             </aside>
           )}
 
           {isObjectTypeDetail && explorer.catalog && selectedRow ? (
             <ObjectTypeView
+              key={selectedRow.apiName + "." + (nav.requested?.property ?? "")}
+              identity={nav.identity}
+              initialProperty={nav.requested?.property}
               apiName={selectedRow.apiName}
               objectView={selectedObjectView}
               catalog={explorer.catalog}
@@ -319,16 +385,17 @@ export default function OntologyPage() {
               yamlText={yamlText}
               isEditable={isBranchEditable}
               isDraftDirty={isDraftDirty}
-              isIndexedOnBranch={selectedBranchId !== null}
+              discovery={discovery}
+              onGroup={nav.showGroups}
               branchDetail={branchDetail}
               updateMutation={branchMutations.update}
               onDraftChange={setDraftOverride}
               onSaveToBranch={handleSaveToBranch}
               onOntologyChanged={handleOntologyChanged}
-              onBack={() => setSelectedRowKey(null)}
+              onBack={nav.back}
             />
           ) : (
-            <main className="min-w-0 flex-1 space-y-3">
+            <main className="min-w-0 flex-1 space-y-3 max-lg:flex-none">
               {explorer.isLoading ? (
                 <LoadingState rowCount={8} />
               ) : explorer.error &&
@@ -342,30 +409,85 @@ export default function OntologyPage() {
                   title="활성 온톨로지가 없습니다"
                   description="데이터셋 스키마를 기반으로 드래프트를 작성하고 적용해 첫 온톨로지 버전을 만드세요."
                 />
-              ) : section === "overview" ? (
-                <OverviewSection
-                  catalog={explorer.catalog}
-                  propertyCount={propertyCount}
+              ) : nav.showResults ? (
+                <SearchResults
+                  key={nav.search + "/" + section + "/" + nav.allResults}
+                  matches={nav.visible}
+                  text={nav.search}
+                  onOpen={nav.open}
                 />
+              ) : nav.requested && !selectedRow ? (
+                <section
+                  role="alert"
+                  className="rounded border bg-card p-4 text-sm"
+                >
+                  현재 버전에서 이 리소스를 찾을 수 없습니다.
+                  <button className="ml-3 text-primary" onClick={nav.back}>
+                    목록으로
+                  </button>
+                </section>
+              ) : section === "overview" ? (
+                <>
+                  <DiscoveryState model={discovery} reload={explorer.reload}>
+                    {discoveryProps &&
+                      (nav.groupMode ? (
+                        <TypeGroups
+                          {...discoveryProps}
+                          selected={nav.groupId}
+                        />
+                      ) : (
+                        <DiscoveryHome
+                          {...discoveryProps}
+                          openCatalog={() => nav.select("objectTypes")}
+                        />
+                      ))}
+                  </DiscoveryState>
+                  {!nav.groupMode && (
+                    <details className="rounded-sm border bg-card p-3 text-xs">
+                      <summary className="cursor-pointer font-medium">
+                        온톨로지 개요와 변경 절차
+                      </summary>
+                      <div className="mt-3">
+                        <OverviewSection
+                          catalog={explorer.catalog}
+                          propertyCount={propertyCount}
+                        />
+                      </div>
+                    </details>
+                  )}
+                </>
               ) : (
-                <div className="flex items-start gap-3">
+                <div className="flex items-start gap-3 max-xl:flex-col-reverse max-xl:items-stretch">
                   <ResourceTable
-                    className="min-w-0 flex-1"
+                    className={
+                      selectedRow
+                        ? "min-w-0 flex-1 max-lg:hidden max-xl:flex-none"
+                        : "min-w-0 flex-1 max-xl:flex-none"
+                    }
                     sectionLabel={
                       RESOURCE_KIND_LABELS[SECTION_TO_KIND[section]]
                     }
                     rows={rows}
-                    search={search.trim()}
+                    grouping={
+                      section === "objectTypes"
+                        ? {
+                            model: discovery,
+                            filter: nav.groupFilter,
+                            onFilter: nav.filterByGroup,
+                            open: nav.showGroups,
+                          }
+                        : undefined
+                    }
+                    search=""
                     isLoading={false}
                     error={null}
                     selectedKey={selectedRowKey}
                     checkedKeys={checkedKeys}
                     onRetry={explorer.reload}
                     onSelectRow={(row) =>
-                      setSelectedRowKey((current) => {
-                        const key = ontologyResourceRowKey(row);
-                        return current === key ? null : key;
-                      })
+                      selectedRowKey === ontologyResourceRowKey(row)
+                        ? nav.back()
+                        : nav.open(row)
                     }
                     onToggleCheck={handleToggleCheck}
                     onToggleAllChecks={handleToggleAllChecks}
@@ -378,7 +500,7 @@ export default function OntologyPage() {
                       actionView={selectedActionView}
                       catalog={explorer.catalog}
                       versionLabel={versionLabel}
-                      onClose={() => setSelectedRowKey(null)}
+                      onClose={nav.back}
                     />
                   ) : null}
                 </div>
@@ -405,6 +527,14 @@ export default function OntologyPage() {
               />
             </main>
           )}
+          {explorer.catalog && (
+            <DiscoveryDialog
+              key={explorer.catalog.ontologyVersionId}
+              model={discovery}
+              catalog={explorer.catalog}
+              onSaved={nav.showGroups}
+            />
+          )}
           <NewObjectTypeDialog
             open={isNewObjectTypeOpen}
             onOpenChange={setIsNewObjectTypeOpen}
@@ -420,6 +550,14 @@ export default function OntologyPage() {
             onSaveToBranch={handleSaveToBranch}
           />
         </div>
+      )}
+      {published && tab === "ontology" && explorer.catalog && (
+        <ObjectSqlDock
+          key={published.apiName}
+          published={published}
+          version={explorer.catalog.versionNumber}
+          initiallyOpen={nav.initialSql}
+        />
       )}
     </div>
   );

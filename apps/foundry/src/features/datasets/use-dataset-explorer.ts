@@ -40,12 +40,15 @@ function selectedLineageResourceId(
   versions: readonly DatasetVersion[],
 ): string | undefined {
   if (versions.length === 0) return undefined;
-  if (selection.version) {
-    return versions.find(
-      (version) =>
-        version.id === selection.version ||
-        String(version.version_number) === selection.version,
-    )?.id;
+  if (selection.version && selection.version !== "latest") {
+    return (
+      versions.find(
+        (version) =>
+          version.id === selection.version ||
+          String(version.version_number) === selection.version ||
+          `v${version.version_number}` === selection.version,
+      )?.id ?? selection.version
+    );
   }
   return versions.reduce((latest, version) =>
     version.version_number > latest.version_number ? version : latest,
@@ -55,7 +58,7 @@ function selectedLineageResourceId(
 /**
  * createDatasetExplorerRecipe(SDK) 호출을 useScreenQuery로 묶고
  * foundryLiteDatasetExplorerView(SDK)로 화면 모델을 만든다.
- * (Provided 훅 대신 recipe를 쓰는 이유는 use-screen-query.ts 주석 참고)
+ * 버전 선택이 바뀌면 이전 조회의 데이터가 새 탭에 노출되지 않게 한다.
  */
 export function useDatasetExplorer(
   selection: DatasetExplorerSelectionInput | null,
@@ -81,14 +84,19 @@ export function useDatasetExplorer(
       }
       const versions = await recipe.listVersions(selection);
       const lineageResourceId = selectedLineageResourceId(selection, versions);
-      const lineageSelection = lineageResourceId
-        ? { ...selection, lineageResourceId }
-        : selection;
+      if (!lineageResourceId)
+        return { ...EMPTY_EXPLORER_DATA, datasets, versions };
+      // Pin all reads to the same commit even if another build completes between calls.
+      const pinned = {
+        ...selection,
+        version: lineageResourceId,
+        lineageResourceId,
+      };
       const selectedDatasetPromise = Promise.all([
-        recipe.inspect(selection),
-        recipe.preview(selection),
+        recipe.inspect(pinned),
+        recipe.preview(pinned),
         recipe.qualitySummary(selection),
-        recipe.lineage(lineageSelection),
+        recipe.lineage(pinned),
       ]);
       try {
         const [inspection, previewRows, qualitySummary, lineage] =

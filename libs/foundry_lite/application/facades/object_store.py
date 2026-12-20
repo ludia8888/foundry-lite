@@ -14,6 +14,7 @@ from foundry_lite.application.ports import (
     ObjectQueryResult,
     ObjectSetPayload,
     ObjectSetQueryResult,
+    ObjectSetSummaries,
     OntologyObjectReindexResult,
     RuntimeJsonObject,
 )
@@ -249,6 +250,7 @@ class ObjectStore:
         access_scope: str | None = None,
         lifecycle: str | None = None,
         ttl_seconds: int | None = None,
+        idempotency_key: str | None = None,
     ) -> ObjectSetPayload:
         return self._objects.sets.create_object_set(
             name,
@@ -262,6 +264,7 @@ class ObjectStore:
             access_scope=access_scope,
             lifecycle=lifecycle,
             ttl_seconds=ttl_seconds,
+            idempotency_key=idempotency_key,
         )
 
     def search_around(
@@ -285,6 +288,11 @@ class ObjectStore:
         self, set_id: str, *, ctx: RequestContext | None = None, include_items: bool = True
     ) -> ObjectSetPayload:
         return self._objects.sets.get_object_set(set_id, ctx=ctx, include_items=include_items)
+
+    def query_set_summaries(
+        self, *, ctx: RequestContext, object_type_api_name: str | None = None
+    ) -> ObjectSetSummaries:
+        return self._objects.sets.query_object_set_summaries(ctx=ctx, object_type_api_name=object_type_api_name)
 
     def query_sets(
         self, *, ctx: RequestContext | None = None, object_type_api_name: str | None = None

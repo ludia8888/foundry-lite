@@ -34,6 +34,8 @@ const LEGACY_TYPE_BY_DESCRIPTOR: Partial<
   "transform.python": "python",
   "transform.join": "join",
   "transform.union": "union",
+  "transform.filter": "filter",
+  "transform.split": "split",
   "transform.select_cast": "select_cast",
   "output.dataset": "output_dataset",
 };
@@ -122,6 +124,8 @@ export function descriptorLabel(descriptorId: string): string {
     "transform.python": "Python",
     "transform.join": "Join",
     "transform.union": "Union",
+    "transform.filter": "Filter",
+    "transform.split": "Split on condition",
     "transform.select_cast": "Select / Cast",
     "transform.media": "Transform media",
     "transform.document_extract": "Document extract",

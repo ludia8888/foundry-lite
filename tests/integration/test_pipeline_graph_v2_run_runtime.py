@@ -15,6 +15,7 @@ from foundry_lite.application.ports.source_management_repository import (
     SourceSyncRunRecord,
 )
 from foundry_lite.application.primitives import _now
+from foundry_lite.application.services.quicksearch_results import SearchOptions
 from foundry_lite.domain.context import RequestContext, demo_admin_context
 from foundry_lite.domain.errors import PermissionDenied
 from foundry_lite.infrastructure import schema as db
@@ -728,6 +729,11 @@ def test_graph_v2_pdf_run_commits_extract_chunks_and_dataset_with_exact_media_pi
     engineer = RequestContext(actor_user_id="engineer-no-membership-resolver", roles=("data_engineer",))
     with pytest.raises(PermissionDenied, match="principal-set membership resolver"):
         foundry.datasets.preview(output_ref, ctx=engineer)
+    for options in (SearchOptions(output_ref), SearchOptions(output_ref, mode="full"), SearchOptions("")):
+        hidden = foundry.resources.quicksearch(options, ctx=engineer)["items"]
+        assert not any(hit["ref"] == output_ref for hit in hidden)
+        visible = foundry.resources.quicksearch(options, ctx=ctx)["items"]
+        assert any(hit["ref"] == output_ref for hit in visible)
 
 
 def test_graph_v2_document_extract_media_reference_matches_preview_and_resolver_truth(
@@ -1470,3 +1476,64 @@ def _make_pdf(text: str) -> bytes:
     output += b"0000000000 65535 f \n"
     output += b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets)
     return output + f"trailer<</Size {len(objects) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF".encode()
+
+
+@pytest.mark.parametrize(("operation", "port", "order"), [("filter", "dataset", "O-1"), ("split", "false", "O-2")])
+def test_graph_v2_row_condition_limits_model_input_and_keeps_pinned_evidence(
+    tmp_path: Path,
+    operation: str,
+    port: str,
+    order: str,
+) -> None:
+    adapter = _StructuredLanguageModel({"category": "payment", "risk": 2})
+    foundry = _foundry_with_language_model(tmp_path, adapter)
+    ctx = demo_admin_context()
+    pipeline_id = "orders_" + operation
+    source, output = "raw." + pipeline_id, "clean." + pipeline_id
+    pinned = _commit_dataset_source(foundry, ctx, tmp_path, source)
+    graph = _graph(
+        [
+            _node("orders", "source", "source.dataset", {"datasetRef": source}),
+            _node(
+                "eligible",
+                "transform",
+                "transform." + operation,
+                {
+                    "outputDatasetRef": "work.eligible",
+                    "conditions": [{"column": "order_id", "operator": "eq", "valueType": "string", "value": "O-1"}],
+                },
+            ),
+            _node("semantic", "transform", "transform.use_llm", _semantic_config()),
+            _node("output", "output", "output.dataset", {"outputDatasetRef": output}),
+        ],
+        [
+            _edge("filter-input", "orders", "dataset", "eligible", "input"),
+            _edge("chosen", "eligible", port, "semantic", "input"),
+            _edge("semantic-output", "semantic", "dataset", "output", "input"),
+        ],
+        output_columns=(("order_id", "string"), ("memo", "string"), ("analysis", "object")),
+    )
+    version = _execute_graph_version(foundry, ctx, pipeline_id=pipeline_id, graph=graph)
+    foundry.pipelines.deploy(pipeline_id, str(version["id"]), idempotency_key="test-filter-version", ctx=ctx)
+    run = foundry.pipelines.run(pipeline_id, idempotency_key="test-filter-run", ctx=ctx)
+    assert run["status"] == "succeeded", run.get("error")
+    assert len(adapter.requests) == 1
+    assert [row["order_id"] for row in foundry.datasets.preview(output, ctx=ctx)] == [order]
+    artifacts = _artifacts_by_node(run)
+    assert artifacts["orders"]["artifactRef"]["versionId"] == pinned
+    [step_id] = set(artifacts) - {"orders", "output", "semantic"}
+    assert artifacts[step_id]["manifest"]["rowCount"] == 1
+    assert artifacts[step_id]["isServing"] is False
+    assert artifacts[step_id]["manifest"]["metadata"]["commitKind"] == "INTERMEDIATE"
+    assert (
+        artifacts[step_id]["securityEnvelope"]["classification"]
+        == artifacts["orders"]["securityEnvelope"]["classification"]
+    )
+    if operation == "split":
+        assert step_id.startswith("split_false_")
+        targeted = foundry.pipelines.run(
+            pipeline_id, idempotency_key="eligible-only", target_node_ids=["eligible"], ctx=ctx
+        )
+        assert targeted["status"] == "succeeded"
+        assert set(_artifacts_by_node(targeted)) == {"orders", step_id}
+        assert len(adapter.requests) == 1

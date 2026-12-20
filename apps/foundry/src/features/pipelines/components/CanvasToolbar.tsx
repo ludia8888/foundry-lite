@@ -1,3 +1,4 @@
+import { ReusablesMenu } from "./TrainedModelLibrary";
 import type { Dataset, PipelineNodeType } from "@foundry-lite/sdk";
 import {
   Blend,
@@ -5,53 +6,45 @@ import {
   Braces,
   ChevronDown,
   CircleDot,
+  Filter,
+  Split,
   Columns3,
   Combine,
   Database,
-  Download,
   Eraser,
   LayoutGrid,
   Move,
   MousePointer2,
-  Table2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
 import { NODE_TYPE_META } from "../pipeline-model";
+import type { DatasetInput } from "../pipeline-inputs";
+import { AddPipelineInputs } from "./AddPipelineInputs";
 import { CanvasLegend } from "./CanvasLegend";
 import type { CanvasInteractionMode } from "./PipelineFlowCanvas";
 
 interface CanvasToolbarProps {
   datasets: readonly Dataset[];
   isDatasetsLoading: boolean;
+  canApplyConditions: boolean;
   hasSelection: boolean;
   interactionMode: CanvasInteractionMode;
   onChangeInteractionMode: (mode: CanvasInteractionMode) => void;
   onSelectAll: () => void;
   onRemoveSelection: () => void;
-  onAddDataset: (dataset: Dataset) => void;
+  onAddDatasets: (inputs: readonly DatasetInput[]) => void;
+  datasetError: unknown;
+  reloadDatasets: () => void;
   onAddTransform: (type: PipelineNodeType) => void;
   onAutoLayout: () => void;
   onOpenCatalog: () => void;
+  onOpenModels: () => void;
 }
 
 /** 변환 클러스터: 공식 툴바처럼 고유색 아이콘 버튼이 나란히 놓인다. */
@@ -63,6 +56,8 @@ const TRANSFORM_TYPES: readonly {
   { type: "sql", icon: Braces, colorClassName: "text-[#2D72D2]" },
   { type: "join", icon: Blend, colorClassName: "text-[#7961DB]" },
   { type: "union", icon: Combine, colorClassName: "text-[#D9822B]" },
+  { type: "filter", icon: Filter, colorClassName: "text-[#2D72D2]" },
+  { type: "split", icon: Split, colorClassName: "text-[#238551]" },
   { type: "select_cast", icon: Columns3, colorClassName: "text-[#DB2C6F]" },
 ];
 
@@ -73,18 +68,20 @@ const TRANSFORM_TYPES: readonly {
 export function CanvasToolbar({
   datasets,
   isDatasetsLoading,
+  canApplyConditions,
   hasSelection,
   interactionMode,
   onChangeInteractionMode,
   onSelectAll,
   onRemoveSelection,
-  onAddDataset,
+  onAddDatasets,
+  datasetError,
+  reloadDatasets,
   onAddTransform,
   onAutoLayout,
   onOpenCatalog,
+  onOpenModels,
 }: CanvasToolbarProps) {
-  const [isDatasetOpen, setIsDatasetOpen] = useState(false);
-
   return (
     <div className="flex shrink-0 items-start gap-2.5 bg-[#EEF1F4] px-3 pt-1.5 pb-1">
       <ToolCluster label="Tools">
@@ -148,51 +145,14 @@ export function CanvasToolbar({
       />
 
       <div className="flex items-center gap-1.5 pt-0.5">
-        <Popover open={isDatasetOpen} onOpenChange={setIsDatasetOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 border-[#C5CBD3] bg-white px-2.5 text-[12px]"
-            >
-              <Download className="size-3.5" />
-              데이터셋 추가
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-72 p-0">
-            <Command>
-              <CommandInput
-                placeholder="데이터셋 검색..."
-                className="h-8 text-[12px]"
-              />
-              <CommandList>
-                <CommandEmpty>
-                  {isDatasetsLoading
-                    ? "불러오는 중..."
-                    : "데이터셋이 없습니다."}
-                </CommandEmpty>
-                <CommandGroup heading="시드된 데이터셋">
-                  {datasets.map((dataset) => (
-                    <CommandItem
-                      key={dataset.id}
-                      value={`${dataset.namespace}.${dataset.name}`}
-                      className="text-[12px]"
-                      onSelect={() => {
-                        onAddDataset(dataset);
-                        setIsDatasetOpen(false);
-                      }}
-                    >
-                      <Table2 className="size-3.5 text-muted-foreground" />
-                      <span className="font-mono text-[11px]">
-                        {dataset.namespace}.{dataset.name}
-                      </span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
+        <AddPipelineInputs
+          datasets={datasets}
+          loading={isDatasetsLoading}
+          error={datasetError}
+          reload={reloadDatasets}
+          add={onAddDatasets}
+        />
+        <ReusablesMenu openModels={onOpenModels} />
 
         <Button
           type="button"
@@ -217,6 +177,7 @@ export function CanvasToolbar({
         <div className="flex gap-0.5">
           {TRANSFORM_TYPES.map(({ type, icon: Icon, colorClassName }) => (
             <ToolIconButton
+              isDisabled={(type === "filter" || type === "split") && !canApplyConditions}
               key={type}
               title={`${NODE_TYPE_META[type].label} 노드 추가`}
               onClick={() => onAddTransform(type)}

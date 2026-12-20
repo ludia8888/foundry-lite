@@ -84,6 +84,18 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "datasets.explore",
+      "route": "POST /api/datasets/{namespace}/{name}/explore",
+      "productArea": "dataset-explorer",
+      "sdkSurface": "datasets.explore",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Selected version, total and filtered row counts, bounded page and column profile respect serving permissions and masking. Errors carry a request ID.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "datasets.aggregate",
       "route": "POST /api/datasets/{namespace}/{name}/aggregate",
       "productArea": "analytics",
@@ -210,6 +222,82 @@
       "sdkSurface": "ontology.catalog",
       "rawRequestPolicy": "named-sdk-only",
       "operatorEvidence": "Catalog reads are permission-gated by ontology:read and failures return typed request_id-bearing API errors.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "shortcuts.get",
+      "route": "GET /api/workspace/shortcuts",
+      "productArea": "resources",
+      "sdkSurface": "shortcuts.get",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Read only the signed-in user's shortcuts, rechecking each current object type and row policy.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "shortcuts.save",
+      "route": "PUT /api/workspace/shortcuts",
+      "productArea": "resources",
+      "sdkSurface": "shortcuts.save",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Update the current user's ordered application pins or one readable object shortcut. Enforce revision and check row visibility before replay. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "ontology.discover",
+      "route": "GET /api/ontology/discover",
+      "productArea": "ontology",
+      "sdkSurface": "ontology.discover",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Only the current user's preferences and groups from active projects with a live viewer grant are returned.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "ontology.saveDiscovery",
+      "route": "PUT /api/ontology/discover",
+      "productArea": "ontology",
+      "sdkSurface": "ontology.saveDiscovery",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Apply a personal favorite, visit or layout change. Check the active object types or group grants on every request, including retries. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "ontology.createTypeGroup",
+      "route": "POST /api/ontology/type-groups",
+      "productArea": "ontology",
+      "sdkSurface": "ontology.createTypeGroup",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Create a group only with ontology editing rights and a live editor grant on the requested project. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "ontology.updateTypeGroup",
+      "route": "PUT /api/ontology/type-groups/{group_id}",
+      "productArea": "ontology",
+      "sdkSurface": "ontology.updateTypeGroup",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Update group name, description and members with optimistic version checks and current permissions. A group cannot change projects. Requires Idempotency-Key.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],
@@ -1118,12 +1206,24 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "object-sets.search-around",
+      "route": "POST /api/object-sets/search-around",
+      "productArea": "object-explorer",
+      "sdkSurface": "objectSets.searchAround",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Read-only linked IDs and count after source, link and destination authorization and intermediate row filtering. Invalid hops return a typed error with request ID.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "object-sets.list",
       "route": "GET /api/object-sets",
       "productArea": "object-explorer",
       "sdkSurface": "objectSets.list",
       "rawRequestPolicy": "named-sdk-only",
-      "operatorEvidence": "Object set reads preserve tenant/user accessScope, lifecycle, visibility compatibility, and request_id failures.",
+      "operatorEvidence": "Object set reads preserve tenant/user accessScope, lifecycle, visibility compatibility, and request_id failures. objectSets.summaries requests view=summary and omits object identifiers, membership and saved predicates.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],
@@ -1135,7 +1235,8 @@
       "productArea": "object-explorer",
       "sdkSurface": "objectSets.create",
       "rawRequestPolicy": "named-sdk-only",
-      "operatorEvidence": "Object set mutation runs through application policy, audit-on-mutation gates, and explicit accessScope/lifecycle validation.",
+      "requiresIdempotencyKey": true,
+      "operatorEvidence": "The SDK requires an Idempotency-Key for list creation. The legacy route accepts unkeyed calls. Keyed attempts validate actor, tenant, accessScope, lifecycle and current read rights, record the creation and resolve visible members again on replay.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],
@@ -1148,6 +1249,507 @@
       "sdkSurface": "objectSets.get",
       "rawRequestPolicy": "named-sdk-only",
       "operatorEvidence": "Object set detail preserves membership evidence, accessScope/lifecycle semantics, and request_id failures.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.impact",
+      "route": "GET /api/code/branches/{branch_id}/impact",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.impact",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Inspect visible downstream SQL dependencies and build history for an immutable commit.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.build",
+      "route": "POST /api/code/branches/{branch_id}/builds",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.build",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Build both trees on pinned inputs. The Idempotency-Key protects isolated outputs and their evidence.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.getBuild",
+      "route": "GET /api/code/branches/{branch_id}/builds/{build_id}",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.getBuild",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Recheck access, projections and freshness for a completed SQL branch build.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.compareRows",
+      "route": "GET /api/code/branches/{branch_id}/builds/{build_id}/compare",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.compareRows",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Compare keyed rows from both outputs of one build or a pinned input and its current version.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.exploreOutput",
+      "route": "POST /api/code/branches/{branch_id}/builds/{build_id}/explore",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.exploreOutput",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Run a read-only query on a specific verified branch output without advancing serving state.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.workspace",
+      "route": "GET /api/code/branches",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.workspace",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Browse branch status, reviews, tags and identity-scoped capabilities.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.getBranch",
+      "route": "GET /api/code/branches/{branch_id}",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.getBranch",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Read the accessible tree, revision list and sampled checks.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.getFile",
+      "route": "GET /api/code/branches/{branch_id}/files/{api_name}",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.getFile",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Open the authorized SQL file at a branch head or immutable commit.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.getPullRequest",
+      "route": "GET /api/code/pull-requests/{pull_id}",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.getPullRequest",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Read secured before and after code with activity and current main conflicts.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.createBranch",
+      "route": "POST /api/code/branches",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.createBranch",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Freeze the visible main SQL tree in an isolated branch. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.commit",
+      "route": "POST /api/code/branches/{branch_id}/commits",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.commit",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Append a versioned SQL definition. A changed review head clears any approval. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.check",
+      "route": "POST /api/code/branches/{branch_id}/checks",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.check",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Persist sampled query and column-change evidence for the exact branch head. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.tag",
+      "route": "POST /api/code/branches/{branch_id}/tags",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.tag",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Tag an immutable SQL commit without modifying the serving definition. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.archive",
+      "route": "POST /api/code/branches/{branch_id}/archive",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.archive",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Archive only an owned open branch without an active review. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.propose",
+      "route": "POST /api/code/branches/{branch_id}/pull-requests",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.propose",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Request an independent review of a committed SQL change. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.review",
+      "route": "POST /api/code/pull-requests/{pull_id}/reviews",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.review",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Annotate a changed line, request changes, close or approve a checked revision. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "code.merge",
+      "route": "POST /api/code/pull-requests/{pull_id}/merge",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "code.merge",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Merge the checked and independently approved revision after checking main and input versions. Idempotency-Key protects exact retries.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "transforms.getSqlFile",
+      "route": "GET /api/transforms/{api_name}/source",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "transforms.getSqlFile",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Reads the authorized SQL file and permission-checked build revisions, without returning storage paths.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "explorations.list",
+      "route": "GET /api/explorations",
+      "productArea": "object-explorer",
+      "sdkSurface": "explorations.list",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Find saved explorations and lists visible to this user without filters or member identifiers.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "explorations.get",
+      "route": "GET /api/explorations/{exploration_id}",
+      "productArea": "object-explorer",
+      "sdkSurface": "explorations.get",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Resolve a saved version, history and current list membership under active project, object and row permissions.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "explorations.create",
+      "route": "POST /api/explorations",
+      "productArea": "object-explorer",
+      "sdkSurface": "explorations.create",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Save a private or project exploration layout or a fixed list of selected or matching objects. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "explorations.save",
+      "route": "POST /api/explorations/{exploration_id}/versions",
+      "productArea": "object-explorer",
+      "sdkSurface": "explorations.save",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Append a version or restore an earlier document after checking edit rights and expected head. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "explorations.favorite",
+      "route": "PUT /api/explorations/{exploration_id}/favorite",
+      "productArea": "object-explorer",
+      "sdkSurface": "explorations.favorite",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Set a personal favorite for an accessible exploration or list, independently of its version. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "workshop.get",
+      "route": "GET /api/workshop/modules/{source_ref}",
+      "productArea": "workshop",
+      "sdkSurface": "workshop.get",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Open a published Workshop module or select an editor version and its history under the current project role.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "workshop.save",
+      "route": "POST /api/workshop/modules/{source_ref}/versions",
+      "productArea": "workshop",
+      "sdkSurface": "workshop.save",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Save a Workshop layout and description against the current revision. Automatic publication uses the stored preference. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "workshop.publish",
+      "route": "POST /api/workshop/modules/{source_ref}/versions/{version}/publish",
+      "productArea": "workshop",
+      "sdkSurface": "workshop.publish",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Make a previously saved version visible in the project without changing the latest editor version. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "workshop.restore",
+      "route": "POST /api/workshop/modules/{source_ref}/versions/{version}/restore",
+      "productArea": "workshop",
+      "sdkSurface": "workshop.restore",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Copy a historical version to a new head with a generated explanation. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "workshop.describe",
+      "route": "POST /api/workshop/modules/{source_ref}/versions/{version}/description",
+      "productArea": "workshop",
+      "sdkSurface": "workshop.describe",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Edit a Workshop history note without changing a saved definition or its author. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "workshop.configure",
+      "route": "POST /api/workshop/modules/{source_ref}/settings",
+      "productArea": "workshop",
+      "sdkSurface": "workshop.configure",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Set publication on save and the optional description prompt. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "worksheets.list",
+      "route": "GET /api/sql/worksheets",
+      "productArea": "sql-studio",
+      "sdkSurface": "worksheets.list",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "List personal worksheets and current project files accessible to this user without SQL text.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "worksheets.get",
+      "route": "GET /api/sql/worksheets/{worksheet_id}",
+      "productArea": "sql-studio",
+      "sdkSurface": "worksheets.get",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Open an authorized worksheet, an optional historical version, the caller’s personal draft and paged version metadata.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "worksheets.create",
+      "route": "POST /api/sql/worksheets",
+      "productArea": "sql-studio",
+      "sdkSurface": "worksheets.create",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Create version 1 privately or in a project folder with current file creation rights. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "worksheets.save",
+      "route": "PUT /api/sql/worksheets/{worksheet_id}",
+      "productArea": "sql-studio",
+      "sdkSurface": "worksheets.save",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Save or restore a new immutable version after checking project role, head and personal draft revision. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "worksheets.updateDraft",
+      "route": "PUT /api/sql/worksheets/{worksheet_id}/draft",
+      "productArea": "sql-studio",
+      "sdkSurface": "worksheets.updateDraft",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Persist or discard only the caller’s personal draft with revision checks. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "transforms.objectSqlCatalog",
+      "route": "GET /api/sql/objects",
+      "productArea": "sql-studio",
+      "sdkSurface": "transforms.objectSqlCatalog",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "List the active ontology version, visible object and relation schemas and joinable key pairs for the current user.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "transforms.queryObjectsSql",
+      "route": "POST /api/sql/objects/query",
+      "productArea": "sql-studio",
+      "sdkSurface": "transforms.queryObjectsSql",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Run one read-only SELECT over published objects and visible relation endpoints. Require the current ontology version when a version is supplied.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "transforms.sqlPermissions",
+      "route": "GET /api/sql/permissions",
+      "productArea": "sql-studio",
+      "sdkSurface": "transforms.sqlPermissions",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Read the current user’s separate SQL preview, extended query, worksheet and CSV permissions.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "transforms.downloadSqlPreview",
+      "route": "POST /api/sql/download",
+      "productArea": "sql-studio",
+      "sdkSurface": "transforms.downloadSqlPreview",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Recheck access, version bindings and the exact result hash before exporting up to 1,000 displayed rows as spreadsheet-safe CSV. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "transforms.queryDatasets",
+      "route": "POST /api/sql/query",
+      "productArea": "sql-studio",
+      "sdkSurface": "transforms.queryDatasets",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Run one read-only SELECT over projected, masked committed inputs or explicit samples. Return exact versions, a checksum and a permission-limited page of up to 10,000 rows.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "transforms.previewSql",
+      "route": "POST /api/transforms/sql/preview",
+      "productArea": "pipeline-builder",
+      "sdkSurface": "transforms.previewSql",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Read-only sampled SELECT on projected, masked versions returns field types, rows and input sample sizes. No registration, check or publication.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],
@@ -1268,7 +1870,8 @@
       "productArea": "pipeline-builder",
       "sdkSurface": "pipelines.branches.updateGraph",
       "rawRequestPolicy": "named-sdk-only",
-      "operatorEvidence": "Graph updates store nodes, edges, layout, tests, schedule, and output contract through CAS fingerprint.",
+      "requiresIdempotencyKey": true,
+      "operatorEvidence": "The browser SDK requires an Idempotency-Key and an expected fingerprint. The graph, audit and receipt commit together. Legacy HTTP requests without a key retain the fingerprint guard.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],
@@ -1711,6 +2314,68 @@
       "sdkSurface": "operations.runs.list",
       "rawRequestPolicy": "named-sdk-only",
       "operatorEvidence": "Operations run list contains grouped run/audit/outbox/DLQ/AI evidence and cursor metadata, including aiRuns for canonical AI execution ledger rows.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "operations.lineage.createFile",
+      "route": "POST /api/operations/lineage/files",
+      "productArea": "data-lineage",
+      "sdkSurface": "operations.lineage.createFile",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Save a permission-checked lineage view in a writable project folder. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "operations.lineage.getFile",
+      "route": "GET /api/operations/lineage/files/{rid}",
+      "productArea": "data-lineage",
+      "sdkSurface": "operations.lineage.getFile",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Open an active lineage graph as a project viewer. Filter nodes by current dataset and run access.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "operations.lineage.updateFile",
+      "route": "PUT /api/operations/lineage/files/{rid}",
+      "productArea": "data-lineage",
+      "sdkSurface": "operations.lineage.updateFile",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Check edit access, unchanged version and full graph visibility before replacement. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "operations.lineage.graph",
+      "route": "GET /api/operations/lineage/graph",
+      "productArea": "dataset-explorer",
+      "sdkSurface": "operations.lineage.graph",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Selected heads and recorded input versions are resolved together. The caller sees only permitted nodes, projected columns and links with an explicit truncation flag.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "operations.lineage.logic",
+      "route": "GET /api/operations/lineage/logic",
+      "productArea": "dataset-explorer",
+      "sdkSurface": "operations.lineage.logic",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Check the producing run and source digest for one output. Return a normalized literal-redacted projection with column origins or an explicit unavailability reason.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],
@@ -2230,6 +2895,69 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "resources.projects.addReference",
+      "route": "POST /api/projects/{project_id}/references",
+      "productArea": "resource-browser",
+      "sdkSurface": "resources.projects.addReference",
+      "rawRequestPolicy": "named-sdk-only",
+      "requiresIdempotencyKey": true,
+      "operatorEvidence": "Check origin visibility and destination edit access before linking a file or dataset in a project. Require Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "resources.items.getReference",
+      "route": "GET /api/resources/{rid}/reference",
+      "productArea": "resource-browser",
+      "sdkSurface": "resources.items.getReference",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Check current member access and target visibility before returning a reference destination.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "resources.projects.revokeGrant",
+      "route": "DELETE /api/projects/{project_id}/grants/{principal_type}/{principal_id}",
+      "productArea": "resource-browser",
+      "sdkSurface": "resources.projects.revokeGrant",
+      "rawRequestPolicy": "named-sdk-only",
+      "requiresIdempotencyKey": true,
+      "operatorEvidence": "Project owners revoke one existing grant with a last owner guard. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "resources.projects.editEntry",
+      "route": "PATCH /api/projects/{project_id}/entries/{rid}",
+      "productArea": "resource-browser",
+      "sdkSurface": "resources.projects.editEntry",
+      "rawRequestPolicy": "named-sdk-only",
+      "requiresIdempotencyKey": true,
+      "operatorEvidence": "Editors update a project, folder or file using its current revision and receive a receipt of the changed fields. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "resources.items.browse",
+      "route": "GET /api/resources/browser",
+      "productArea": "resource-browser",
+      "sdkSurface": "resources.items.browse",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Returns discoverable projects and only readable folders and files with actor-specific favorites, optionally including trash.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "resources.projects.upsertGrant",
       "route": "PUT /api/projects/{project_id}/grants/{principal_type}/{principal_id}",
       "productArea": "resource-browser",
@@ -2301,6 +3029,18 @@
       "rawRequestPolicy": "named-sdk-only",
       "requiresIdempotencyKey": true,
       "operatorEvidence": "Folder restore reactivates a trashed folder under inherited project grants while preserving its stable folder RID. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "resources.items.quicksearch",
+      "route": "POST /api/resources/quicksearch",
+      "productArea": "resource-browser",
+      "sdkSurface": "resources.items.quicksearch",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Bounded, read-only matching across granted projects and resources, visible dataset fields, and row-scoped objects. Search responses report category counts and truncation.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],
@@ -3587,13 +4327,26 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "actions.previewBatch",
+      "route": "POST /api/actions/{action_type}/preview-batch",
+      "productArea": "action-workspace",
+      "sdkSurface": "actions.previewBatch",
+      "rawRequestPolicy": "named-sdk-only",
+      "requiresIdempotencyKey": false,
+      "operatorEvidence": "Checks current roles, row visibility, per-object versions and conditions before presenting one reviewed group. A valid preview returns a plan hash and does not commit edits.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "actions.generated.applyBatch",
       "route": "POST /api/actions/{action_type}/apply-batch",
       "productArea": "action-workspace",
-      "sdkSurface": "actions.ApproveOrder.applyBatch",
+      "sdkSurface": "actions.applyBatch",
       "rawRequestPolicy": "named-sdk-only",
       "requiresIdempotencyKey": true,
-      "operatorEvidence": "Generated batch action calls include Idempotency-Key and per-target expectedObjectVersion; the all-or-nothing multi-target mutation returns one actionRunId with per-target edit evidence.",
+      "operatorEvidence": "The catalog-based call adds expectedPlanHash. It and the legacy generated calls send Idempotency-Key and per-target expectedObjectVersion. The atomic response contains one actionRunId and per-target edit evidence.",
       "proofTests": [
         "test_sdk_request_contract_covers_all_frontend_surface_routes"
       ],

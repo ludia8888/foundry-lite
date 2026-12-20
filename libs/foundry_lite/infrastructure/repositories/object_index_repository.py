@@ -93,9 +93,12 @@ class SqlAlchemyObjectIndexRepository:
                 and_(conditions, db.index_runs.c.status == "succeeded")
             )
         ).scalar_one()
+        day = func.substr(db.index_runs.c.created_at, 1, 10)
+        daily = transaction.execute(select(day, func.count()).where(conditions).group_by(day)).all()
         status_counts = {str(status): int(count) for status, count in status_rows}
         return {
             "status_counts": status_counts,
+            "daily_runs": {str(row[0]): int(row[1]) for row in daily},
             "total_runs": sum(status_counts.values()),
             "last_run_at": cast(str | None, last_run_at),
             "last_succeeded_at": cast(str | None, last_succeeded_at),

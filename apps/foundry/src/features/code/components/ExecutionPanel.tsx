@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   CalendarClock,
   CheckCircle2,
-  CircleDashed,
   Database,
   Loader2,
   RotateCw,
@@ -12,155 +11,124 @@ import {
 import { Link } from "react-router";
 
 import { ErrorState } from "@/components/shared/ErrorState";
-import { StatusPill, type StatusIntent } from "@/components/shared/StatusPill";
+import { StatusPill } from "@/components/shared/StatusPill";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { CodeTabs } from "../use-code-tabs";
 
 import { datasetPreviewHref } from "../code-model";
 import type { CodeRepositoryState } from "../use-code-repository";
 
-const PHASE_LABEL: Record<string, { label: string; intent: StatusIntent }> = {
-  idle: { label: "대기", intent: "neutral" },
-  registering: { label: "등록 중", intent: "info" },
-  running: { label: "실행 중", intent: "info" },
-  succeeded: { label: "성공", intent: "success" },
-  failed: { label: "실패", intent: "danger" },
-};
-
-interface ExecutionPanelProps {
-  code: CodeRepositoryState;
-  lastIdempotencyKey: string | null;
-  onRerun: () => void;
-  canRerun: boolean;
-}
-
-/**
- * 우측 실행 패널: build/test + run evidence + preview output.
- * - phase 배지 + idempotency key / request id evidence (mono)
- * - 성공: 출력 데이터셋 버전·row count·manifest·schema hash + Dataset Preview 딥링크
- * - 실패: ErrorState (request id·retryability) + 재실행
- */
 export function ExecutionPanel({
   code,
-  lastIdempotencyKey,
-  onRerun,
-  canRerun,
-}: ExecutionPanelProps) {
+  tabs,
+  canRun,
+}: {
+  code: CodeRepositoryState;
+  tabs: CodeTabs;
+  canRun: boolean;
+}) {
   const { submit, loadOutputPreview, outputPreview } = code;
-  const phase = submit.phase;
-  const phaseMeta = PHASE_LABEL[phase] ?? PHASE_LABEL.idle;
-  const run = submit.run;
-
+  const { run } = submit;
+  const conflict = submit.error?.code === "CONFLICT";
   return (
-    <div className="flex w-96 shrink-0 flex-col border-l bg-card">
-      {/* 헤더 */}
-      <div className="flex h-8 shrink-0 items-center justify-between border-b px-3">
-        <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-          실행 · 빌드
-        </span>
-        <StatusPill intent={phaseMeta.intent}>
-          {phase === "running" || phase === "registering" ? (
-            <Loader2 className="size-3 animate-spin" />
-          ) : null}
-          {phaseMeta.label}
-        </StatusPill>
+    <div className="h-full overflow-auto bg-card">
+      <div className="flex min-h-8 flex-wrap items-center gap-3 border-b bg-muted/25 px-3 py-1 font-mono text-[11px] text-muted-foreground">
+        <strong className="font-sans text-foreground">
+          {tabs.current.draft.apiName}.sql
+        </strong>
+        {submit.requestId && <span>request_id={submit.requestId}</span>}
+        {submit.revision && (
+          <span>revision={submit.revision.slice(0, 14)}</span>
+        )}
       </div>
-
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-        {/* mutation evidence: idempotency key / request id */}
-        <section className="space-y-1 rounded border bg-muted/40 p-2">
-          <div className="text-[11px] font-semibold text-muted-foreground">
-            요청 증거
-          </div>
-          <div className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
-            <div className="truncate">
-              idempotency_key={lastIdempotencyKey ?? "—"}
+      <div className="grid min-w-0 grid-cols-1 items-start gap-3 p-3 lg:grid-cols-[minmax(320px,440px)_minmax(280px,1fr)]">
+        <div className="min-w-0 space-y-2">
+          {submit.isRunning && (
+            <div className="flex items-center gap-2 p-2">
+              <Loader2 size={15} className="animate-spin" />
+              {submit.phase === "running" ? "빌드 중…" : "SQL 저장 중…"}
             </div>
-            <div className="truncate">request_id={submit.requestId ?? "—"}</div>
-            <div>
-              retryable={submit.error ? String(submit.error.retryable) : "—"}
-            </div>
-          </div>
-        </section>
-
-        <TransformSchedulerEvidence code={code} />
-
-        {/* 실패 상태 */}
-        {phase === "failed" && submit.error ? (
-          <section className="space-y-2">
-            <ErrorState
-              error={submit.error}
-              onRetry={canRerun ? onRerun : undefined}
+          )}
+          {submit.phase === "idle" && (
+            <p className="text-muted-foreground">
+              빌드를 실행하면 이곳에서 생성된 데이터셋과 버전을 확인할 수
+              있습니다.
+            </p>
+          )}
+          {submit.phase === "saved" && (
+            <p className="flex items-center gap-2 text-success">
+              <CheckCircle2 size={15} />
+              SQL 저장됨 · 데이터셋 버전은 유지됩니다.
+            </p>
+          )}
+          {submit.error && (
+            <>
+              <ErrorState error={submit.error} />
+              {conflict ? (
+                <>
+                  <p>
+                    같은 이름의 파일이 있거나 다른 사용자가 먼저 저장했습니다.
+                    지금 쓰던 코드는 탭에 남아 있습니다.
+                  </p>
+                  <div className="flex gap-1">
+                    <button
+                      className="ide-action border"
+                      onClick={() =>
+                        void tabs.open(
+                          tabs.current.draft.apiName,
+                          undefined,
+                          true,
+                        )
+                      }
+                    >
+                      최신 파일 열기
+                    </button>
+                    <button
+                      className="ide-action border"
+                      onClick={() => tabs.create(tabs.current.draft)}
+                    >
+                      사본 만들기
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <button
+                  className="ide-action border"
+                  disabled={!canRun}
+                  onClick={() => void code.persist(true)}
+                >
+                  다시 빌드
+                </button>
+              )}
+            </>
+          )}
+          {run && (
+            <RunEvidence
+              run={run}
+              onPreview={() => void loadOutputPreview.execute(run)}
+              isPreviewLoading={loadOutputPreview.isRunning}
             />
-            <div className="rounded border border-warning/30 bg-warning/5 p-2 text-[11px] text-muted-foreground">
-              <div className="mb-1 font-semibold text-warning">재실행 안내</div>
-              SQL을 수정한 뒤 다시 빌드하면 동일 API 이름으로 정의가 갱신되어
-              재등록·재실행됩니다.
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 w-full text-[12px]"
-              disabled={!canRerun || submit.isRunning}
-              onClick={onRerun}
-            >
-              <RotateCw
-                className={cn("size-3.5", submit.isRunning && "animate-spin")}
-              />
-              같은 SQL로 재실행
-            </Button>
-          </section>
-        ) : null}
-
-        {/* 진행 중 */}
-        {(phase === "registering" || phase === "running") && !run ? (
-          <section className="flex items-center gap-2 rounded border bg-primary/5 p-3 text-[12px] text-primary">
-            <Loader2 className="size-4 animate-spin" />
-            {phase === "registering"
-              ? "transform 정의를 등록하는 중..."
-              : "transform을 실행하는 중..."}
-          </section>
-        ) : null}
-
-        {/* 성공: run evidence */}
-        {run ? (
-          <RunEvidence
-            run={run}
-            onPreview={() => void loadOutputPreview.execute(run)}
-            isPreviewLoading={loadOutputPreview.isRunning}
-          />
-        ) : null}
-
-        {/* 출력 프리뷰 */}
-        {outputPreview ? (
-          <OutputPreviewTable
-            datasetRef={outputPreview.datasetRef}
-            rows={outputPreview.rows}
-          />
-        ) : null}
-
-        {loadOutputPreview.error ? (
-          <ErrorState error={loadOutputPreview.error} />
-        ) : null}
-
-        {/* 초기 안내 */}
-        {phase === "idle" && !run ? (
-          <section className="flex flex-col items-center gap-2 rounded border border-dashed bg-muted/20 p-6 text-center">
-            <CircleDashed className="size-6 text-muted-foreground/50" />
-            <div className="text-[12px] font-medium text-foreground">
-              빌드를 실행하면 결과가 여기에 표시됩니다
-            </div>
-            <div className="text-[11px] text-muted-foreground">
-              상단 그린 빌드 버튼으로 SQL transform을 등록하고 실행합니다.
-            </div>
-          </section>
-        ) : null}
+          )}
+          {code.reloadError != null && <ErrorState error={code.reloadError} />}
+        </div>
+        <div className="min-w-0 space-y-2">
+          {outputPreview && (
+            <OutputPreviewTable
+              datasetRef={outputPreview.datasetRef}
+              rows={outputPreview.rows}
+            />
+          )}
+          {loadOutputPreview.error && (
+            <ErrorState error={loadOutputPreview.error} />
+          )}
+          <TransformSchedulerEvidence code={code} />
+        </div>
       </div>
     </div>
   );
 }
-
-function TransformSchedulerEvidence({
+export function TransformSchedulerEvidence({
   code,
 }: {
   code: CodeRepositoryState;
@@ -236,10 +204,13 @@ function TransformSchedulerEvidence({
           <div className="section-label mb-1">tick started runs</div>
           <div className="space-y-0.5">
             {startedItems.slice(0, 3).map((item, index) => (
-              <div key={`${readSchedulerRunField(item, "transformRunId") ?? index}`}>
+              <div
+                key={`${readSchedulerRunField(item, "transformRunId") ?? index}`}
+              >
                 transform={readSchedulerDecisionField(item, "apiName") ?? "—"} ·
                 run={readSchedulerRunField(item, "transformRunId") ?? "—"} ·
-                version={readSchedulerRunField(item, "versionId") ?? "—"} · rows=
+                version={readSchedulerRunField(item, "versionId") ?? "—"} ·
+                rows=
                 {readSchedulerRunField(item, "rowCount") ?? "—"}
               </div>
             ))}
@@ -262,13 +233,7 @@ function TransformSchedulerEvidence({
   );
 }
 
-function SchedulerMetric({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+function SchedulerMetric({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded border bg-muted/30 px-1.5 py-1">
       <div className="text-muted-foreground">{label}</div>
@@ -374,7 +339,7 @@ function RunEvidence({ run, onPreview, isPreviewLoading }: RunEvidenceProps) {
           variant="outline"
           className="h-7 flex-1 text-[12px] text-primary"
         >
-          <Link to={datasetPreviewHref(run.dataset_ref)}>
+          <Link to={datasetPreviewHref(run.dataset_ref, run.version_id)}>
             <Database className="size-3.5" />
             Dataset Preview
             <ArrowUpRight className="size-3" />

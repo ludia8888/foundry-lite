@@ -169,6 +169,7 @@ def test_flat_compute_adapter_override_preserves_pipeline_repository(tmp_path: P
 
     assert replaced.pipeline_repository is dependencies.pipeline_repository
     assert replaced.pipeline_execution_repository is dependencies.pipeline_execution_repository
+    assert replaced.sql_worksheet_repository is dependencies.sql_worksheet_repository
 
 
 def test_flat_media_registry_override_preserves_media_dependencies(tmp_path: Path) -> None:

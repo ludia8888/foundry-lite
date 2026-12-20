@@ -2,22 +2,69 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from foundry_lite.domain.errors import NotFound, ValidationFailed
 
 BUILDER_CONFIRMATION_TOOL = "approve_builder_mutation"
-BUILDER_CONFIRMATION_RESOURCE_URI = "ui://foundry-lite/builder-confirmation-v2-670562894313.html"
-_BUILDER_CONFIRMATION_LEGACY_URIS = frozenset({"ui://foundry-lite/builder-confirmation-v1.html"})
+_BUILDER_CONFIRMATION_LEGACY_URIS = frozenset(
+    {
+        "ui://foundry-lite/builder-confirmation-v1.html",
+        "ui://foundry-lite/builder-confirmation-v2-670562894313.html",
+    }
+)
 BUILDER_CONFIRMATION_MIME_TYPE = "text/html;profile=mcp-app"
-DOMAIN_OS_RESOURCE_URI = "ui://foundry-lite/domain-os-studio-v1-5d004c778e45.html"
+_DOMAIN_OS_LEGACY_URI = "ui://foundry-lite/domain-os-studio-v1-5d004c778e45.html"
 _BUILDER_CONFIRMATION_PATH = Path(__file__).resolve().parents[3] / "apps" / "chatgpt-builder-widget" / "index.html"
 _DOMAIN_OS_ROOT = Path(__file__).resolve().parents[3] / "apps" / "chatgpt-domain-os-widget"
 _DOMAIN_OS_PATH = _DOMAIN_OS_ROOT / "index.html"
 _DOMAIN_OS_OSDK_PATH = _DOMAIN_OS_ROOT / "foundry-lite-mcp-osdk.js"
 _DOMAIN_OS_TOOLS = frozenset({"pilot.application.plan", "pilot.application.generate"})
 _OSDK_MARKER = "/*__FOUNDRY_LITE_MCP_OSDK__*/"
+
+
+@dataclass(frozen=True)
+class _Widget:
+    uri: str
+    html: str | None
+    unavailable: str | None = None
+
+    def read(self, requested: str) -> str:
+        if self.unavailable:
+            raise NotFound(
+                "Builder MCP UI asset is not installed",
+                details={"uri": requested, "expectedAsset": self.unavailable},
+            )
+        if self.html is None:
+            raise ValidationFailed("Domain OS MCP App is missing its high-level OSDK injection point")
+        return self.html
+
+
+def _snapshot(name: str, template: Path, runtime: Path | None = None) -> _Widget:
+    """Freeze the rendered text and its advertised cache key together for this server process."""
+    prefix = f"ui://foundry-lite/{name}-"
+    source = template
+    try:
+        html = source.read_text(encoding="utf-8")
+        if runtime is not None:
+            if html.count(_OSDK_MARKER) != 1:
+                return _Widget(prefix + "unavailable.html", None)
+            source = runtime
+            html = html.replace(_OSDK_MARKER, source.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError):
+        # Some API installations omit the optional browser widgets.
+        return _Widget(prefix + "unavailable.html", None, f"apps/{source.parent.name}/{source.name}")
+    digest = hashlib.sha256(html.encode("utf-8")).hexdigest()[:12]
+    return _Widget(prefix + digest + ".html", html)
+
+
+_CONFIRMATION = _snapshot("builder-confirmation-v2", _BUILDER_CONFIRMATION_PATH)
+_DOMAIN_OS = _snapshot("domain-os-studio-v1", _DOMAIN_OS_PATH, _DOMAIN_OS_OSDK_PATH)
+BUILDER_CONFIRMATION_RESOURCE_URI = _CONFIRMATION.uri
+DOMAIN_OS_RESOURCE_URI = _DOMAIN_OS.uri
 
 
 def decorate_builder_tool_list(result: Mapping[str, object]) -> dict[str, object]:
@@ -47,18 +94,19 @@ def builder_resource_descriptors() -> list[dict[str, object]]:
 
 def read_builder_resource(params: Mapping[str, object]) -> dict[str, object]:
     uri = _required_text(params, "uri")
-    if uri == DOMAIN_OS_RESOURCE_URI:
-        return _read_domain_os_resource(uri)
-    if uri != BUILDER_CONFIRMATION_RESOURCE_URI and uri not in _BUILDER_CONFIRMATION_LEGACY_URIS:
+    if uri in {DOMAIN_OS_RESOURCE_URI, _DOMAIN_OS_LEGACY_URI}:
+        widget, meta = _DOMAIN_OS, _domain_os_resource_meta()
+    elif uri == BUILDER_CONFIRMATION_RESOURCE_URI or uri in _BUILDER_CONFIRMATION_LEGACY_URIS:
+        widget, meta = _CONFIRMATION, _resource_meta()
+    else:
         raise NotFound("Builder MCP UI resource was not found", details={"uri": uri})
-    text = _read_asset(_BUILDER_CONFIRMATION_PATH, uri, "apps/chatgpt-builder-widget/index.html")
     return {
         "contents": [
             {
                 "uri": uri,
                 "mimeType": BUILDER_CONFIRMATION_MIME_TYPE,
-                "text": text,
-                "_meta": _resource_meta(),
+                "text": widget.read(uri),
+                "_meta": meta,
             }
         ]
     }
@@ -184,29 +232,6 @@ def _domain_os_resource_meta() -> dict[str, object]:
     }
 
 
-def _read_domain_os_resource(uri: str) -> dict[str, object]:
-    template = _read_asset(_DOMAIN_OS_PATH, uri, "apps/chatgpt-domain-os-widget/index.html")
-    runtime = _read_asset(_DOMAIN_OS_OSDK_PATH, uri, "apps/chatgpt-domain-os-widget/foundry-lite-mcp-osdk.js")
-    if template.count(_OSDK_MARKER) != 1:
-        raise ValidationFailed("Domain OS MCP App is missing its high-level OSDK injection point")
-    return {
-        "contents": [
-            {
-                "uri": uri,
-                "mimeType": BUILDER_CONFIRMATION_MIME_TYPE,
-                "text": template.replace(_OSDK_MARKER, runtime),
-                "_meta": _domain_os_resource_meta(),
-            }
-        ]
-    }
-
-
-def _read_asset(path: Path, uri: str, expected_asset: str) -> str:
-    if not path.is_file():
-        raise NotFound("Builder MCP UI asset is not installed", details={"uri": uri, "expectedAsset": expected_asset})
-    return path.read_text(encoding="utf-8")
-
-
 def _required_text(value: Mapping[str, object], key: str) -> str:
     item = value.get(key)
     if not isinstance(item, str) or not item.strip():
@@ -216,6 +241,7 @@ def _required_text(value: Mapping[str, object], key: str) -> str:
 
 __all__ = [
     "BUILDER_CONFIRMATION_TOOL",
+    "BUILDER_CONFIRMATION_RESOURCE_URI",
     "DOMAIN_OS_RESOURCE_URI",
     "builder_resource_descriptor",
     "builder_resource_descriptors",

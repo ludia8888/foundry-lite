@@ -67,6 +67,11 @@ class SdkClientSurface:
     virtual_tables: tuple[str, ...]
     materializations: tuple[str, ...]
     aip: tuple[OperationClientSurface, ...]
+    code: tuple[str, ...]
+    explorations: tuple[str, ...]
+    shortcuts: tuple[str, ...]
+    workshop: tuple[str, ...]
+    worksheets: tuple[str, ...]
     transforms: tuple[str, ...]
     pipelines: tuple[OperationClientSurface, ...]
     operations: tuple[OperationClientSurface, ...]
@@ -81,7 +86,7 @@ ONTOLOGY_RESOURCE_METHODS = ("usage", "dependents")
 def client_surface(ontology: OntologyDef) -> SdkClientSurface:
     return SdkClientSurface(
         system=("health",),
-        datasets=("list", "versions", "preview", "inspect", "aggregate"),
+        datasets=("list", "versions", "preview", "inspect", "aggregate", "explore"),
         sources=(
             OperationClientSurface(
                 "_self",
@@ -122,9 +127,15 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
             OperationClientSurface("resources", ("upsert", "test", "startSync")),
         ),
         resources=(
-            OperationClientSurface("projects", ("list", "create", "get", "listGrants", "upsertGrant")),
+            OperationClientSurface(
+                "projects",
+                ("list", "create", "get", "listGrants", "upsertGrant", "revokeGrant", "editEntry", "addReference"),
+            ),
             OperationClientSurface("folders", ("list", "create", "move", "trash", "restore")),
-            OperationClientSurface("items", ("search", "get", "register", "move", "trash", "restore")),
+            OperationClientSurface(
+                "items",
+                ("search", "quicksearch", "browse", "getReference", "get", "register", "move", "trash", "restore"),
+            ),
             OperationClientSurface("favorites", ("set", "delete")),
             OperationClientSurface("trash", ("list", "restore")),
             OperationClientSurface("admin", ("reconcile",)),
@@ -168,7 +179,16 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
                 ),
             ),
         ),
-        ontology=("catalog", "validate", "apply", "rollback"),
+        ontology=(
+            "catalog",
+            "validate",
+            "apply",
+            "rollback",
+            "discover",
+            "saveDiscovery",
+            "createTypeGroup",
+            "updateTypeGroup",
+        ),
         insights=(
             OperationClientSurface(
                 "reviews",
@@ -208,7 +228,7 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
             OperationClientSurface("generic", ("execute",)),
             *(OperationClientSurface(item.api_name, ("execute",)) for item in ontology.functions),
         ),
-        object_sets=("list", "create", "get"),
+        object_sets=("list", "create", "get", "searchAround", "summaries"),
         virtual_tables=(
             "register",
             "discover",
@@ -230,7 +250,42 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
             OperationClientSurface("evals", ("run",)),
             OperationClientSurface("releases", ("promote",)),
         ),
-        transforms=("registerSql", "run", "previewDue", "tick"),
+        code=(
+            "workspace",
+            "getBranch",
+            "getFile",
+            "getPullRequest",
+            "impact",
+            "build",
+            "getBuild",
+            "compareRows",
+            "exploreOutput",
+            "createBranch",
+            "commit",
+            "check",
+            "tag",
+            "archive",
+            "propose",
+            "review",
+            "merge",
+        ),
+        explorations=("list", "get", "create", "save", "favorite"),
+        shortcuts=("get", "save"),
+        workshop=("get", "save", "publish", "restore", "describe", "configure"),
+        worksheets=("list", "get", "create", "save", "updateDraft"),
+        transforms=(
+            "registerSql",
+            "run",
+            "previewDue",
+            "tick",
+            "getSqlFile",
+            "previewSql",
+            "queryDatasets",
+            "objectSqlCatalog",
+            "queryObjectsSql",
+            "sqlPermissions",
+            "downloadSqlPreview",
+        ),
         pipelines=(
             OperationClientSurface(
                 "branches",
@@ -270,7 +325,7 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
             OperationClientSurface("deadLetterEvents", ("retry",)),
             OperationClientSurface("icebergMaintenance", ("planReadOnly", "plan", "run")),
             OperationClientSurface("index", ("replayObjectType", "replayFailedRun", "replayOntologyReindex")),
-            OperationClientSurface("lineage", ("get",)),
+            OperationClientSurface("lineage", ("get", "graph", "logic", "createFile", "getFile", "updateFile")),
             OperationClientSurface(
                 "observability",
                 ("detect", "detectAndRecord", "listIncidents", "acknowledgeIncident", "resolveIncident"),
@@ -338,7 +393,19 @@ def _methods_payload(
 def render_client_surface_json(surface: SdkClientSurface) -> str:
     payload: dict[str, object] = {
         "actions": {
-            "_self": ["list", "get", "schema", "validate", "apply", "plan", "dryRun", "logs", "uploadParameter"],
+            "_self": [
+                "list",
+                "get",
+                "schema",
+                "validate",
+                "apply",
+                "plan",
+                "dryRun",
+                "previewBatch",
+                "applyBatch",
+                "logs",
+                "uploadParameter",
+            ],
             "notificationPolicies": ["list", "get", "create", "update", "disable"],
             "effects": ["list", "get", "cancel", "retry", "reconcile"],
             "branches": ["diff", "object", "link"],
@@ -381,6 +448,11 @@ def render_client_surface_json(surface: SdkClientSurface) -> str:
         "operations": _methods_payload(surface.operations),
         "pipelines": _operation_surface_payload(surface.pipelines),
         "system": list(surface.system),
+        "code": list(surface.code),
+        "explorations": list(surface.explorations),
+        "shortcuts": list(surface.shortcuts),
+        "workshop": list(surface.workshop),
+        "worksheets": list(surface.worksheets),
         "transforms": list(surface.transforms),
     }
     return json.dumps(payload, sort_keys=True, separators=(",", ":"))

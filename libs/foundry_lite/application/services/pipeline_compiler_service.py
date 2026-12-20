@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from foundry_lite.application.primitives import SQL_IDENTIFIER_PATTERN, _sql_identifier, _sql_literal
 from foundry_lite.application.services.base import CoreService
+from foundry_lite.application.services.pipeline_generated_sql import _generated_sql as _generated_sql
+from foundry_lite.application.services.pipeline_generated_sql import _safe_dataset_ref
 from foundry_lite.application.services.pipeline_graph_contracts import PipelineGraphV2
 from foundry_lite.application.services.pipeline_graph_model import (
     graph_edges,
@@ -24,6 +24,7 @@ from foundry_lite.application.services.pipeline_output_candidate_contracts impor
     candidate_policy_for_node_type,
 )
 from foundry_lite.application.services.pipeline_plan_compiler import compile_pipeline_plan
+from foundry_lite.application.services.pipeline_split_plan import split_execution_graph
 from foundry_lite.application.services.pipeline_tabular_output_security import (
     PipelineOutputDatasetRegistry,
     ensure_tabular_output_dataset,
@@ -32,13 +33,13 @@ from foundry_lite.application.services.transform_service import TransformService
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import ValidationFailed
 
-SAFE_CAST_TYPE_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]*(\([0-9]+(,[0-9]+)?\))?$")
 LEGACY_TYPE_BY_DESCRIPTOR = {
     "source.dataset": "dataset",
     "transform.sql": "sql",
     "transform.python": "python",
     "transform.join": "join",
     "transform.union": "union",
+    "transform.filter": "filter",
     "transform.select_cast": "select_cast",
     "output.dataset": "output_dataset",
     "output.semantic_index": "output_semantic_index_candidate",
@@ -88,14 +89,16 @@ def _compilation_view(
         return _legacy_compilation_view(graph)
     plan = compile_pipeline_plan(graph, target_node_ids=target_node_ids)
     selected = {node.node_id for node in plan.nodes}
-    canonical = _selected_canonical_graph(normalize_pipeline_graph(graph), selected)
+    physical, _ = split_execution_graph(normalize_pipeline_graph(graph), target_node_ids)
+    canonical = _selected_canonical_graph(physical, selected)
     return _legacy_canonical_view(canonical)
 
 
 def _legacy_compilation_view(graph: Mapping[str, object]) -> Mapping[str, object]:
     if pipeline_graph_schema_version(graph) == 1:
         return graph
-    return _legacy_canonical_view(normalize_pipeline_graph(graph))
+    physical, _ = split_execution_graph(normalize_pipeline_graph(graph))
+    return _legacy_canonical_view(physical)
 
 
 def _selected_canonical_graph(
@@ -200,7 +203,7 @@ def _compile_node(compile_ctx: _CompileContext, node: Mapping[str, object]) -> s
         return _register_sql(compile_ctx, node)
     if node_type == "python":
         return _register_python(compile_ctx, node)
-    if node_type in {"join", "union", "select_cast", "output_dataset"}:
+    if node_type in {"join", "union", "select_cast", "filter", "output_dataset"}:
         return _register_generated_sql(compile_ctx, node)
     if candidate_policy_for_node_type(node_type) is not None:
         return _only_input_ref(compile_ctx, node)
@@ -327,70 +330,6 @@ def _register_generated_sql(compile_ctx: _CompileContext, node: Mapping[str, obj
     return output_ref
 
 
-def _generated_sql(node_type: str, data: Mapping[str, object], inputs: Mapping[str, str]) -> str:
-    refs = list(inputs.values())
-    if node_type == "join":
-        return _join_sql(data, refs)
-    if node_type == "union":
-        return _union_sql(refs)
-    if node_type == "select_cast":
-        return _select_cast_sql(data, refs)
-    if node_type == "output_dataset":
-        return _output_dataset_sql(data, refs)
-    raise ValidationFailed("unsupported generated SQL node", details={"node_type": node_type})
-
-
-def _join_sql(data: Mapping[str, object], refs: list[str]) -> str:
-    if len(refs) != 2:
-        raise ValidationFailed("join node requires exactly two inputs", details={"input_count": len(refs)})
-    left_key = _safe_column(str(data.get("leftKey") or data.get("key") or ""))
-    right_key = _safe_column(str(data.get("rightKey") or data.get("key") or ""))
-    join_type = _join_type(str(data.get("joinType") or "inner"))
-    left_input = _input_macro(refs[0])
-    right_input = _input_macro(refs[1])
-    return (
-        f"SELECT * FROM {left_input} AS left_input "  # nosec B608
-        f"{join_type} JOIN {right_input} AS right_input "
-        f"ON left_input.{left_key} = right_input.{right_key}"
-    )
-
-
-def _union_sql(refs: list[str]) -> str:
-    if len(refs) < 2:
-        raise ValidationFailed("union node requires at least two inputs", details={"input_count": len(refs)})
-    return " UNION ALL ".join(f"SELECT * FROM {_input_macro(ref)}" for ref in refs)  # nosec B608
-
-
-def _select_cast_sql(data: Mapping[str, object], refs: list[str]) -> str:
-    if len(refs) != 1:
-        raise ValidationFailed("select_cast node requires exactly one input", details={"input_count": len(refs)})
-    columns = data.get("columns")
-    if not isinstance(columns, list) or not columns:
-        raise ValidationFailed("select_cast node requires columns", details={"nodeType": "select_cast"})
-    expressions = [_cast_expression(column) for column in columns if isinstance(column, dict)]
-    return f"SELECT {', '.join(expressions)} FROM {_input_macro(refs[0])}"  # nosec B608
-
-
-def _output_dataset_sql(data: Mapping[str, object], refs: list[str]) -> str:
-    if len(refs) != 1:
-        raise ValidationFailed("output_dataset node requires exactly one input")
-    contract = data.get("outputContract")
-    columns = contract.get("columns") if isinstance(contract, Mapping) else None
-    if not isinstance(columns, list) or not columns:
-        return f"SELECT * FROM {_input_macro(refs[0])}"  # nosec B608
-    fieldnames = [_safe_column(str(column.get("name") or "")) for column in columns if isinstance(column, Mapping)]
-    if len(fieldnames) != len(columns):
-        raise ValidationFailed("output_dataset contract columns are invalid")
-    return f"SELECT {', '.join(fieldnames)} FROM {_input_macro(refs[0])}"  # nosec B608
-
-
-def _cast_expression(column: Mapping[str, object]) -> str:
-    source = _safe_column(str(column.get("source") or column.get("name") or ""))
-    name = _safe_column(str(column.get("name") or column.get("source") or ""))
-    target_type = _safe_cast_type(str(column.get("type") or "VARCHAR"))
-    return f"CAST({source} AS {target_type}) AS {name}"
-
-
 def _inputs_for_node(
     graph: Mapping[str, object],
     node: Mapping[str, object],
@@ -448,39 +387,6 @@ def _required_text(data: Mapping[str, object], key: str, node: Mapping[str, obje
     if not isinstance(value, str) or not value.strip():
         raise ValidationFailed(f"pipeline node {key} is required", details={"nodeId": node.get("id"), "field": key})
     return value.strip()
-
-
-def _safe_column(value: str) -> str:
-    if not SQL_IDENTIFIER_PATTERN.fullmatch(value):
-        raise ValidationFailed("unsafe pipeline column identifier", details={"identifier": value})
-    return _sql_identifier(value)
-
-
-def _safe_dataset_ref(value: str) -> str:
-    normalized = value.strip()
-    parts = normalized.split(".")
-    if len(parts) != 2 or not all(SQL_IDENTIFIER_PATTERN.fullmatch(part) for part in parts):
-        raise ValidationFailed("unsafe pipeline dataset reference", details={"datasetRef": value})
-    return normalized
-
-
-def _input_macro(dataset_ref: str) -> str:
-    return "{{ input(" + _sql_literal(_safe_dataset_ref(dataset_ref)) + ") }}"
-
-
-def _safe_cast_type(value: str) -> str:
-    normalized = value.strip().upper()
-    if not SAFE_CAST_TYPE_PATTERN.fullmatch(normalized):
-        raise ValidationFailed("unsafe pipeline cast type", details={"type": value})
-    return normalized
-
-
-def _join_type(value: str) -> str:
-    normalized = value.strip().lower().replace("_", " ")
-    choices = {"inner": "INNER", "left": "LEFT", "right": "RIGHT", "full outer": "FULL OUTER"}
-    if normalized not in choices:
-        raise ValidationFailed("unsupported join type", details={"joinType": value})
-    return choices[normalized]
 
 
 def _alias_for_source(source_node_id: str, index: int) -> str:

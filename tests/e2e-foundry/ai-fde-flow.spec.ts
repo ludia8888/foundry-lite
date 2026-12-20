@@ -84,6 +84,8 @@ test("AI FDE makes branch scope and write approvals explicit before a governed r
   });
 
   await page.goto("/aip");
+  await expect(page.getByText("실행 안전선")).toBeHidden();
+  await page.getByText("고급 운영 도구", { exact: false }).click();
   await expect(page.getByText("실행 안전선")).toBeVisible();
   await expect(page.getByText("production unchanged")).toBeVisible();
   await page.getByPlaceholder("ontology-branch:… / pipeline-branch:… / source:…").fill("ontology-branch:ontbranch_browser_1");
@@ -131,8 +133,34 @@ test("AI FDE Pilot creates one governed application bundle from an approved plan
 
   await page.goto("/aip");
   await expect(page.getByText("내 업무를 앱으로 설계하기")).toBeVisible();
+  // Exercise the submitted design independently of the initial industry template.
+  await page.getByLabel("앱 이름").fill(plan.applicationName);
+  await page.getByLabel("이 앱이 끝내야 하는 일").fill(plan.domainDescription);
+  await page.getByLabel("이 업무에 참여하는 사람").fill(plan.domainBrief.actors.join(", "));
+  await page.getByLabel("기록이 거치는 상태").fill(plan.domainBrief.lifecycleStates.join(" → "));
+  await page.getByLabel("계속 추적할 업무 기록").fill(
+    "예약(Reservation) | 고객명\n테이블(DiningTable) | 좌석수:integer",
+  );
+  await page.getByLabel("사람이 누를 업무 버튼").fill([
+    "예약 접수(RequestReservation) | 요청됨 → 확인중 | | 고객, 홀 직원",
+    "예약 확정(ConfirmReservation) | 확인중 → 확정됨 | | 매니저, 홀 직원",
+    "예약 취소(CancelReservation) | 확정됨 → 취소됨 | | 고객, 매니저 | 사람 확인",
+  ].join("\n"));
+  await page.getByLabel("반드시 지킬 규칙과 예외").fill(
+    plan.domainBrief.policies.map((policy, i) =>
+      [i ? "사람 확인" : "차단", policy.name, policy.statement].join(" | "),
+    ).join("\n"),
+  );
+  await page.getByLabel("나중에 확인할 증거").fill(plan.domainBrief.evidence.join(", "));
+  await page.getByLabel("연결할 기존 시스템").fill(plan.domainBrief.integrations.join(", "));
+  await page.getByLabel("잘 작동한다고 판단할 기준").fill(plan.domainBrief.successMeasures.join(", "));
   await page.getByRole("button", { name: "업무 설계 검토하기" }).click();
   await expect(page.getByText("앱 생성 가능")).toBeVisible();
+  await page.getByLabel("이 업무에 참여하는 사람").fill("다른 사용자");
+  await expect(page.getByText(/변경한 설계를 다시 검토하세요/)).toBeVisible();
+  await expect(page.getByRole("button", {name: "검토한 설계로 테스트 앱 만들기"})).toHaveCount(0);
+  expect(generationBody).toBeNull();
+  await page.getByLabel("이 업무에 참여하는 사람").fill(plan.domainBrief.actors.join(", "));
   await page.getByRole("button", { name: "검토한 설계로 테스트 앱 만들기" }).click();
 
   await expect(page.getByText("테스트 앱이 준비되었습니다")).toBeVisible();
@@ -147,6 +175,7 @@ test("AI FDE Pilot creates one governed application bundle from an approved plan
       lifecycleStates: ["요청됨", "확인중", "확정됨", "방문완료", "취소됨"],
     },
   });
+  expect(planBody).toMatchObject({ domainDescription: plan.domainDescription, domainBrief: plan.domainBrief });
   expect((planBody?.domainBrief as Record<string, unknown>).records).toHaveLength(2);
   expect((planBody?.domainBrief as Record<string, unknown>).actions).toHaveLength(3);
   expect((planBody?.domainBrief as Record<string, unknown>).policies).toHaveLength(2);
@@ -204,6 +233,57 @@ test("generated Pilot application exposes durable resource, branch, files, and s
   await expect(page.getByText("2 files + CI")).toBeVisible();
   await expect(page.getByText("Seoul Table")).toBeVisible();
   await expect(page.getByText("production 객체나 Action을 사용하지 않습니다")).toBeVisible();
+});
+
+test("an in-flight design is tied to the reviewed inputs and retries reuse the same generation key", async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  let received!: () => void;
+  const planned = new Promise<void>((resolve) => { received = resolve; });
+  const submissions: Array<{ key: string; body: string | null }> = [];
+  await page.route("**/api/aip/pilot/plan", async (route) => {
+    const response = await route.fetch();
+    received();
+    await pending;
+    return route.fulfill({ response });
+  });
+  await page.route("**/api/aip/pilot/applications", async (route) => {
+    const request = route.request();
+    submissions.push({ key: request.headers()["idempotency-key"], body: request.postData() });
+    if (submissions.length === 1) return route.abort("failed");
+    return route.fulfill({ json: pilotBundle() });
+  });
+  await page.goto("/aip");
+  const name = page.getByLabel("앱 이름");
+  const review = page.getByRole("button", { name: "업무 설계 검토하기" });
+  const create = page.getByRole("button", { name: "검토한 설계로 테스트 앱 만들기" });
+  await name.fill(" ");
+  await expect(review).toBeDisabled();
+  await expect(page.getByText("앱 이름을 입력하세요.")).toBeVisible();
+  await name.fill("Visit Preview");
+  await review.click();
+  try {
+    await planned;
+    await name.fill("Edited during preview");
+  } finally {
+    release();
+  }
+  await expect(page.getByText(/변경한 설계를 다시 검토하세요/)).toBeVisible();
+  await expect(create).toHaveCount(0);
+  await name.fill("Visit Preview");
+  await expect(create).toBeEnabled();
+  await create.click();
+  await expect(review).toBeDisabled();
+  await page.getByRole("button", { name: "같은 생성 요청 다시 확인" }).click();
+  await expect(page.getByText("테스트 앱이 준비되었습니다")).toBeVisible();
+  expect(submissions).toHaveLength(2);
+  expect(submissions[0].key).toMatch(/^aip-pilot-generate-visit-preview-/);
+  expect(submissions[1]).toEqual(submissions[0]);
+  expect(JSON.parse(submissions[1].body ?? "{}").plan.applicationName).toBe("Visit Preview");
+  await expect(create).toHaveCount(0);
+  await name.fill("Different app");
+  await expect(page.getByText("테스트 앱이 준비되었습니다")).toHaveCount(0);
+  await expect(review).toBeEnabled();
 });
 
 function pilotPlan() {

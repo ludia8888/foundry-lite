@@ -1,10 +1,10 @@
+import { inputPosition } from "./pipeline-layout";
 import type {
-  Dataset,
   PipelineBranch,
   PipelineGraphV2,
   PipelineNodeDescriptorPayload,
   PipelineNodeType,
-  PipelineSchemaColumn,
+  TrainedModelDescriptor,
 } from "@foundry-lite/sdk";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,6 +18,7 @@ import {
   createGraphEdge,
   deriveNodeSchemas,
   graphPositions,
+  importedTrainedModelRefs,
   isReadOnlyPipelineNode,
   issuesByNodeId,
   nextNodeId,
@@ -36,12 +37,21 @@ import {
   withSqlInputTemplate,
   withoutImportedTrainedModel,
 } from "./pipeline-model";
+import { useScreenQuery } from "@/lib/use-screen-query";
+import type { ConnectedEdit } from "./connected-step";
+import { datasetRef, type DatasetInput } from "./pipeline-inputs";
 import { useSafeQuery } from "./use-safe-query";
 
 type PipelineGraphQueryData = {
   branch: PipelineBranch | null;
   validation: Record<string, unknown> | null;
   diff: Record<string, unknown> | null;
+};
+
+type BranchDraft = {
+  current: GraphSnapshot;
+  saved: GraphSnapshot;
+  fingerprint: string;
 };
 
 type GraphSnapshot = {
@@ -53,7 +63,7 @@ type GraphSnapshot = {
 const MAX_HISTORY = 50;
 
 /** 그래프 편집 상태(로컬 문서) + 서버 브랜치/검증 상태를 묶는 워크벤치 훅. */
-export function usePipelineWorkbench() {
+export function usePipelineWorkbench(initialBranchId: string | null = null) {
   const client = useFoundryLiteClient();
 
   // useFoundryLiteProvidedPipelineBuilder와 동일 조합 (branches + proposals 병렬).
@@ -86,7 +96,7 @@ export function usePipelineWorkbench() {
     () => currentDescriptorsById(nodeDescriptors),
     [nodeDescriptors],
   );
-  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
+  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(initialBranchId);
   const branchId = selectedBranchId ?? branches[0]?.id ?? null;
 
   // useFoundryLitePipelineGraph와 동일 조합 (branch + validate + diff 병렬).
@@ -99,7 +109,7 @@ export function usePipelineWorkbench() {
     ]);
     return { branch, validation, diff };
   }, [branchId, client]);
-  const graphQuery = useSafeQuery(["pipelines", "graph", branchId], loadGraph, {
+  const graphQuery = useScreenQuery(["pipelines", "graph", branchId], loadGraph, {
     enabled: Boolean(branchId),
   });
   const branch = graphQuery.data?.branch ?? null;
@@ -119,6 +129,10 @@ export function usePipelineWorkbench() {
   );
 
   // 로컬 undo/redo: 구조 변경(노드/엣지/데이터) 직전 doc+positions 스냅샷을 쌓는다 (서버 왕복 없음).
+  // In-memory drafts are scoped to this client and are restored only after an authorized read.
+  const drafts = useMemo(() => new Map<string, BranchDraft>(), [client]);
+  const activeBranch = useRef(branchId);
+  useEffect(() => { activeBranch.current = branchId; }, [branchId]);
   const docRef = useRef<PipelineCanvasGraph | null>(null);
   const positionsRef = useRef<PositionsByNodeId>({});
   const syncedSnapshotRef = useRef<GraphSnapshot | null>(null);
@@ -206,7 +220,18 @@ export function usePipelineWorkbench() {
 
   useEffect(() => {
     if (!branch) return;
-    if (isDirty && syncedFingerprint === branch.graphFingerprint) return;
+    if (isDirty && syncedSnapshotRef.current) return;
+    const draft = drafts.get(branch.id);
+    if (draft) {
+      drafts.delete(branch.id);
+      syncedSnapshotRef.current = draft.saved;
+      setSyncedFingerprint(draft.fingerprint);
+      setDoc(draft.current.doc);
+      setPositions(draft.current.positions);
+      setIsDirty(!snapshotsEqual(draft.current, draft.saved));
+      clearHistory();
+      return;
+    }
     const normalized = normalizeGraphDoc(
       asGraph(branch.graph),
       nodeDescriptors,
@@ -221,7 +246,7 @@ export function usePipelineWorkbench() {
     setSyncedFingerprint(branch.graphFingerprint);
     clearHistory();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [branch?.id, branch?.graphFingerprint, nodeDescriptors]);
+  }, [branch?.id, branch?.graphFingerprint, nodeDescriptors, drafts]);
 
   const applyDoc = useCallback(
     (updater: (current: PipelineCanvasGraph) => PipelineCanvasGraph) => {
@@ -237,14 +262,27 @@ export function usePipelineWorkbench() {
 
   const handleSelectBranch = useCallback(
     (nextBranchId: string) => {
+      if (branchId === nextBranchId) return;
+      const saved = syncedSnapshotRef.current;
+      if (branchId && saved && syncedFingerprint && isDirty && docRef.current) {
+        drafts.set(branchId, {
+          saved,
+          current: { doc: docRef.current, positions: positionsRef.current },
+          fingerprint: syncedFingerprint,
+        });
+      }
+      activeBranch.current = nextBranchId;
       setSelectedBranchId(nextBranchId);
+      setDoc(null);
+      setPositions({});
+      setConnectionIssue(null);
       setSelectedNodeIds([]);
       setIsDirty(false);
       setSyncedFingerprint(null);
       syncedSnapshotRef.current = null;
       clearHistory();
     },
-    [clearHistory],
+    [branchId, clearHistory, drafts, isDirty, syncedFingerprint],
   );
 
   const appendNode = useCallback(
@@ -273,35 +311,27 @@ export function usePipelineWorkbench() {
     });
   }, []);
 
-  const handleAddDatasetNode = useCallback(
-    async (dataset: Dataset) => {
-      if (!doc) return;
-      // 배포 컴파일러는 도트 형식(namespace.name)만 허용한다.
-      const datasetRef = `${dataset.namespace}.${dataset.name}`;
-      let schema: PipelineSchemaColumn[] = [];
-      try {
-        const inspection = await client.datasets.inspect(
-          dataset.namespace,
-          dataset.name,
-        );
-        schema = schemaColumnsOf(inspection.schema);
-      } catch {
-        schema = [];
-      }
-      const id = nextNodeId(
-        "dataset",
-        doc.nodes.map((node) => node.id),
-      );
-      appendNode(
-        createDatasetNode(
-          id,
-          datasetRef,
-          schema,
-          descriptorById.get("source.dataset"),
-        ),
-      );
+  const handleAddDatasetNodes = useCallback(
+    (inputs: readonly DatasetInput[]) => {
+      const current = docRef.current;
+      if (!current || !inputs.length) return;
+      const ids = current.nodes.map(node => node.id);
+      const placements = {...positionsRef.current};
+      const added = inputs.map(({dataset,fields}) => {
+        const id = nextNodeId("dataset",ids);
+        ids.push(id);
+        placements[id] = inputPosition(placements);
+        return createDatasetNode(id,datasetRef(dataset),fields,descriptorById.get("source.dataset"));
+      });
+      const next = {...current,nodes:[...current.nodes,...added]};
+      pushHistory();
+      setDoc(next);
+      setPositions(placements);
+      setConnectionIssue(null);
+      setSelectedNodeIds(added.map(node=>node.id));
+      markDirtyForSnapshot({doc:next,positions:placements});
     },
-    [appendNode, client, descriptorById, doc],
+    [descriptorById,markDirtyForSnapshot,pushHistory],
   );
 
   const handleAddTransformNode = useCallback(
@@ -341,6 +371,33 @@ export function usePipelineWorkbench() {
     [appendNode, branch?.pipelineId, doc],
   );
 
+  const addImportedModel = useCallback(
+    (model: TrainedModelDescriptor) => {
+      const current = docRef.current;
+      const descriptor = descriptorById.get("transform.trained_model");
+      if (!current || !descriptor || descriptor.availability !== "graph_v2_executable") return false;
+      if (!importedTrainedModelRefs(current).includes(model.modelRef)) return false;
+      const id = nextNodeId(descriptor.descriptorId, current.nodes.map((node) => node.id));
+      const node = createDescriptorNode(id, descriptor, branch?.pipelineId ?? "pipeline");
+      if (!node || isReadOnlyPipelineNode(node)) return false;
+      const defaults = node.config?.modelRef === model.modelRef;
+      const fields = (schema: TrainedModelDescriptor["inputSchema"], prefix: string) =>
+        Object.fromEntries(schema.filter((field) => field.required).map((field) => [field.name, prefix + field.name]));
+      appendNode(withNodeConfigurationPatch(node, {
+        label: model.displayName,
+        modelRef: model.modelRef,
+        modelBranch: model.branch,
+        fallbackBranches: [model.branch],
+        ...(defaults ? {} : {
+          inputMappings: fields(model.inputSchema, "$"),
+          outputMappings: fields(model.outputSchema, ""),
+        }),
+      }));
+      return true;
+    },
+    [appendNode, branch?.pipelineId, descriptorById],
+  );
+
   const handleImportTrainedModel = useCallback(
     (modelRef: string) => {
       setConnectionIssue(null);
@@ -362,6 +419,20 @@ export function usePipelineWorkbench() {
       applyDoc((current) => withoutImportedTrainedModel(current, modelRef));
     },
     [applyDoc],
+  );
+
+  const applyConnectedStep = useCallback(
+    (edit: ConnectedEdit) => {
+      if (edit.before !== docRef.current) return false;
+      pushHistory();
+      setDoc(edit.next);
+      setPositions(edit.positions);
+      setConnectionIssue(null);
+      setSelectedNodeIds([edit.added.id]);
+      markDirtyForSnapshot({ doc: edit.next, positions: edit.positions });
+      return true;
+    },
+    [markDirtyForSnapshot, pushHistory],
   );
 
   const handleConnectNodes = useCallback(
@@ -602,21 +673,56 @@ export function usePipelineWorkbench() {
   }, [doc, positions]);
 
   const handleGraphSaved = useCallback((saved: PipelineBranch) => {
-    const normalized = normalizeGraphDoc(
-      asGraph(saved.graph),
-      nodeDescriptors,
-    );
+    // The callback belongs to the render that started this request. Only replace that snapshot.
+    if (!doc || saved.id !== branchId) return false;
+    const normalized = normalizeGraphDoc(asGraph(saved.graph), nodeDescriptors);
     const savedPositions = graphPositions(normalized);
-    const nextPositions =
-      Object.keys(savedPositions).length > 0
-        ? savedPositions
-        : positionsRef.current;
-    setDoc(normalized);
-    setPositions(nextPositions);
-    syncedSnapshotRef.current = { doc: normalized, positions: nextPositions };
-    setIsDirty(false);
+    const baseline = {
+      doc: normalized,
+      positions: Object.keys(savedPositions).length > 0 ? savedPositions : positions,
+    };
+    const submitted = { doc, positions };
+    if (activeBranch.current !== saved.id) {
+      const parked = drafts.get(saved.id);
+      if (parked && snapshotsEqual(parked.current, submitted)) drafts.delete(saved.id);
+      else if (parked) drafts.set(saved.id, {
+        current: parked.current,
+        saved: baseline,
+        fingerprint: saved.graphFingerprint,
+      });
+      return false;
+    }
+    const current = docRef.current;
+    const latest = current ? { doc: current, positions: positionsRef.current } : null;
+    syncedSnapshotRef.current = baseline;
     setSyncedFingerprint(saved.graphFingerprint);
-  }, [nodeDescriptors]);
+    if (!latest || snapshotsEqual(latest, submitted)) {
+      setDoc(baseline.doc);
+      setPositions(baseline.positions);
+      setIsDirty(false);
+    } else {
+      setIsDirty(!snapshotsEqual(latest, baseline));
+    }
+    return true;
+  }, [branchId, doc, drafts, nodeDescriptors, positions]);
+
+  const hasNewerGraph = Boolean(
+    isDirty && branch && syncedFingerprint && syncedFingerprint !== branch.graphFingerprint,
+  );
+
+  const discardDraft = useCallback(() => {
+    if (!branch) return;
+    const next = normalizeGraphDoc(asGraph(branch.graph), nodeDescriptors);
+    const saved = graphPositions(next);
+    const layout = Object.keys(saved).length > 0 ? saved : autoLayoutPositions(next);
+    syncedSnapshotRef.current = { doc: next, positions: layout };
+    setSyncedFingerprint(branch.graphFingerprint);
+    setDoc(next);
+    setPositions(layout);
+    setSelectedNodeIds([]);
+    setIsDirty(false);
+    clearHistory();
+  }, [branch, clearHistory, nodeDescriptors]);
 
   const selectedNode: PipelineCanvasNode | null =
     doc?.nodes.find((node) => node.id === selectedNodeId) ?? null;
@@ -648,11 +754,13 @@ export function usePipelineWorkbench() {
     setSelectedNodeIds,
     handleSelectAllNodes,
     handleSelectBranch,
-    handleAddDatasetNode,
+    handleAddDatasetNodes,
     handleAddTransformNode,
     handleAddDescriptorNode,
+    addImportedModel,
     handleImportTrainedModel,
     handleRemoveTrainedModel,
+    applyConnectedStep,
     handleConnectNodes,
     handleInsertNodeBetween,
     handleDeleteNodes,
@@ -666,28 +774,23 @@ export function usePipelineWorkbench() {
     canRedo,
     buildGraphForSave,
     handleGraphSaved,
+    syncedFingerprint,
+    hasNewerGraph,
+    discardDraft,
   };
 }
 
 export type PipelineWorkbench = ReturnType<typeof usePipelineWorkbench>;
 
-function schemaColumnsOf(
-  schema: Record<string, unknown>,
-): PipelineSchemaColumn[] {
-  const columns = schema.columns;
-  if (!Array.isArray(columns)) return [];
-  return columns.filter(
-    (column): column is PipelineSchemaColumn =>
-      typeof column === "object" &&
-      column !== null &&
-      typeof (column as { name?: unknown }).name === "string" &&
-      typeof (column as { type?: unknown }).type === "string",
-  );
-}
-
 function nextFreePosition(positions: PositionsByNodeId): NodePosition {
-  const count = Object.keys(positions).length;
-  return { x: 60 + (count % 4) * 280, y: 60 + Math.floor(count / 4) * 140 };
+  const occupied = Object.values(positions);
+  for (let index = 0; ; index += 1) {
+    const x = 60 + (index % 4) * 280;
+    const y = 60 + Math.floor(index / 4) * 140;
+    if (occupied.every((point) => Math.abs(point.x - x) >= 230 || Math.abs(point.y - y) >= 112)) {
+      return { x, y };
+    }
+  }
 }
 
 function snapshotsEqual(
@@ -712,6 +815,8 @@ function legacyDescriptorId(type: PipelineNodeType): string {
     python: "transform.python",
     join: "transform.join",
     union: "transform.union",
+    filter: "transform.filter",
+    split: "transform.split",
     select_cast: "transform.select_cast",
     output_dataset: "output.dataset",
   };

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
+from dataclasses import asdict
 
 from foundry_lite.application.ports import RuntimeRepository, TransactionContext
 from foundry_lite.application.ports.resource_catalog_repository import (
@@ -12,35 +13,53 @@ from foundry_lite.application.ports.resource_catalog_repository import (
     ResourceCatalogRepository,
     ResourceRow,
 )
-from foundry_lite.application.primitives import _now
 from foundry_lite.application.services import resource_catalog_access as catalog_access
 from foundry_lite.application.services import resource_catalog_mutations as catalog_mutations
 from foundry_lite.application.services.base import CoreService
+from foundry_lite.application.services.project_references import (
+    ProjectReference,
+    ReferenceResolver,
+    create_reference_mutation,
+)
+from foundry_lite.application.services.resource_browser import (
+    browse_catalog,
+    visible_items,
+    visible_projects,
+)
+from foundry_lite.application.services.resource_catalog_commands import MutationWriter, execute_once
 from foundry_lite.application.services.resource_catalog_payloads import (
     folder_payload,
     grant_payload,
     parse_principal_type,
     parse_project_role,
     project_payload,
-    replay_or_conflict,
     require_text,
     resource_payload,
-    stable_request_hash,
+    resource_request,
 )
 from foundry_lite.application.services.resource_catalog_policy import (
     can_discover,
     require_project_role,
 )
+from foundry_lite.application.services.resource_entry_details import (
+    CatalogEdit,
+    edit_entry_mutation,
+    revoke_grant_mutation,
+)
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import PermissionDenied
-
-MutationWriter = Callable[[TransactionContext, RequestContext, str], dict[str, object]]
 
 
 class ResourceCatalogService(CoreService):
     """Project-grant-backed resource catalog service."""
 
-    required_dependencies = ("engine", "resource_catalog_repository", "runtime_repository")
+    required_dependencies = (
+        "engine",
+        "resource_catalog_repository",
+        "runtime_repository",
+        "policy",
+        "dataset_repository",
+    )
     required_collaborators = ()
 
     resource_catalog_repository: ResourceCatalogRepository
@@ -77,9 +96,38 @@ class ResourceCatalogService(CoreService):
     def list_projects(self, *, ctx: RequestContext | None = None) -> dict[str, object]:
         actor = self._ctx(ctx)
         with self.engine.begin() as conn:
-            projects = self.resource_catalog_repository.list_projects(transaction=conn, tenant_id=actor.tenant_id)
-            payloads = [self._project_if_discoverable(conn, actor, row) for row in projects]
-        return {"projects": [item for item in payloads if item is not None]}
+            projects = visible_projects(self.resource_catalog_repository, conn, actor)
+            return {"projects": [project_payload(*entry) for entry in projects]}
+
+    def query_browser(self, *, ctx: RequestContext, include_trashed: bool = False) -> dict[str, object]:
+        with self.engine.begin() as conn:
+            return browse_catalog(self.resource_catalog_repository, conn, ctx, include_trashed=include_trashed)
+
+    def edit_entry(self, edit: CatalogEdit, *, idempotency_key: str, ctx: RequestContext) -> dict[str, object]:
+        request = {"projectId": edit.project_id, "rid": edit.rid, "entry": asdict(edit)}
+        return self._mutation(
+            ctx,
+            "resources.edit",
+            idempotency_key,
+            request,
+            lambda conn, actor, now: edit_entry_mutation(self, conn, actor, edit, now, idempotency_key),
+        )
+
+    def revoke_project_grant(
+        self, project_id: str, *, principal_type: str, principal_id: str, idempotency_key: str, ctx: RequestContext
+    ) -> dict[str, object]:
+        kind = parse_principal_type(principal_type)
+        name = require_text(principal_id, "principal_id")
+        request = {"projectId": project_id, "principalType": kind, "principalId": name}
+        return self._mutation(
+            ctx,
+            "projects.grants.revoke",
+            idempotency_key,
+            request,
+            lambda conn, actor, now: revoke_grant_mutation(
+                self, conn, actor, project_id, kind, name, now, idempotency_key
+            ),
+        )
 
     def get_project(
         self,
@@ -90,7 +138,7 @@ class ResourceCatalogService(CoreService):
     ) -> dict[str, object]:
         actor = self._ctx(ctx)
         with self.engine.begin() as conn:
-            project, role = self._project_with_role(conn, actor, project_id)
+            project, role = catalog_access.project_with_role(self, conn, actor, project_id)
             if not can_discover(role):
                 raise PermissionDenied("project permission denied", details={"project_id": project_id})
             require_project_role(role, minimum_role, project_id=project_id)
@@ -204,6 +252,22 @@ class ResourceCatalogService(CoreService):
     ) -> dict[str, object]:
         return self._folder_status(project_id, folder_id, "active", "projects.folders.restore", idempotency_key, ctx)
 
+    def add_reference(self, ref: ProjectReference, *, ctx: RequestContext, idempotency_key: str) -> dict[str, object]:
+        resolver = ReferenceResolver(self, self.dataset_repository, self.policy)
+        return self._mutation(
+            ctx,
+            "projects.references.add",
+            idempotency_key,
+            ref.request(),
+            lambda conn, actor, now: create_reference_mutation(resolver, conn, actor, ref, idempotency_key, now),
+        )
+
+    def get_reference(self, rid: str, *, ctx: RequestContext) -> dict[str, str]:
+        with self.engine.begin() as conn:
+            return ReferenceResolver(self, self.dataset_repository, self.policy).resolve_project_reference(
+                conn, ctx, rid
+            )
+
     def register_resource(
         self,
         *,
@@ -218,7 +282,7 @@ class ResourceCatalogService(CoreService):
         idempotency_key: str,
         ctx: RequestContext | None = None,
     ) -> dict[str, object]:
-        request = _resource_request(
+        request = resource_request(
             resource_type, display_name, project_id, folder_id, source_surface, source_ref, operations_path, metadata
         )
         return self._mutation(
@@ -241,21 +305,11 @@ class ResourceCatalogService(CoreService):
     ) -> dict[str, object]:
         actor = self._ctx(ctx)
         with self.engine.begin() as conn:
-            project_ids = self._readable_project_ids(conn, actor, project_id)
-            rows = self.resource_catalog_repository.list_resources(
-                transaction=conn,
-                tenant_id=actor.tenant_id,
-                project_ids=project_ids,
-                folder_id=folder_id,
-                include_trashed=include_trashed,
+            project_ids = catalog_access.readable_project_ids(self, conn, actor, project_id)
+            items = visible_items(
+                self.resource_catalog_repository, conn, actor, project_ids, folder_id, include_trashed=include_trashed
             )
-            favorites = self.resource_catalog_repository.favorite_resource_ids(
-                transaction=conn, tenant_id=actor.tenant_id, actor_user_id=actor.actor_user_id
-            )
-        return {
-            "items": [resource_payload(row, is_favorite=row["id"] in favorites) for row in rows],
-            "nextCursor": None,
-        }
+        return {"items": items, "nextCursor": None}
 
     def get_resource(self, rid: str, *, ctx: RequestContext | None = None) -> dict[str, object]:
         actor = self._ctx(ctx)
@@ -380,45 +434,12 @@ class ResourceCatalogService(CoreService):
         writer: MutationWriter,
     ) -> dict[str, object]:
         actor = self._ctx(ctx)
-        request_hash = stable_request_hash(request)
+        require_text(idempotency_key, "idempotency_key")
         with self.engine.begin() as conn:
-            existing = self.resource_catalog_repository.idempotency_record(
-                transaction=conn, tenant_id=actor.tenant_id, scope=scope, idempotency_key=idempotency_key
-            )
-            if existing is not None:
-                return replay_or_conflict(existing, request_hash)
-            now = _now()
-            response = writer(conn, actor, now)
-            self.resource_catalog_repository.store_idempotency_record(
-                transaction=conn,
-                tenant_id=actor.tenant_id,
-                scope=scope,
-                idempotency_key=idempotency_key,
-                request_hash=request_hash,
-                response_payload=response,
-                now=now,
-            )
-            return response
+            return execute_once(self, conn, actor, scope, idempotency_key, request, writer)
 
     def _resource_project_id(self, conn: TransactionContext, ctx: RequestContext, project_id: object, now: str) -> str:
         return catalog_access.resource_project_id(self, conn, ctx, project_id, now)
-
-    def _personal_project(self, conn: TransactionContext, ctx: RequestContext) -> ProjectRow | None:
-        return catalog_access.personal_project(self, conn, ctx)
-
-    def _readable_project_ids(self, conn: TransactionContext, ctx: RequestContext, project_id: str | None) -> list[str]:
-        return catalog_access.readable_project_ids(self, conn, ctx, project_id)
-
-    def _project_if_discoverable(
-        self, conn: TransactionContext, ctx: RequestContext, project: ProjectRow
-    ) -> dict[str, object] | None:
-        result = catalog_access.project_if_discoverable(self, conn, ctx, project)
-        return project_payload(*result) if result is not None else None
-
-    def _project_with_role(
-        self, conn: TransactionContext, ctx: RequestContext, project_id: str
-    ) -> tuple[ProjectRow, ProjectRole | None]:
-        return catalog_access.project_with_role(self, conn, ctx, project_id)
 
     def _require_project(
         self, conn: TransactionContext, ctx: RequestContext, project_id: str, role: ProjectRole
@@ -476,25 +497,3 @@ class ResourceCatalogService(CoreService):
 
     def _ctx(self, ctx: RequestContext | None) -> RequestContext:
         return ctx or RequestContext()
-
-
-def _resource_request(
-    resource_type: str,
-    display_name: str,
-    project_id: str | None,
-    folder_id: str | None,
-    source_surface: str,
-    source_ref: str,
-    operations_path: str | None,
-    metadata: Mapping[str, object],
-) -> dict[str, object]:
-    return {
-        "resourceType": require_text(resource_type, "resource_type"),
-        "displayName": require_text(display_name, "display_name"),
-        "projectId": project_id,
-        "folderId": folder_id,
-        "sourceSurface": require_text(source_surface, "source_surface"),
-        "sourceRef": require_text(source_ref, "source_ref"),
-        "operationsPath": operations_path,
-        "metadata": dict(metadata),
-    }

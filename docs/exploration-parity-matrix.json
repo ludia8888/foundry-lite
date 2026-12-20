@@ -1,0 +1,2312 @@
+{
+  "schemaVersion": 1,
+  "title": "Foundry public behavior for discovery, exploration and connected workflows",
+  "scope": "Behavior observed in official public documentation and screenshots. Local evidence covers the named paths only. Private implementation, pixel identity and hosted tenant equivalence are outside this evidence.",
+  "lastVerified": "2026-12-18",
+  "statusValues": [
+    "current",
+    "partial",
+    "planned"
+  ],
+  "officialSources": [
+    {
+      "id": "dataset-preview",
+      "url": "https://www.palantir.com/docs/foundry/dataset-preview/overview",
+      "contract": "Explore a table, inspect columns, filter values, select older transactions and compare datasets and versions."
+    },
+    {
+      "id": "object-explorer",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/overview",
+      "contract": "Explore object types, select results and inspect connected objects."
+    },
+    {
+      "id": "explorer-filter",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/filter-results",
+      "contract": "Apply and remove constraints and refine results from charts."
+    },
+    {
+      "id": "explorer-charts",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/explore-charts",
+      "contract": "Build and rearrange charts using properties and linked object types."
+    },
+    {
+      "id": "object-comparison",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/compare-object-sets",
+      "contract": "Compare with another set or a new criterion and narrow both sets jointly."
+    },
+    {
+      "id": "object-search-around",
+      "url": "https://www.palantir.com/docs/foundry/functions/api-object-sets",
+      "contract": "Follow links from a filtered object set and resolve a distinct set of targets."
+    },
+    {
+      "id": "ontology-permissions",
+      "url": "https://www.palantir.com/docs/foundry/object-permissioning/ontology-permissions",
+      "contract": "Require access to both ontology resources and the data exposed through them."
+    },
+    {
+      "id": "orientation",
+      "url": "https://www.palantir.com/docs/foundry/getting-started/orientation-and-nav",
+      "contract": "Jump among home, recent resources, files and applications. Star shortcuts, open a new tab and browse the application portal."
+    },
+    {
+      "id": "quicksearch",
+      "url": "https://www.palantir.com/docs/foundry/compass/quicksearch",
+      "contract": "Search resource titles in jump-to mode, use Enter for a wider metadata and object search and refine visible results."
+    },
+    {
+      "id": "lineage-navigation",
+      "url": "https://www.palantir.com/docs/foundry/data-lineage/navigation",
+      "contract": "Pan and drag-select nodes, inspect common properties, expand parents or children, find columns, save and share views, export SVG and keep branch context."
+    },
+    {
+      "id": "lineage-explore",
+      "url": "https://www.palantir.com/docs/foundry/data-lineage/explore-lineage",
+      "contract": "Explore the path between resources, their inputs, dependents and common ancestors or descendants."
+    },
+    {
+      "id": "lineage-logic",
+      "url": "https://www.palantir.com/docs/foundry/data-lineage/dataset-preview-logic",
+      "contract": "Inspect a selected dataset and the logic that generated it from the bottom helper."
+    },
+    {
+      "id": "lineage-colors",
+      "url": "https://www.palantir.com/docs/foundry/data-lineage/node-coloring",
+      "contract": "Color resources by attributes, inspect the legend and group the layout by color."
+    },
+    {
+      "id": "compass-files",
+      "url": "https://www.palantir.com/docs/foundry/compass/overview",
+      "contract": "Compass organizes files, folders and projects with navigation, filters and search across accessible locations."
+    },
+    {
+      "id": "compass-project",
+      "url": "https://www.palantir.com/docs/foundry/compass/create-a-project",
+      "contract": "Create a named Project, describe it and document its contents for collaborators."
+    },
+    {
+      "id": "compass-sharing",
+      "url": "https://www.palantir.com/docs/foundry/compass/move-and-share-resources",
+      "contract": "Move a file to a destination and manage access from the sharing panel."
+    },
+    {
+      "id": "compass-navigation",
+      "url": "https://www.palantir.com/docs/foundry/compass/use-project-navigation-panel",
+      "contract": "Project navigation exposes a Markdown cover, Files, pinned entries, Trash and usage."
+    },
+    {
+      "id": "project-roles",
+      "url": "https://www.palantir.com/docs/foundry/security/projects-and-roles",
+      "contract": "Referencing a file across projects normally requires viewer access to its source and editor access in the destination."
+    },
+    {
+      "id": "contour-references",
+      "url": "https://www.palantir.com/docs/foundry/contour/project-references",
+      "contract": "Using a resource from another project's analysis depends on authorized project references."
+    },
+    {
+      "id": "access-check",
+      "url": "https://www.palantir.com/docs/foundry/security/checking-permissions",
+      "contract": "Inspect the relationships between project access requirements and principals in an interactive graph."
+    },
+    {
+      "id": "lineage-save-share",
+      "url": "https://www.palantir.com/docs/foundry/data-lineage/save-share-graph",
+      "contract": "Save to a project, save a copy, open a graph from files or the clipboard, confirm branch changes and share a graph or export SVG."
+    },
+    {
+      "id": "codeRepositoryNavigation",
+      "url": "https://www.palantir.com/docs/foundry/code-repositories/navigation",
+      "contract": "The repository includes a searchable file tree, editor, branch options, helper tools for file changes, preview and builds, status information and a command palette."
+    },
+    {
+      "id": "codeRepositoryPreview",
+      "url": "https://www.palantir.com/docs/foundry/code-repositories/preview-transforms",
+      "contract": "Preview evaluates a sample of the inputs and displays a sample output without committing, materializing a dataset or running checks."
+    },
+    {
+      "id": "codeRepositoryImpact",
+      "url": "https://www.palantir.com/docs/foundry/code-repositories/analyze-impact",
+      "contract": "Code changes can alter data content and structure. Comparing outcomes depends on matching builds to the selected code and inputs."
+    },
+    {
+      "id": "codeRepositoryBranches",
+      "url": "https://www.palantir.com/docs/foundry/code-repositories/branch-settings",
+      "contract": "The branch configuration determines protection, approvals, checks and where builds may resolve missing inputs."
+    },
+    {
+      "id": "branching",
+      "url": "https://www.palantir.com/docs/foundry/data-integration/branching",
+      "contract": "Builds may read unmet inputs from a fallback while writing the selected output branch only."
+    },
+    {
+      "id": "pipelineOntologyOutputs",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/outputs-add-ontology-output",
+      "contract": "Configure object type outputs and property mappings from Pipeline Builder's right-hand outputs panel or a connected transform."
+    },
+    {
+      "id": "createObjectType",
+      "url": "https://www.palantir.com/docs/foundry/object-link-types/create-object-type",
+      "contract": "Choose a datasource, metadata, properties, primary key and title when defining an object type."
+    },
+    {
+      "id": "pipelineDataPreview",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/outputs-preview-pipeline",
+      "contract": "Preview the pipeline through the selected node, explore returned columns, view statistics and render timestamps in a chosen time zone."
+    },
+    {
+      "id": "pipelineAddData",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/datasets-add",
+      "contract": "Search the accessible dataset list, inspect information, columns and preview, select multiple datasets and add them to the graph."
+    },
+    {
+      "id": "pipelineBranching",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/branches-overview",
+      "contract": "Keep active work separate from the production branch while creating, switching and saving pipeline branches."
+    },
+    {
+      "id": "pipelineBranchCreate",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/branches-create-a-branch",
+      "contract": "Create and name a branch from the toolbar, edit its graph and switch between branches."
+    },
+    {
+      "id": "pipelineMedia",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-transform-media",
+      "contract": "Use media processing transforms and configure document extraction as part of an editable pipeline."
+    },
+    {
+      "id": "pipelineTransform",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-transform-data",
+      "contract": "Select an input, choose and configure a transform, preview the result and apply it to the graph."
+    },
+    {
+      "id": "pipelineJoin",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-join-data",
+      "contract": "Select a left and a right input and a join type, choose matching fields and review the combined rows."
+    },
+    {
+      "id": "pipelineUnion",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-union-data",
+      "contract": "Combine the rows of compatible inputs, including duplicates, and preview the output before applying."
+    },
+    {
+      "id": "pipelineNullHandling",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/null-handling",
+      "contract": "Comparisons may use null-safe equality or ordinary SQL equality. A join condition must be true to match two rows."
+    },
+    {
+      "id": "pipelineTrainedModel",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-trained-model",
+      "contract": "Use Reusables to find and import a trained model to the current pipeline. Select a model and inspect the inputs, outputs, version and resource requirements."
+    },
+    {
+      "id": "pipelineFilter",
+      "url": "https://www.palantir.com/docs/foundry/pb-functions-transform/filterV1",
+      "contract": "Retain only records for which the selected condition is true. Missing boolean values do not satisfy it."
+    },
+    {
+      "id": "pipelineSplit",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/transforms-split",
+      "contract": "Select one table, configure a condition, preview either result and select the true or false output for subsequent transforms."
+    },
+    {
+      "id": "pipelineSplitFunction",
+      "url": "https://www.palantir.com/docs/foundry/pb-functions-transform/splitOnConditionV1",
+      "contract": "Partition a batch or faster pipeline input into true and false outputs by a boolean expression."
+    },
+    {
+      "id": "sqlStudio",
+      "url": "https://www.palantir.com/docs/foundry/sql-warehousing/sql-studio",
+      "contract": "Write and run the current query or a selection, browse resources and visualize a limited result as a table or chart."
+    },
+    {
+      "id": "sqlConsole",
+      "url": "https://www.palantir.com/docs/foundry/sql-warehousing/sql-console",
+      "contract": "Open the embedded editor with a starter query for the current resource and carry the query to SQL Studio."
+    },
+    {
+      "id": "sqlPermissions",
+      "url": "https://www.palantir.com/docs/foundry/sql-warehousing/sql-permissions",
+      "contract": "Preview, query, download and worksheet operations are distinct and never grant underlying dataset access."
+    },
+    {
+      "id": "sqlWorksheets",
+      "url": "https://www.palantir.com/docs/foundry/sql-warehousing/worksheets",
+      "contract": "Save personal or project SQL worksheets from a scratchpad or an embedded console. Reopen from SQL Studio or Compass, recover unsaved personal edits and inspect or restore saved versions."
+    },
+    {
+      "id": "ontologySql",
+      "url": "https://www.palantir.com/docs/foundry/sql-warehousing/ontology-sql",
+      "contract": "Read a single SELECT over visible object properties and many-to-many relationships with a user identity. The ontology schema and object permissions determine the available rows and columns."
+    },
+    {
+      "id": "ontologyManagerOverview",
+      "url": "https://www.palantir.com/docs/foundry/ontology-manager/overview",
+      "contract": "Inspect ontology resources and object type configuration, including backing data, properties, and links to other tools."
+    },
+    {
+      "id": "ontologyManagerNavigation",
+      "url": "https://www.palantir.com/docs/foundry/ontology-manager/navigation",
+      "contract": "Navigate resource types from a shared sidebar and find specific resources from the header, including properties of an object type."
+    },
+    {
+      "id": "ontologyTypeGroups",
+      "url": "https://www.palantir.com/docs/foundry/object-link-types/type-groups",
+      "contract": "Manage named groups of object types from the Groups sidebar and individual types. Discover groups via search, filter the table and respect the containing project's viewer access."
+    },
+    {
+      "id": "explorer-home",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/getting-started",
+      "contract": "Preview a type, select a group, see related types and links on a graph, use favorites and choose a chart or table. Type-ahead covers properties and type metadata."
+    },
+    {
+      "id": "explorer-search",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/search-objects",
+      "contract": "Search across objects, types and saved artifacts. Switch between a sample of all categories and a specific category or scope."
+    },
+    {
+      "id": "explorer-lists",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/save-lists",
+      "contract": "Find saved lists from the home search and the Lists dropdown. Access to a list does not grant access to its underlying data."
+    },
+    {
+      "id": "explorer-saved-explorations",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/save-explorations",
+      "contract": "Save filters and layout privately or at a shared location. Find explorations in home search or the navigation menu. Sharing the file does not grant access to its data."
+    },
+    {
+      "id": "explorer-actions",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/apply-actions",
+      "contract": "Pass checked objects or the entire current result set into a relevant Action form. Do not prefill ambiguous parameters. More than 1,000 objects are unavailable for an Explorer action. Open in and Export are separate menus."
+    },
+    {
+      "id": "action-use",
+      "url": "https://www.palantir.com/docs/foundry/action-types/use-actions",
+      "contract": "The exploration-view Actions menu shows a name and description with applicable bulk actions above the list shortcut. Object details and Workshop have distinct action contexts."
+    },
+    {
+      "id": "action-permissions",
+      "url": "https://www.palantir.com/docs/foundry/action-types/permissions",
+      "contract": "Distinguish the ability to see the Action Type from being allowed to run it, and enforce the data permissions involved in the edit."
+    },
+    {
+      "id": "action-consistency",
+      "url": "https://www.palantir.com/docs/foundry/action-types/consistency-guarantees",
+      "contract": "Use the documented behavior around object edits and concurrent writes as a comparison point. Local atomicity and retry behavior below are narrower implementation contracts."
+    },
+    {
+      "id": "explorerAnalyzeSql",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/analyze-sql",
+      "contract": "Analyze using SQL opens an adjustable, read-only scratchpad in an exploration. Look up object types and columns, insert an RID or an ontology-qualified API name, run a selection, inspect results and resize columns."
+    },
+    {
+      "id": "explorerResults",
+      "url": "https://www.palantir.com/docs/foundry/object-explorer/view-results",
+      "contract": "Click a result title to open its own Object Explorer tab, or select other cells and checkboxes for a collapsible preview. Offer cards for the first twenty selected objects and compare two object views. Configure, sort, resize, freeze and reorder property columns."
+    },
+    {
+      "id": "workshopVersions",
+      "url": "https://www.palantir.com/docs/foundry/workshop/versions",
+      "contract": "View editor, date and description for a saved version. Publish a stable version, view another with a warning, revert as a new version, and toggle automatic publication and description prompts."
+    },
+    {
+      "id": "workshopChangelog",
+      "url": "https://www.palantir.com/docs/foundry/workshop/changelog",
+      "contract": "Select one version or a range and inspect changed, added, deleted, moved and made-unused nodes, their hierarchy and the JSON diff."
+    },
+    {
+      "id": "workshopBranching",
+      "url": "https://www.palantir.com/docs/foundry/workshop/branching-integration",
+      "contract": "Use Global Branching to edit modules in isolation, protect resources, approve and rebase changes and resolve conflicts."
+    },
+    {
+      "id": "workshopObjectTable",
+      "url": "https://www.palantir.com/docs/foundry/workshop-widgets/object-table",
+      "contract": "Display records from an object set, configure columns, active object and selected objects, and link selections to other widgets."
+    },
+    {
+      "id": "workshopButtons",
+      "url": "https://www.palantir.com/docs/foundry/workshop-widgets/button-group",
+      "contract": "Compose buttons inline, in a menu or with a primary button and menu. Configure action triggers, conditional visibility and a following event on successful completion."
+    },
+    {
+      "id": "workshopUseActions",
+      "url": "https://www.palantir.com/docs/foundry/workshop/actions-use",
+      "contract": "Bind an object table output to the action target, present a form derived from the action, and check conditions before submission. The On click configuration screenshot specifies at most 500 objects when applying one single-object action to each member of a set."
+    },
+    {
+      "id": "workshopEvents",
+      "url": "https://www.palantir.com/docs/foundry/workshop/concepts-events",
+      "contract": "Open an overlay in response to a widget event and use data from other widgets."
+    },
+    {
+      "id": "workshopMounting",
+      "url": "https://www.palantir.com/docs/foundry/workshop/widget-display-optimization",
+      "contract": "A normal inactive tab unmounts its widgets. Optional eager mounting or persistence can change when selections and computation occur."
+    },
+    {
+      "id": "workshopInlineAction",
+      "url": "https://www.palantir.com/docs/foundry/workshop-widgets/inline-action-form",
+      "contract": "Embed an action in a module. Present input controls, show submission constraints and use an individual or multi-row layout to enter parameters."
+    },
+    {
+      "id": "workshopProfiler",
+      "url": "https://www.palantir.com/docs/foundry/workshop/performance-profiler",
+      "contract": "When examining module load time, inspect elapsed time from session start and when the relevant widgets and variables become available."
+    },
+    {
+      "id": "workshopLayouts",
+      "url": "https://www.palantir.com/docs/foundry/workshop/concepts-layouts",
+      "contract": "Place a persistent title, page navigation and widgets across module pages. Configure height for a horizontal header or width and initial collapse for a vertical header. Use the header title as the tab title. Collapsed headers retain tab and action icons."
+    },
+    {
+      "id": "workshopXYChart",
+      "url": "https://www.palantir.com/docs/foundry/workshop-widgets/xy-chart",
+      "contract": "Configure categorical and numerical axes, bar orientation, series segmentation and legends. Use a chart layer backed by an object set as a filter for other widgets. Display values in stacked, percentage or grouped bars."
+    },
+    {
+      "id": "ontologyUsage",
+      "url": "https://www.palantir.com/docs/foundry/ontology-manager/view-usage",
+      "contract": "Review reads, writes, active users and application usage over the last 30 days from an object type."
+    },
+    {
+      "id": "workshopOverview",
+      "url": "https://www.palantir.com/docs/foundry/workshop/overview",
+      "contract": "Build interactive applications around objects and Actions in Workshop."
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "preview-transaction",
+      "publicBehavior": "Keep the selected transaction consistent across the schema, preview and exploration. Apply predicates, sorting and profiles beyond the first page.",
+      "sourceIds": [
+        "dataset-preview"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/datasets/use-dataset-explorer.ts",
+        "apps/foundry/src/features/datasets/DatasetPreviewTable.tsx",
+        "apps/foundry/src/features/datasets/PreviewMenus.tsx",
+        "apps/foundry/src/features/datasets/ColumnProfile.tsx",
+        "apps/api/foundry_lite_api/routers/datasets.py",
+        "libs/foundry_lite/application/services/dataset/registry.py",
+        "libs/foundry_lite/application/services/dataset/exploration.py",
+        "libs/foundry_lite/infrastructure/adapters/dataset_exploration.py"
+      ],
+      "proofTests": [
+        "tests/integration/test_dataset_exploration.py",
+        "tests/contracts/test_compute_adapter_contract.py",
+        "tests/e2e-foundry/datasets-explorer-flow.spec.ts"
+      ],
+      "gaps": [
+        "The interactive preview uses a bounded page of up to 1000 rows, 20 predicates and the 30 most frequent non-null values.",
+        "Health displays the latest dataset quality results. Historical streaming archives and transaction-based branch creation remain outside this view."
+      ]
+    },
+    {
+      "id": "preview-compare",
+      "publicBehavior": "Select another transaction or dataset for comparison.",
+      "sourceIds": [
+        "dataset-preview"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/datasets/DatasetComparison.tsx",
+        "apps/foundry/src/features/datasets/VersionHistoryPanel.tsx",
+        "packages/sdk-ts/src/screen-recipes.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/datasets-explorer-flow.spec.ts",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "Compares row, file and byte totals, schema, primary keys and chosen column distributions. Cross-branch merge simulation and transform source differences are not implemented here."
+      ]
+    },
+    {
+      "id": "object-selection-and-charts",
+      "publicBehavior": "Search visible text properties and narrow results and chart totals together. Add, remove, reorder, resize and regroup charts.",
+      "sourceIds": [
+        "object-explorer",
+        "explorer-filter",
+        "explorer-charts"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/hooks/use-exploration-results.ts",
+        "apps/foundry/src/features/objects/lib/chart-series.ts",
+        "apps/foundry/src/features/objects/components/ChartData.tsx",
+        "apps/foundry/src/features/objects/components/AggregatePanel.tsx",
+        "apps/foundry/src/features/objects/components/ResultsTable.tsx"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/object-comparison-flow.spec.ts",
+        "tests/e2e-foundry/object-explorer-flow.spec.ts",
+        "tests/unit/test_object_aggregation_service.py"
+      ],
+      "gaps": [
+        "Search matches title, text identifier and searchable text fields. It does not run semantic search.",
+        "The layout supports categorical horizontal bars, vertical bars, stacks and linked distributions. Geo maps, time brushing and full chart libraries are outside this slice."
+      ]
+    },
+    {
+      "id": "linked-object-exploration",
+      "publicBehavior": "Apply each link to the source selection and preserve the visible set at every hop, including an empty source.",
+      "sourceIds": [
+        "object-search-around",
+        "ontology-permissions",
+        "object-explorer"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/LinkDistributionCard.tsx",
+        "apps/api/foundry_lite_api/routers/object_sets.py",
+        "libs/foundry_lite/application/services/object_store/sets.py",
+        "libs/foundry_lite/application/services/object_store/set_members.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/integration/test_object_set_exploration.py",
+        "tests/unit/test_object_row_policies.py",
+        "tests/unit/test_object_sets.py",
+        "tests/integration/test_ontology_mcp.py",
+        "tests/e2e-foundry/object-comparison-flow.spec.ts"
+      ],
+      "gaps": [
+        "The API resolves up to three hops. An interactive tab follows one step and retains its source selection. A later change in another tab does not rewrite existing downstream filters.",
+        "The local service materializes visible identifiers under traversal limits. Large distributed lazy set execution and the full Compass permission model are outside this proof."
+      ]
+    },
+    {
+      "id": "compare-object-sets",
+      "publicBehavior": "Compare two same-type sets, apply shared filters, switch result context, and share a link preserving comparison criteria.",
+      "sourceIds": [
+        "object-comparison",
+        "explorer-charts",
+        "ontology-permissions"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/ComparisonBar.tsx",
+        "apps/foundry/src/features/objects/components/ShareExploration.tsx",
+        "apps/foundry/src/features/objects/components/ObjectSetDialog.tsx",
+        "apps/foundry/src/features/objects/hooks/use-explorer-session.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/object-comparison-flow.spec.ts",
+        "tests/e2e-foundry/object-explorer-flow.spec.ts"
+      ],
+      "gaps": [
+        "The comparison target can be all objects, a saved set or one new condition. The result table and actions operate on the selected side. Static saving and CSV export cover the displayed page.",
+        "Local link sharing includes explicit filter values. It grants no permissions, excludes traversed selections, and does not persist chart layouts, descriptions or role assignments as a shared comparison resource."
+      ]
+    },
+    {
+      "id": "navigation",
+      "publicBehavior": "Browse applications by category, save shortcuts to individual objects, apps and files in the sidebar, review suggestions, open a favorite in a new tab, and use Recent for the last 20 destinations.",
+      "sourceIds": [
+        "orientation",
+        "quicksearch"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/components/shell/AppShell.tsx",
+        "apps/foundry/src/components/shell/IconRail.tsx",
+        "apps/foundry/src/components/shell/NavSidebar.tsx",
+        "apps/foundry/src/components/shell/recent-visits.ts",
+        "apps/foundry/src/features/home/HomePage.tsx",
+        "apps/foundry/src/features/objects/components/ObjectDetailView.tsx",
+        "apps/foundry/src/components/shell/ApplicationsPortal.tsx",
+        "apps/foundry/src/components/shell/application-pins.ts",
+        "apps/foundry/src/components/shell/use-shell-resources.ts",
+        "apps/foundry/src/components/shell/RecentMenu.tsx",
+        "apps/foundry/src/components/shell/ManageFavorites.tsx",
+        "apps/foundry/src/lib/project-folder-path.ts",
+        "libs/foundry_lite/application/core_workspace_services.py",
+        "apps/foundry/src/features/projects/use-resource-browser.ts",
+        "apps/foundry/src/components/shell/quicksearch-model.ts",
+        "apps/api/foundry_lite_api/routers/workspace_navigation.py",
+        "libs/foundry_lite/application/facades/workspace_navigation.py",
+        "libs/foundry_lite/application/services/workspace_navigation.py",
+        "libs/foundry_lite/application/services/workspace_navigation_service.py",
+        "libs/foundry_lite/application/ports/workspace_navigation_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/workspace_navigation_repository.py",
+        "libs/foundry_lite/infrastructure/schema/workspace_navigation.py",
+        "migrations/versions/7ab1936f4e21_workspace_navigation.py",
+        "scripts/sdk_generator/client.py"
+      ],
+      "proofTests": [
+        "tests/integration/test_workspace_navigation.py",
+        "tests/unit/test_workspace_navigation_properties.py",
+        "tests/contracts/test_workspace_navigation_postgres_contract.py",
+        "tests/contracts/test_workspace_navigation_repository_contract.py",
+        "tests/integration/test_migrations.py",
+        "tests/e2e-foundry/navigation-shortcuts-flow.spec.ts",
+        "tests/e2e-foundry/quicksearch-flow.spec.ts",
+        "tests/e2e-foundry/notifications-observability-flow.spec.ts",
+        "tests/e2e-foundry/projects-resources-flow.spec.ts",
+        "tests/e2e-foundry/route-smoke.spec.ts"
+      ],
+      "gaps": [
+        "The last 20 supported screen, dataset and object-type routes are per user and tenant in the current browser. They do not sync across devices or retain object keys, free-text searches or arbitrary resource paths.",
+        "The portal only lists surfaces in this checkout. Activity suggestions use recent routes and the readable catalog. Saving a group of files performs up to ten separate authorized operations, with partial success possible. Promotion by administrators, custom landing pages and contextual AIP Assist remain outside this proof.",
+        "Account preferences allow a maximum of 100 typed object references, including currently hidden entries. Lists refresh on opening the sidebar or manager and on window focus. No live push notifications on permission changes. The responsive layout and Korean labels are local design choices."
+      ]
+    },
+    {
+      "id": "quicksearch",
+      "publicBehavior": "Switch from title search to full results, match accessible columns, objects and file metadata, filter the selection and navigate to the exact target without granting access.",
+      "sourceIds": [
+        "orientation",
+        "quicksearch",
+        "ontology-permissions"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/components/shell/CommandPalette.tsx",
+        "apps/foundry/src/components/shell/QuicksearchRows.tsx",
+        "apps/foundry/src/components/shell/quicksearch-model.ts",
+        "apps/api/foundry_lite_api/routers/resources.py",
+        "libs/foundry_lite/application/services/quicksearch.py",
+        "libs/foundry_lite/application/services/quicksearch_results.py",
+        "libs/foundry_lite/infrastructure/repositories/dataset_repository.py",
+        "apps/foundry/src/features/projects/ProjectsPage.tsx"
+      ],
+      "proofTests": [
+        "tests/contracts/test_dataset_repository_contract.py",
+        "tests/integration/test_quicksearch.py",
+        "tests/integration/test_pipeline_graph_v2_run_runtime.py",
+        "tests/unit/test_object_row_policies.py",
+        "tests/sdk/request_contract.mjs",
+        "tests/e2e-foundry/quicksearch-flow.spec.ts"
+      ],
+      "gaps": [
+        "Metadata search checks up to 1000 dataset heads, 16 object types for individual instances, and 40 instances per scanned type. Matches are bounded to 200 server results. The UI signals truncated results and refines the returned collection.",
+        "Object property search is restricted to unmasked text fields. Raw document bodies, cross-tenant discovery, request-access workflows and administrative search relevance tuning remain outside this scope."
+      ]
+    },
+    {
+      "id": "lineage-graph-navigation",
+      "publicBehavior": "A graph of permission-filtered heads carries the recorded input version even when that input later changes. Users can switch the viewed branch, pin a version, explore parents/children, add paths, search by column, use multiple selection and histograms, align and drag nodes, undo and redo, group and color nodes and inspect scheduler decisions.",
+      "sourceIds": [
+        "lineage-navigation",
+        "lineage-explore",
+        "lineage-colors"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/dataset_lineage.py",
+        "apps/api/foundry_lite_api/routers/operations.py",
+        "libs/foundry_lite/infrastructure/repositories/dataset_lineage_reads.py",
+        "apps/foundry/src/features/lineage/lineage-model.ts",
+        "apps/foundry/src/features/lineage/graph-tools.ts",
+        "apps/foundry/src/features/lineage/LineagePage.tsx",
+        "apps/foundry/src/features/lineage/SelectionHistogram.tsx",
+        "apps/foundry/src/features/lineage/SchedulePanel.tsx"
+      ],
+      "proofTests": [
+        "tests/integration/test_dataset_lineage_graph.py",
+        "tests/contracts/test_dataset_repository_contract.py",
+        "tests/e2e-foundry/lineage-flow.spec.ts",
+        "tests/e2e-foundry/lineage-navigation-flow.spec.ts"
+      ],
+      "gaps": [
+        "At most 500 dataset heads and 5000 dependencies, plus sync/index links matched to the recent run window. Only main fallback, no custom precedence. Existing scheduler decisions reflect current operational state, not a branch simulation.",
+        "No complete set of resource kinds, related artifacts, project mutations, schedule authoring or distributed multi-resource build semantics."
+      ]
+    },
+    {
+      "id": "lineage-logic-preview",
+      "publicBehavior": "Open the data preview for the selected head, inspect recorded transform SQL with text literals removed and follow a projected column back to the version consumed by the producer. Stored query text is parsed and never executed by the explainer.",
+      "sourceIds": [
+        "lineage-logic",
+        "lineage-navigation"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/dataset_lineage.py",
+        "libs/foundry_lite/infrastructure/adapters/sql_column_lineage.py",
+        "libs/foundry_lite/infrastructure/adapters/compute.py",
+        "apps/foundry/src/features/lineage/LineageBottomDock.tsx",
+        "apps/foundry/src/features/lineage/LineageLogicTab.tsx",
+        "apps/foundry/src/features/lineage/use-lineage-dataset-explorer.ts"
+      ],
+      "proofTests": [
+        "tests/integration/test_dataset_lineage_graph.py",
+        "tests/contracts/test_compute_adapter_contract.py",
+        "tests/e2e-foundry/lineage-navigation-flow.spec.ts"
+      ],
+      "gaps": [
+        "Only hash-verified SQL snapshots with supported syntax and readable inputs. Projection origins describe direct value dependencies, not every predicate. No Python, Spark plan or external source code browser.",
+        "Health summary is dataset-wide. Preview reads at most 300 rows. The display is normalized SQL with quoted text hidden, not the original repository."
+      ]
+    },
+    {
+      "id": "lineage-graph-views",
+      "publicBehavior": "Save the displayed graph to an editable project folder, reopen a saved copy in a different browser, confirm branch or version changes and update by revision. A user with partial access sees only currently allowed nodes and cannot replace the original. Project file links, local bookmarks, dataset and graph clipboard lookup and SVG export are supported.",
+      "sourceIds": [
+        "lineage-navigation",
+        "lineage-colors",
+        "lineage-save-share",
+        "compass-navigation"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/lineage/SavedGraph.tsx",
+        "apps/foundry/src/features/lineage/graph-session.ts",
+        "apps/foundry/src/features/lineage/graph-export.ts",
+        "apps/foundry/src/features/lineage/LineageTopBar.tsx",
+        "apps/foundry/src/features/lineage/use-lineage-library.tsx",
+        "apps/foundry/src/features/lineage/lineage-file-links.ts",
+        "apps/foundry/src/features/projects/ProjectFileChooser.tsx",
+        "libs/foundry_lite/application/services/lineage_file_document.py",
+        "libs/foundry_lite/application/services/lineage_file_service.py",
+        "apps/api/foundry_lite_api/routers/lineage_files.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/lineage-navigation-flow.spec.ts",
+        "tests/e2e-foundry/lineage-files-flow.spec.ts",
+        "tests/integration/test_lineage_files.py"
+      ],
+      "gaps": [
+        "Graph files use project grants. Per-graph access overrides, nested group grants, simultaneous live editing, revision history and comments are not implemented. Save As is required after a branch or pinned version change.",
+        "Quick share uses a size-limited URL fragment containing identifiers and placement. It grants no data access and is not an organization-scoped hosted link. Clipboard navigation supports visible dataset names and identifiers, local links and one graph RID, not schedule RIDs or arbitrary Compass paths.",
+        "Local bookmarks are scoped to a tenant and user on this browser, up to 20. SVG simplifies shape variants. The graph shares the lineage dataset and run window, so missing nodes may be outside that window."
+      ]
+    },
+    {
+      "id": "compass-files-and-projects",
+      "publicBehavior": "Browse all accessible projects and files with scoped search, tags, favorites and type filters. Select a row for details or open a supported item in its own application. A project with discover-only access exposes no file listing.",
+      "sourceIds": [
+        "compass-files",
+        "compass-project",
+        "compass-navigation"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/projects/FilesLanding.tsx",
+        "apps/foundry/src/features/projects/ResourceTable.tsx",
+        "apps/foundry/src/features/projects/ProjectsPage.tsx",
+        "apps/foundry/src/features/objects/hooks/use-explorer-session.ts",
+        "libs/foundry_lite/application/services/resource_browser.py",
+        "apps/api/foundry_lite_api/routers/resources.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/project-library-flow.spec.ts",
+        "tests/integration/test_project_files.py",
+        "tests/e2e-foundry/quicksearch-flow.spec.ts"
+      ],
+      "gaps": [
+        "A separate workspace catalog includes unfiled app items and uses the individual apps' list limits. Project entries currently use a single browser snapshot without server paging.",
+        "No multi-space enrollment selector, portfolios or cross-enrollment search. External app launch paths are deliberately limited."
+      ]
+    },
+    {
+      "id": "compass-project-documentation",
+      "publicBehavior": "Edit project and folder documentation, preview Markdown, tag files, pin entries and view project counts. Restore a folder with just the entries moved to trash with it.",
+      "sourceIds": [
+        "compass-navigation",
+        "compass-project"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/projects/ProjectDashboard.tsx",
+        "apps/foundry/src/features/projects/EntryEditor.tsx",
+        "apps/foundry/src/features/projects/CatalogLocationDialogs.tsx",
+        "libs/foundry_lite/application/services/resource_catalog_tree.py",
+        "libs/foundry_lite/application/services/resource_entry_details.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/project-library-flow.spec.ts",
+        "tests/integration/test_project_files.py",
+        "tests/e2e-foundry/projects-resources-flow.spec.ts"
+      ],
+      "gaps": [
+        "Documentation supports text and safe links without raw HTML, embedded remote media or embedded previews. Usage counts are inventory totals only.",
+        "No dedicated Autosaved or external package References tab, permanent purge or scheduled trash cleanup."
+      ]
+    },
+    {
+      "id": "compass-file-access",
+      "publicBehavior": "Inspect memberships, grant and revoke access as a project owner, move a file between authorized locations and apply the destination project's permissions to the catalog entry. Original app permissions still apply when opening data.",
+      "sourceIds": [
+        "compass-sharing",
+        "compass-files"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/projects/PermissionPanel.tsx",
+        "apps/foundry/src/features/projects/ResourceDetailDrawer.tsx",
+        "libs/foundry_lite/application/services/resource_catalog_access.py",
+        "libs/foundry_lite/application/services/resource_catalog_service.py",
+        "libs/foundry_lite/application/services/resource_catalog_mutations.py",
+        "libs/foundry_lite/infrastructure/repositories/resource_catalog_repository.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/project-library-flow.spec.ts",
+        "tests/integration/test_project_files.py",
+        "tests/contracts/test_resource_catalog_repository_contract.py"
+      ],
+      "gaps": [
+        "Only user and role principals are resolved. Project-level controls do not implement group expansion, direct per-file grants, markings propagation or access requests.",
+        "Cross-project moves require source ownership and destination edit access. Renaming is separate. Moving a resource does not transfer underlying source data or confer data access."
+      ]
+    },
+    {
+      "id": "project-references",
+      "publicBehavior": "Connect an active file from another project with source view and destination edit permission, list the project's references and resolve the original after rechecking both locations. Trashing a reference leaves the original active. A separate local dataset bookmark checks the dataset's tenant and classification directly.",
+      "sourceIds": [
+        "compass-navigation",
+        "project-roles",
+        "contour-references"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/projects/ReferenceButton.tsx",
+        "apps/foundry/src/features/projects/ResolveReference.tsx",
+        "libs/foundry_lite/application/services/project_references.py",
+        "libs/foundry_lite/application/services/resource_catalog_commands.py",
+        "apps/api/foundry_lite_api/routers/resources.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/project-library-flow.spec.ts",
+        "tests/integration/test_project_files.py"
+      ],
+      "gaps": [
+        "No automatic build-time import enforcement or external package management. The workspace dataset link is a local navigation shortcut, not a permission to import data across projects.",
+        "Target identity is omitted from catalog metadata. The manually supplied link label remains visible to destination project viewers. Missing or trashed targets must be recovered separately."
+      ]
+    },
+    {
+      "id": "project-access-graph",
+      "publicBehavior": "Inspect a project's grants and file inheritance visually, select individual users or roles, filter connections, manage grants and follow an inherited file to its location. Project owners can review grant changes in place.",
+      "sourceIds": [
+        "compass-navigation",
+        "access-check"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/projects/ProjectAccessGraph.tsx",
+        "apps/foundry/src/features/projects/ProjectSidebar.tsx",
+        "apps/foundry/src/features/projects/PermissionPanel.tsx",
+        "libs/foundry_lite/application/services/resource_catalog_policy.py",
+        "libs/foundry_lite/application/services/resource_catalog_service.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/project-library-flow.spec.ts",
+        "tests/integration/test_project_files.py"
+      ],
+      "gaps": [
+        "The graph represents project grants and file inheritance only. Other users' role memberships, nested groups, markings, effective source-data permissions and organization-wide access simulation are unavailable. Stored group grants are marked inactive."
+      ]
+    },
+    {
+      "id": "code-repository-sql-preview",
+      "publicBehavior": "Develop a SQL file in context, sample selected input versions and examine typed output without publishing.",
+      "sourceIds": [
+        "codeRepositoryNavigation",
+        "codeRepositoryPreview"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/transform_workspace_service.py",
+        "libs/foundry_lite/infrastructure/adapters/sql_preview.py",
+        "apps/api/foundry_lite_api/routers/transforms.py",
+        "apps/foundry/src/features/code/CodeRepositoriesPage.tsx",
+        "apps/foundry/src/features/code/components/PreviewPanel.tsx",
+        "apps/foundry/src/features/code/components/SqlEditor.tsx",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/contracts/test_compute_adapter_contract.py",
+        "tests/integration/test_transform_workspace.py",
+        "tests/e2e-foundry/code-workspace-flow.spec.ts"
+      ],
+      "gaps": [
+        "SQL support is a limited SELECT subset on bounded authorized tabular rows, with a 1,000-row input ceiling, not a distributed preview worker.",
+        "Unstructured files, model assets, language-specific debugging, package management and general Python repository execution are outside this editor."
+      ]
+    },
+    {
+      "id": "code-repository-build-history",
+      "publicBehavior": "Open registered source with its real inputs, compare changes and inspect the actual code and output from a prior build.",
+      "sourceIds": [
+        "codeRepositoryNavigation",
+        "codeRepositoryImpact"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/transform_revisions.py",
+        "libs/foundry_lite/application/services/transform_runs.py",
+        "libs/foundry_lite/application/services/transform_definition_service.py",
+        "libs/foundry_lite/infrastructure/adapters/local_transform_source_store.py",
+        "apps/foundry/src/features/code/use-code-repository.ts",
+        "apps/foundry/src/features/code/components/CodeInspector.tsx",
+        "apps/foundry/src/features/lineage/LineageLogicTab.tsx"
+      ],
+      "proofTests": [
+        "tests/contracts/test_transform_source_store_contract.py",
+        "tests/contracts/test_transform_repository_contract.py",
+        "tests/integration/test_transform_workspace.py",
+        "tests/e2e-foundry/code-transform-flow.spec.ts",
+        "tests/e2e-foundry/code-workspace-flow.spec.ts"
+      ],
+      "gaps": [
+        "History shows up to 20 recent verified, authorized build snapshots. Unbuilt saves are not a Git log.",
+        "The SQL editor is backed by the tenant transform registry. Full Git branch, pull request, branch policy and impact analysis workflows are incomplete.",
+        "Preview pins affect sampling only. A build uses current input heads and a matching SQL definition revision."
+      ]
+    },
+    {
+      "id": "code-branch-commit-tag",
+      "publicBehavior": "Start from main or copy an existing branch. Navigate checked-in SQL, inspect prior commits and pin significant revisions as immutable tags. Inspect branch checks and pull requests and create a separate branch from an existing one.",
+      "sourceIds": [
+        "codeRepositoryNavigation",
+        "codeRepositoryBranches"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/ports/code_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/code_repository.py",
+        "libs/foundry_lite/application/services/code_source_service.py",
+        "libs/foundry_lite/application/services/code_branch_service.py",
+        "libs/foundry_lite/application/services/code_reader.py",
+        "apps/foundry/src/features/code/use-code-tabs.ts",
+        "apps/foundry/src/features/code/components/RepositoryLists.tsx",
+        "apps/foundry/src/features/code/components/RepositoryNavigation.tsx",
+        "libs/foundry_lite/application/services/code_sync.py",
+        "apps/foundry/src/features/code/components/BranchSync.tsx"
+      ],
+      "proofTests": [
+        "tests/contracts/test_code_repository_contract.py",
+        "tests/integration/test_code_repositories.py",
+        "tests/e2e-foundry/code-review-flow.spec.ts",
+        "tests/e2e-foundry/code-build-flow.spec.ts",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "The implementation stores SQL trees, tags and pull requests inside Foundry-lite. It is not a Git remote or a general-purpose code host.",
+        "The workspace is tenant-wide, limited to 500 SQL files per branch, 20 changed files and 200 recent branches, requests or tags in the browser. Only owners edit open branches. Archiving is permanent and retains the history.",
+        "The default branch keeps direct SQL saves for backwards compatibility. Branch protection settings and enforced naming conventions are incomplete.",
+        "Foundry-lite synchronization creates a separate branch on the latest visible main tree. It checks the original head and main fingerprint and requires file-level choices. It does not rewrite history, perform line-level Git rebases or transfer prior approvals."
+      ]
+    },
+    {
+      "id": "code-pull-request-review",
+      "publicBehavior": "Compare the proposed SQL and configuration changes, attach comments to a revision and line, inspect checks and require a separate approving reviewer before publishing branch changes.",
+      "sourceIds": [
+        "codeRepositoryNavigation",
+        "codeRepositoryBranches",
+        "codeRepositoryImpact"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/api/foundry_lite_api/routers/code_repositories.py",
+        "libs/foundry_lite/application/services/code_check_service.py",
+        "libs/foundry_lite/application/services/code_command_service.py",
+        "libs/foundry_lite/application/services/code_review_service.py",
+        "apps/foundry/src/features/code/use-review-workspace.ts",
+        "apps/foundry/src/features/code/components/PullReview.tsx",
+        "apps/foundry/src/features/code/components/ReviewChecks.tsx",
+        "apps/foundry/src/features/code/components/ReviewDialog.tsx"
+      ],
+      "proofTests": [
+        "tests/integration/test_code_repositories.py",
+        "tests/contracts/test_code_repository_contract.py",
+        "tests/e2e-foundry/code-review-flow.spec.ts"
+      ],
+      "gaps": [
+        "Checks use up to 100 input rows from authorized serving versions and store no sample values. Only the checking actor in the same data scope can reopen detailed sample metrics.",
+        "A successful merge registers the approved definitions atomically. Publishing data still requires a build. File decisions track personal progress and cannot authorize publication by themselves.",
+        "Checks summarize changed SQL only. They do not certify downstream data, production expectations or Git synchronization."
+      ]
+    },
+    {
+      "id": "code-branch-impact",
+      "publicBehavior": "Review directly affected outputs and select downstream datasets with intermediates. Compare both sides of an isolated build, follow directed connections, inspect code, columns, checks and pinned inputs, and track each reviewer's file decisions. Inspect historical transactions and compare versions or branch results using shared columns. Run queries on selected datasets in SQL Studio. Find graph nodes, inspect the selected input version and switch between automatic, horizontal and vertical arrangements. Review changed columns alongside the transform diff.",
+      "sourceIds": [
+        "codeRepositoryImpact",
+        "branching",
+        "dataset-preview",
+        "lineage-navigation",
+        "sqlStudio"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/api/foundry_lite_api/routers/code_repositories.py",
+        "libs/foundry_lite/application/services/code_build_service.py",
+        "libs/foundry_lite/application/services/code_build_plans.py",
+        "libs/foundry_lite/application/services/code_build_artifacts.py",
+        "libs/foundry_lite/application/services/code_build_views.py",
+        "libs/foundry_lite/application/services/code_review_service.py",
+        "packages/sdk-ts/src/generated.ts",
+        "apps/foundry/src/features/code/impact-model.ts",
+        "apps/foundry/src/features/code/pipeline-graph.ts",
+        "apps/foundry/src/features/code/components/ImpactWorkspace.tsx",
+        "apps/foundry/src/features/code/components/PipelineReview.tsx",
+        "apps/foundry/src/features/code/components/ResultDetails.tsx",
+        "apps/foundry/src/features/code/components/BuildPreview.tsx",
+        "libs/foundry_lite/application/services/code_build_comparison.py",
+        "apps/foundry/src/features/code/components/RowComparison.tsx",
+        "apps/foundry/src/features/code/components/ReviewGraphTools.tsx",
+        "apps/foundry/src/features/code/components/ComparisonControls.tsx",
+        "apps/foundry/src/features/code/use-review-workspace.ts",
+        "apps/foundry/src/features/code/reviews.css",
+        "apps/foundry/src/features/sql-studio/SqlStudioPage.tsx",
+        "scripts/sdk_generator/client.py",
+        "scripts/sdk_generator/typescript.py"
+      ],
+      "proofTests": [
+        "tests/integration/test_code_branch_builds.py",
+        "tests/contracts/test_code_repository_contract.py",
+        "tests/e2e-foundry/code-build-flow.spec.ts",
+        "tests/e2e-foundry/code-review-flow.spec.ts",
+        "tests/unit/test_code_build_comparison.py",
+        "tests/sdk/request_contract.mjs",
+        "tests/e2e-foundry/sql-studio-flow.spec.ts"
+      ],
+      "gaps": [
+        "The base is the branch point, not a moving target. SQL snapshot builds support up to 30 files with one fallback to pinned main inputs. Artifacts remain private to the build instead of creating public dataset branches.",
+        "A removed graph node represents a replaced output reference. File deletion, trash, markings diffs, external repositories and inaccessible placeholders are incomplete.",
+        "The graph compares declared inputs and outputs. It does not infer column lineage or verify production equivalence.",
+        "Comparing rows directly in review, composite keys and opening a pinned input in SQL Studio from review are Foundry-lite extensions. Each complete version is limited to 1,000 rows. One to four visible columns must uniquely identify every row without nulls. The first input stays fixed at the build pin. The second is the latest or an explicitly selected authorized version of the same dataset. Comparing two arbitrary versions here is unsupported.",
+        "Find and layout use the public Data Lineage tools as a reference for pipeline review. Find searches visible names, SQL filenames and the column names returned in the current authorized build. External inputs have no transform code. The orientation breakpoint and phone layout are local choices."
+      ]
+    },
+    {
+      "id": "pipeline-draft-preview",
+      "publicBehavior": "Inspect a column from the preview grid or field list. Pin, sort or filter values, view their distribution and change the display time zone.",
+      "sourceIds": [
+        "pipelineDataPreview"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/pipelines/components/PreviewPanel.tsx",
+        "apps/foundry/src/features/pipelines/components/PreviewRowsTable.tsx",
+        "apps/foundry/src/features/pipelines/components/PreviewColumnProfile.tsx",
+        "apps/foundry/src/features/pipelines/components/PreviewColumnMenu.tsx",
+        "apps/foundry/src/features/pipelines/preview-table-model.ts",
+        "apps/foundry/src/features/pipelines/components/PipelineFlowCanvas.tsx",
+        "apps/foundry/src/features/pipelines/use-pipeline-preview-run.ts",
+        "libs/foundry_lite/application/services/pipeline_preview_service.py",
+        "libs/foundry_lite/application/services/pipeline_preview_runtime.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/pipeline-preview-sample.spec.ts",
+        "tests/e2e-foundry/pipeline-builder-flow.spec.ts",
+        "tests/unit/test_pipeline_api_routes.py",
+        "tests/contracts/test_pipeline_execution_repository_contract.py"
+      ],
+      "gaps": [
+        "Statistics and row counts use the authorized bounded preview, after a single display filter. No exact full-source count or full-table profile is inferred. Type labels are inferred from sample values.",
+        "The preview is explicitly started for the selected node. The grid supports one pinned column, one sort key and four named time zones for ISO timestamps with explicit offsets. Full transform suggestions, saved view presets and all date formats are incomplete."
+      ]
+    },
+    {
+      "id": "pipeline-multiple-inputs",
+      "publicBehavior": "Browse dataset details and columns, check preview rows from the inspected version, choose several inputs and add them in a single edit. Undo, redo, save and reopen the draft.",
+      "sourceIds": [
+        "pipelineAddData",
+        "pipelineDataPreview"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/pipelines/components/AddPipelineInputs.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineInputDetail.tsx",
+        "apps/foundry/src/features/pipelines/pipeline-inputs.ts",
+        "apps/foundry/src/features/pipelines/use-pipeline-workbench.ts",
+        "apps/foundry/src/features/pipelines/components/BuilderToolbar.tsx",
+        "libs/foundry_lite/application/services/pipeline_definition_service.py",
+        "libs/foundry_lite/infrastructure/repositories/pipeline_repository.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/pipeline-builder-flow.spec.ts",
+        "tests/integration/test_pipeline_builder_graph.py"
+      ],
+      "gaps": [
+        "Input browsing uses registered datasets visible to the current user. Project trees, source creation, file upload and manual table entry are separate or incomplete.",
+        "Browser selection checks the observed versions before adding sources. A graph stores dataset references and schemas. It does not freeze these versions for subsequent preview or execution."
+      ]
+    },
+    {
+      "id": "pipeline-branch-drafts",
+      "publicBehavior": "Create a branch, switch between drafts and save isolated edits to a graph. Use the same graph-saving path for document extraction settings.",
+      "sourceIds": [
+        "pipelineBranching",
+        "pipelineBranchCreate",
+        "pipelineMedia"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/pipeline_definition_service.py",
+        "libs/foundry_lite/application/services/pipeline_branch_receipts.py",
+        "apps/api/foundry_lite_api/routers/pipelines.py",
+        "packages/sdk-ts/src/screen-recipes.ts",
+        "apps/foundry/src/features/pipelines/use-pipeline-actions.ts",
+        "apps/foundry/src/features/pipelines/use-pipeline-workbench.ts",
+        "apps/foundry/src/features/pipelines/PipelinesPage.tsx",
+        "apps/foundry/src/features/document-intelligence/DocumentIntelligencePage.tsx",
+        "apps/foundry/src/features/pipelines/components/BuilderToolbar.tsx"
+      ],
+      "proofTests": [
+        "tests/integration/test_pipeline_branch_receipts.py",
+        "tests/integration/test_pipeline_builder_graph.py",
+        "tests/e2e-foundry/pipeline-draft-flow.spec.ts",
+        "tests/e2e-foundry/document-intelligence-flow.spec.ts",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "Unsaved work is kept in this mounted editor only. Reloading or leaving the page requires a saved draft. A stale draft can be compared by opening the latest branch in another tab. There is no interactive node-level conflict merge yet.",
+        "Content-bound receipts are a Foundry-lite safety feature. Idempotent graph retries require the browser SDK key and an unchanged open head. Legacy HTTP callers without keys retain compare-and-set checks. This does not implement Global Branches, fallback input resolution or the hosted collaboration model."
+      ]
+    },
+    {
+      "id": "pipeline-connected-steps",
+      "publicBehavior": "Select tables, swap join sides, combine equality conditions, choose columns and a prefix for the right input. Preview each input and the result. Keep union duplicates across multiple tables. Reopen and edit the connected step without losing outgoing edges. Select whether null values may match for each condition. List missing columns when Union inputs do not share a schema. Inspect inputs and output side by side with the column search and result grid.",
+      "sourceIds": [
+        "pipelineTransform",
+        "pipelineJoin",
+        "pipelineUnion",
+        "pipelineDataPreview",
+        "pipelineNullHandling"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/pipelines/connected-step.ts",
+        "apps/foundry/src/features/pipelines/components/ConnectedStepDialog.tsx",
+        "apps/foundry/src/features/pipelines/components/StepOptions.tsx",
+        "apps/foundry/src/features/pipelines/pipeline-model.ts",
+        "apps/foundry/src/features/pipelines/use-pipeline-workbench.ts",
+        "libs/foundry_lite/application/services/pipeline_graph_v2_validation.py",
+        "libs/foundry_lite/application/services/pipeline_preview_values.py",
+        "libs/foundry_lite/application/services/pipeline_preview_executor.py",
+        "libs/foundry_lite/application/services/pipeline_preview_joins.py",
+        "libs/foundry_lite/application/services/pipeline_preview_transforms.py",
+        "libs/foundry_lite/application/services/pipeline_compiler_service.py",
+        "libs/foundry_lite/infrastructure/adapters/compute.py",
+        "apps/foundry/src/features/pipelines/join-columns.ts",
+        "apps/foundry/src/features/pipelines/pipeline-layout.ts",
+        "apps/foundry/src/features/pipelines/step-inputs.ts",
+        "apps/foundry/src/features/pipelines/components/PairInputs.tsx",
+        "apps/foundry/src/features/pipelines/components/ConnectedPreview.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineFlowCanvas.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineNodeCard.tsx",
+        "apps/foundry/src/features/pipelines/components/InsertTransformEdge.tsx",
+        "libs/foundry_lite/application/services/pipeline_join_options.py",
+        "libs/foundry_lite/application/services/pipeline_graph_model.py",
+        "libs/foundry_lite/application/services/pipeline_graph_contracts.py",
+        "apps/foundry/src/features/pipelines/union-columns.ts",
+        "apps/foundry/src/features/pipelines/components/UnionInputs.tsx",
+        "apps/foundry/src/features/pipelines/components/NodeInspector.tsx",
+        "apps/foundry/src/features/pipelines/preview-column-order.ts",
+        "apps/foundry/src/features/pipelines/components/PreviewRowsTable.tsx",
+        "libs/foundry_lite/application/services/pipeline_union_columns.py",
+        "libs/foundry_lite/application/services/pipeline_source_validation.py",
+        "libs/foundry_lite/application/services/pipeline_node_evidence_plan.py",
+        "libs/foundry_lite/application/services/pipeline_node_execution_evidence.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/pipeline-connected-flow.spec.ts",
+        "tests/integration/test_pipeline_connected_steps.py",
+        "tests/unit/test_pipeline_preview_executor_edges.py",
+        "tests/unit/test_pipeline_preview_join_properties.py",
+        "tests/unit/test_pipeline_preview_transforms.py",
+        "tests/unit/test_pipeline_graph_model.py",
+        "tests/contracts/test_compute_adapter_contract.py",
+        "tests/unit/test_pipeline_join_options.py",
+        "tests/e2e-foundry/pipeline-builder-flow.spec.ts",
+        "tests/e2e-foundry/pipeline-library-flow.spec.ts",
+        "tests/unit/test_pipeline_graph_v2.py",
+        "tests/unit/test_pipeline_node_evidence_plan.py"
+      ],
+      "gaps": [
+        "The editor supports up to 16 ANDed equality conditions, inner/left/right/full outer joins and strict unions within the graph size limit. It does not support range joins, automatic name-based alignment of mismatched union schemas, drag-and-drop union boards, or the full transformation library.",
+        "Union compares known inputs in order. Missing, additional, reordered and differently typed columns are local diagnostics. Server reports include the first 50 differences and a total per input. The editor compares the draft, which may differ from the authorized source contracts used for validation. The modal uses a side rail on desktop and horizontal choices on narrow screens.",
+        "Repeated reads in the synchronous Union build require separate dataset source nodes pinned to the same version of the same resource. Ambiguous incoming ports and conflicting pins are rejected. This does not generalize to self-joins, mixed versions or every execution engine.",
+        "Targeted v2 preview is bounded to sampled data. It does not guarantee full-data statistics, conflict-free publication, or identical runtime type coercions. Output-less drafts cannot be deployed.",
+        "Duplicate column suffixes follow local DuckDB rules. The editor is an independent layout. The evidence does not establish private implementation, brand or pixel parity."
+      ]
+    },
+    {
+      "id": "pipeline-ontology-mapping",
+      "publicBehavior": "Configure object types in the outputs panel. Choose a dataset and map columns to properties. Identify the primary key and title. Inspect related object and link types in Ontology Manager.",
+      "sourceIds": [
+        "pipelineOntologyOutputs",
+        "createObjectType",
+        "ontologyManagerOverview",
+        "ontologyManagerNavigation"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/pipelines/PipelinesPage.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineOutputsTab.tsx",
+        "apps/foundry/src/features/pipelines/components/OntologyOutputs.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineObjectMapping.tsx",
+        "apps/foundry/src/features/ontology/OntologyPage.tsx",
+        "apps/foundry/src/features/ontology/lib/object-type-draft.ts",
+        "packages/sdk-ts/src/react.ts",
+        "libs/foundry_lite/application/services/ontology_branch_service.py",
+        "libs/foundry_lite/application/services/ontology_datasource_validation.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/pipeline-ontology-flow.spec.ts",
+        "tests/unit/test_ontology_branches.py",
+        "tests/e2e-foundry/ontology-manager-flow.spec.ts",
+        "tests/contracts/test_ontology_branch_repository_contract.py"
+      ],
+      "gaps": [
+        "This connects a registered dataset referenced by a graph input or output to a separate ontology branch. An unsaved transform preview cannot back an object. Saving here does not insert a graph node or change the output.ontology build candidate.",
+        "The UI checks the visible schema and current version again before saving. This is a preflight check, not an atomic version pin. The draft references the dataset by name. Branch edits use the server content fingerprint and identical-content replay.",
+        "The panel adds a single-source object type with one primary key to a structured open branch. Link authoring, editing existing types, blank templates, interfaces, automatic schema evolution, marks, object edits, indexing and activation from the panel remain out of scope."
+      ]
+    },
+    {
+      "id": "pipeline-model-library",
+      "publicBehavior": "Search models in Reusables, import and remove a model for one pipeline, open the configuration board and preserve per-branch imports through save and reload.",
+      "sourceIds": [
+        "pipelineTrainedModel",
+        "pipelineBranching"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/pipelines/components/TrainedModelLibrary.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineCapabilityCatalog.tsx",
+        "apps/foundry/src/features/pipelines/components/CanvasToolbar.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineNodeConfigurationBoard.tsx",
+        "apps/foundry/src/features/pipelines/PipelinesPage.tsx",
+        "apps/foundry/src/features/pipelines/pipeline-model.ts",
+        "apps/foundry/src/features/pipelines/use-pipeline-workbench.ts",
+        "libs/foundry_lite/application/services/pipeline_graph_v2_validation.py",
+        "libs/foundry_lite/infrastructure/adapters/container_trained_model_inference.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/pipeline-builder-flow.spec.ts",
+        "tests/e2e-foundry/pipeline-library-flow.spec.ts",
+        "tests/integration/trained_model_sidecar_container_live.py",
+        "tests/unit/test_pipeline_trained_model_runtime.py",
+        "tests/unit/test_sdk_ts_generation.py"
+      ],
+      "gaps": [
+        "Only the registered batch model path with the warm pool off has been exercised. Streaming model execution, editable resource allocation, model registration and the full set of reusable function types remain outside this editor.",
+        "Tests use synthetic data with the isolated container profile. The owner preview is a local demonstration and makes no production or private implementation claim."
+      ]
+    },
+    {
+      "id": "pipeline-filter-split",
+      "status": "partial",
+      "publicBehavior": "Filter one table or partition its rows using typed comparisons, including an all/any mode and optional null-safe equality. Inspect both named split outputs from a single preview run. Connect either result to a downstream operation and edit the condition without changing outgoing edges. Change a threshold above the sample table and invalidate obsolete previews. Apply a selected port before a governed model step with inherited input restrictions.",
+      "sourceIds": [
+        "pipelineFilter",
+        "pipelineSplit",
+        "pipelineSplitFunction",
+        "pipelineTransform",
+        "pipelineNullHandling",
+        "pipelineDataPreview"
+      ],
+      "implementationEvidence": [
+        "apps/foundry/src/features/pipelines/components/ConditionBuilder.tsx",
+        "apps/foundry/src/features/pipelines/components/ConnectedStepDialog.tsx",
+        "apps/foundry/src/features/pipelines/components/PreviewPanel.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineNodeCard.tsx",
+        "apps/foundry/src/features/pipelines/components/NodeInspector.tsx",
+        "apps/foundry/src/features/pipelines/pipeline-preview-model.ts",
+        "apps/foundry/src/features/pipelines/connected-step.ts",
+        "apps/foundry/src/features/pipelines/row-conditions.ts",
+        "libs/foundry_lite/application/services/pipeline_conditions.py",
+        "libs/foundry_lite/application/services/pipeline_graph_contracts.py",
+        "libs/foundry_lite/application/services/pipeline_graph_v2_validation.py",
+        "libs/foundry_lite/application/services/pipeline_preview_executor.py",
+        "libs/foundry_lite/application/services/pipeline_preview_transforms.py",
+        "libs/foundry_lite/application/services/pipeline_compiler_service.py",
+        "libs/foundry_lite/application/services/pipeline_generated_sql.py",
+        "scripts/sdk_generator/typescript.py",
+        "packages/sdk-ts/src/generated.ts",
+        "libs/foundry_lite/application/services/pipeline_split_plan.py",
+        "libs/foundry_lite/application/services/pipeline_plan_compiler.py",
+        "libs/foundry_lite/application/services/pipeline_graph_v2_runtime_plan.py",
+        "libs/foundry_lite/application/services/pipeline_graph_v2_runtime_dispatch.py",
+        "libs/foundry_lite/application/services/pipeline_v2_runtime_rows.py"
+      ],
+      "proofTests": [
+        "tests/integration/test_pipeline_connected_steps.py",
+        "tests/unit/test_pipeline_conditions.py",
+        "tests/unit/test_pipeline_preview_executor_edges.py",
+        "tests/e2e-foundry/pipeline-conditions-flow.spec.ts",
+        "tests/integration/test_pipeline_graph_v2_run_runtime.py",
+        "tests/integration/test_pipeline_multi_output_execution.py"
+      ],
+      "gaps": [
+        "Flat groups support up to 32 predicates with numeric, boolean, text and missing-value comparisons. Nested expressions, column-to-column comparisons, Spark, DataFusion and streaming are outside this implementation.",
+        "Local batch execution uses DuckDB and separate materializations for connected split outputs. Bounded previews use sampled rows. No cross-output atomic snapshot guarantee is claimed.",
+        "Missing or unparseable ordered values do not satisfy a condition and go to the false side of a split here. The public split reference does not specify how it handles all such values. The implementation is independent of private internals, branding or pixel-level identity."
+      ]
+    },
+    {
+      "id": "sql-studio-data-query",
+      "status": "partial",
+      "publicBehavior": "Open a dataset from the SQL Studio browser or start a contextual SQL console in Dataset Preview and Data Lineage. Expand the query with the selected version pinned. Complete table and column names, run a selection or the statement at the cursor, inspect version-specific results and switch from table to chart. Data access is checked as the querying user before expressions run. Aggregate every authorized row by default, keep the default output to 1,000, extend results to 10,000 with query rights and separately authorize a download of up to 1,000 result rows.",
+      "sourceIds": [
+        "sqlStudio",
+        "sqlConsole",
+        "sqlPermissions"
+      ],
+      "implementationEvidence": [
+        "apps/foundry/src/features/sql-studio/SqlStudioPage.tsx",
+        "apps/foundry/src/features/sql-studio/SqlConsole.tsx",
+        "apps/foundry/src/features/sql-studio/DatasetBrowser.tsx",
+        "apps/foundry/src/features/sql-studio/QueryEditor.tsx",
+        "apps/foundry/src/features/sql-studio/SqlResults.tsx",
+        "apps/foundry/src/features/sql-studio/sql-model.ts",
+        "apps/foundry/src/features/sql-studio/use-sql-run.ts",
+        "apps/foundry/src/features/datasets/DatasetDetail.tsx",
+        "apps/foundry/src/features/lineage/LineageBottomDock.tsx",
+        "apps/api/foundry_lite_api/routers/transforms.py",
+        "libs/foundry_lite/application/services/transform_workspace_service.py",
+        "libs/foundry_lite/infrastructure/adapters/dataset_query.py",
+        "libs/foundry_lite/infrastructure/adapters/sql_preview.py",
+        "libs/foundry_lite/security/policy.py",
+        "packages/sdk-ts/src/generated.ts",
+        "libs/foundry_lite/application/services/sql_studio_service.py",
+        "libs/foundry_lite/application/services/sql_studio_results.py",
+        "apps/foundry/src/features/sql-studio/SqlDownload.tsx",
+        "apps/foundry/src/features/code/components/PreviewPanel.tsx"
+      ],
+      "proofTests": [
+        "tests/contracts/test_compute_adapter_contract.py",
+        "tests/integration/test_sql_studio.py",
+        "tests/integration/test_lineage_files.py",
+        "tests/sdk/sql_studio_model.mjs",
+        "tests/sdk/request_contract.mjs",
+        "tests/e2e-foundry/sql-studio-flow.spec.ts",
+        "tests/integration/test_sql_studio_results.py",
+        "tests/e2e-foundry/sql-results-flow.spec.ts"
+      ],
+      "gaps": [
+        "Local data mode uses DuckDB with namespace.dataset identifiers, one SELECT or UNION per request and up to 12 named tables. Spark paths, Furnace, external SQL clients, writes and AI assistance remain outside this flow.",
+        "Optional sampling reads at most 1,000 rows per input. Results are limited to 4 MiB, with a five-second execution budget, a 100-point chart and up to 10,000 preview rows. The local role mapping separates preview, extended query and download while checking dataset read and classification gates on every input.",
+        "CSV download re-executes the pinned inputs under current permissions and requires an identical result checksum. Nondeterministic result order can require a new run. CSV follows SQL order before any local display sorting or filtering.",
+        "Scratchpads exist only for the current browser session. A batch of up to eight reads is a local convenience without shared snapshot guarantees. Visual checks compare visible workflows and layout with the official SQL Studio results and Dataset Preview console screenshots, without asserting pixel or private implementation identity."
+      ]
+    },
+    {
+      "id": "sql-studio-saved-worksheets",
+      "status": "partial",
+      "publicBehavior": "Save a private worksheet or project file, reopen it via Compass, inspect an earlier version and restore it as a new version. Manual saves are versioned. Intermediate edits survive reload as personal drafts. Worksheet permissions are checked alongside current project access and never confer data access.",
+      "sourceIds": [
+        "sqlWorksheets",
+        "sqlStudio",
+        "sqlConsole",
+        "sqlPermissions"
+      ],
+      "implementationEvidence": [
+        "apps/foundry/src/features/sql-studio/SqlStudioPage.tsx",
+        "apps/foundry/src/features/sql-studio/SqlConsole.tsx",
+        "apps/foundry/src/features/sql-studio/Drafts.tsx",
+        "apps/foundry/src/features/sql-studio/WorksheetHistory.tsx",
+        "apps/foundry/src/features/sql-studio/WorksheetLibrary.tsx",
+        "apps/foundry/src/features/sql-studio/WorksheetSaveDialog.tsx",
+        "apps/foundry/src/features/sql-studio/WorksheetWorkspace.tsx",
+        "apps/foundry/src/features/sql-studio/WorksheetWriter.tsx",
+        "apps/foundry/src/features/sql-studio/worksheet-state.ts",
+        "apps/foundry/src/features/projects/use-resource-browser.ts",
+        "apps/api/foundry_lite_api/routers/sql_worksheets.py",
+        "libs/foundry_lite/application/services/sql_worksheet_service.py",
+        "libs/foundry_lite/application/services/sql_worksheet_access.py",
+        "libs/foundry_lite/application/services/sql_worksheet_documents.py",
+        "libs/foundry_lite/infrastructure/repositories/sql_worksheet_repository.py",
+        "libs/foundry_lite/security/policy.py",
+        "migrations/versions/b8d632ea045c_sql_worksheets.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/integration/test_sql_worksheets.py",
+        "tests/contracts/test_sql_worksheet_repository_contract.py",
+        "tests/sdk/sql_studio_model.mjs",
+        "tests/e2e-foundry/sql-worksheets-flow.spec.ts",
+        "tests/sdk/request_contract.mjs",
+        "tests/contracts/test_migration_runner_postgres_contract.py"
+      ],
+      "gaps": [
+        "The private-to-project action makes a separate copy without the private history. SQL Studio lists up to 200 recent accessible worksheets. Older versions are paged in groups of 50. Scratchpads are transient. An in-flight personal draft needs server acknowledgement before a new session can see it.",
+        "The local document contains SQL, version pins and row limits. Results, chart configuration and real-time collaborative cursors are not saved. Marketplace packaging and publishing an Ontology SQL function are not covered.",
+        "Compared the worksheet browser, active tab, version indicator, save action and result panel with the official SQL Studio image. The history dialog and recovery prompts implement the described behavior without an official screenshot for every state."
+      ]
+    },
+    {
+      "id": "sql-studio-object-query",
+      "status": "partial",
+      "publicBehavior": "Choose object mode or a backing dataset in the Ontology Manager console. Continue in SQL Studio, browse objects and relationships, generate a join, run a SELECT over the visible properties and reopen a worksheet in object mode. Resolve permissions on every execution and detect a change to the active ontology.",
+      "sourceIds": [
+        "ontologySql",
+        "sqlStudio",
+        "sqlConsole",
+        "sqlPermissions",
+        "sqlWorksheets",
+        "ontologyManagerOverview"
+      ],
+      "implementationEvidence": [
+        "apps/foundry/src/features/ontology/OntologyPage.tsx",
+        "apps/foundry/src/features/ontology/components/ObjectSqlDock.tsx",
+        "apps/foundry/src/features/lineage/NodeDetailPanel.tsx",
+        "apps/foundry/src/features/sql-studio/ObjectBrowser.tsx",
+        "apps/foundry/src/features/sql-studio/object-sql-model.ts",
+        "apps/foundry/src/features/sql-studio/SqlStudioPage.tsx",
+        "apps/foundry/src/features/sql-studio/SqlConsole.tsx",
+        "apps/foundry/src/features/sql-studio/QueryEditor.tsx",
+        "apps/foundry/src/features/sql-studio/use-sql-run.ts",
+        "apps/foundry/src/features/sql-studio/SqlResults.tsx",
+        "apps/foundry/src/features/sql-studio/worksheet-state.ts",
+        "apps/api/foundry_lite_api/routers/transforms.py",
+        "apps/api/foundry_lite_api/routers/sql_worksheets.py",
+        "libs/foundry_lite/application/facades/sql_objects.py",
+        "libs/foundry_lite/application/services/sql_object_catalog.py",
+        "libs/foundry_lite/application/services/sql_object_service.py",
+        "libs/foundry_lite/application/services/sql_worksheet_documents.py",
+        "libs/foundry_lite/application/services/object_store/row_policies.py",
+        "libs/foundry_lite/infrastructure/repositories/object_read_repository.py",
+        "libs/foundry_lite/infrastructure/adapters/dataset_query.py",
+        "libs/foundry_lite/infrastructure/adapters/sql_preview.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/integration/test_sql_objects.py",
+        "tests/contracts/test_object_read_repository_contract.py",
+        "tests/contracts/test_compute_adapter_contract.py",
+        "tests/sdk/sql_studio_model.mjs",
+        "tests/sdk/request_contract.mjs",
+        "tests/e2e-foundry/sql-objects-flow.spec.ts"
+      ],
+      "gaps": [
+        "Only the active local ontology is queryable. Identifiers use local object and relation row IDs and can change between versions. The query runs on projected rows in DuckDB with a restricted SQL dialect. Full Spark behavior, variables, interface tables, linked aggregate properties and object CSV export remain outside the implementation.",
+        "Each input allows up to 10,000 visible objects or link pairs. For a relation this applies to both endpoint sets as well. Projected inputs are limited to 16 MiB in total, with up to 1,000 result rows and 4 MiB of output. A larger input is rejected before running a partial aggregate.",
+        "Compared the official SQL console resource picker, mode indicator and SQL Studio panels with the rendered desktop and narrow layouts. The local object browser and suggested joins follow documented behavior. Placement, controls and internal query execution have no claim of exact equivalence."
+      ]
+    },
+    {
+      "id": "ontology-manager-catalog-navigation",
+      "status": "partial",
+      "sourceIds": [
+        "ontologyManagerOverview",
+        "ontologyManagerNavigation",
+        "ontologySql"
+      ],
+      "publicBehavior": "Open Ontology Manager search from the header or Cmd/Ctrl+K, preview the highlighted match with arrow keys, then press Enter to open the corresponding resource or property. Browse all matches by category. Follow links between object types, actions, links and interfaces. Reopen a selected property via its URL.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/ontology/lib/catalog-search.ts",
+        "apps/foundry/src/features/ontology/lib/use-catalog-navigation.ts",
+        "apps/foundry/src/features/ontology/components/CatalogSearch.tsx",
+        "apps/foundry/src/features/ontology/OntologyPage.tsx",
+        "apps/foundry/src/features/ontology/components/OntologyToolbar.tsx",
+        "apps/foundry/src/features/ontology/components/ResourceNav.tsx",
+        "apps/foundry/src/features/ontology/components/ObjectTypeView.tsx",
+        "apps/foundry/src/features/ontology/components/ObjectTypeOverviewForm.tsx",
+        "apps/foundry/src/features/ontology/components/ResourceTable.tsx",
+        "apps/foundry/src/features/ontology/components/ResourceDetailPanel.tsx",
+        "apps/foundry/src/features/ontology/components/ObjectTypeSectionNav.tsx",
+        "apps/foundry/src/features/ontology/components/PropertyEditorForm.tsx",
+        "apps/foundry/src/components/shell/TopBar.tsx",
+        "apps/foundry/src/features/ontology/lib/ontology-view.ts",
+        "libs/foundry_lite/application/services/ontology_catalog_service.py",
+        "libs/foundry_lite/application/services/sql_object_catalog.py"
+      ],
+      "proofTests": [
+        "tests/sdk/ontology_catalog_model.mjs",
+        "tests/e2e-foundry/ontology-navigation-flow.spec.ts",
+        "tests/e2e-foundry/ontology-manager-flow.spec.ts",
+        "tests/e2e-foundry/sql-objects-flow.spec.ts",
+        "tests/e2e-foundry/quicksearch-flow.spec.ts",
+        "tests/integration/test_sql_objects.py"
+      ],
+      "gaps": [
+        "Only published local catalog entries are indexed. Branch edits remain in the draft. Object identifiers come from the accessible object SQL catalog for the same ontology version. Only supported relationship tables have a relation identifier. Aliases depend on supplied metadata.",
+        "The dialog previews the first 100 matches. Full results paginate 60 at a time, with property matches counted under their object type. Catalog search covers up to twelve terms. List queries and the active branch are local to the open screen.",
+        "Compared the official header and highlighted full results with desktop captures, then checked menu, property and action visibility at a 390 px viewport. The compact layout is a local adaptation. Shared property resources, indexing filters and the full recent-edits hover menu are not covered."
+      ]
+    },
+    {
+      "id": "ontology-manager-discover-and-groups",
+      "status": "partial",
+      "sourceIds": [
+        "ontologyManagerOverview",
+        "ontologyManagerNavigation",
+        "ontologyTypeGroups"
+      ],
+      "publicBehavior": "Open Discover, star types and groups, revisit recent types, and configure the home sections and card count. Create and edit a group inside a project, manage membership from a type, filter the type table and find a group in the catalog search dialog. Open a type from the group or switch to Object Explorer.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/ontology/OntologyPage.tsx",
+        "apps/foundry/src/features/ontology/lib/use-discovery.ts",
+        "apps/foundry/src/features/ontology/lib/use-catalog-navigation.ts",
+        "apps/foundry/src/features/ontology/lib/catalog-search.ts",
+        "apps/foundry/src/features/ontology/components/DiscoveryHome.tsx",
+        "apps/foundry/src/features/ontology/components/DiscoveryCards.tsx",
+        "apps/foundry/src/features/ontology/components/DiscoveryPins.tsx",
+        "apps/foundry/src/features/ontology/components/ConfigureDiscovery.tsx",
+        "apps/foundry/src/features/ontology/components/TypeGroups.tsx",
+        "apps/foundry/src/features/ontology/components/DiscoveryDialog.tsx",
+        "apps/foundry/src/features/ontology/components/ResourceTable.tsx",
+        "apps/foundry/src/features/ontology/components/ObjectTypeView.tsx",
+        "apps/api/foundry_lite_api/routers/ontology_discovery.py",
+        "libs/foundry_lite/application/services/ontology_discovery.py",
+        "libs/foundry_lite/application/services/ontology_discovery_service.py",
+        "libs/foundry_lite/application/services/ontology_discovery_access.py",
+        "libs/foundry_lite/infrastructure/repositories/ontology_discovery_repository.py",
+        "migrations/versions/c9e743fb156d_ontology_discovery.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/ontology-discovery-flow.spec.ts",
+        "tests/sdk/ontology_catalog_model.mjs",
+        "tests/unit/test_ontology_discovery.py",
+        "tests/integration/test_ontology_discovery_api.py",
+        "tests/contracts/test_ontology_discovery_repository_contract.py",
+        "tests/integration/test_migrations.py",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "Compared the published Discover cards, Customize homepage and Groups sidebar captures with the running desktop view. A 390 px layout uses a collapsed side menu. The existing /ontology entry still opens the object table. Discover uses ?section=overview. Empty sections point to the catalog because reliable prominence and per-type last edit metadata are unavailable.",
+        "Cards use catalog property, action and link counts. The small diagram is a sample of up to six members. These counts do not estimate indexed rows or dependents. System log types are excluded from personal sections and membership.",
+        "This implementation stores up to 40 recent types, 200 favorites per kind, 200 members per group and 12 configurable sections per person. The group owner or project editor needs ontology validation rights to save. Group editing is immediate, with version checks. Cross-project moves, deletion, historical tag migration, and ontology-branch change proposals for group definitions are outside this slice."
+      ]
+    },
+    {
+      "id": "object-explorer-home-and-search",
+      "status": "partial",
+      "sourceIds": [
+        "object-explorer",
+        "explorer-home",
+        "explorer-search",
+        "explorer-lists",
+        "ontologyTypeGroups",
+        "ontology-permissions"
+      ],
+      "publicBehavior": "Open Object Explorer on a start page, inspect object types without fetching member rows, select favorites or project groups, view internal and external links, and search types, properties, objects and saved items within a selected scope.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/lib/explorer-home.ts",
+        "apps/foundry/src/features/objects/components/ExplorerGroupGraph.tsx",
+        "apps/foundry/src/features/objects/components/ExplorerHome.tsx",
+        "apps/foundry/src/features/objects/components/ExplorerHomeCards.tsx",
+        "apps/foundry/src/features/objects/components/ExplorerHomeSearch.tsx",
+        "apps/foundry/src/features/objects/hooks/use-explorer-session.ts",
+        "apps/foundry/src/features/objects/components/ExplorationTabBar.tsx",
+        "apps/foundry/src/features/objects/ObjectExplorerPage.tsx",
+        "apps/foundry/src/features/objects/components/ObjectDetailView.tsx",
+        "apps/foundry/src/features/objects/components/FilterChipBar.tsx",
+        "apps/foundry/src/features/objects/components/ActionBar.tsx",
+        "libs/foundry_lite/application/services/quicksearch.py",
+        "libs/foundry_lite/application/services/quicksearch_results.py",
+        "apps/api/foundry_lite_api/routers/resources.py",
+        "libs/foundry_lite/application/ports/object_set_repository.py",
+        "libs/foundry_lite/application/services/object_store/set_rows.py",
+        "libs/foundry_lite/application/services/object_store/sets.py",
+        "apps/api/foundry_lite_api/routers/object_sets.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/object-home-flow.spec.ts",
+        "tests/sdk/object_home_model.mjs",
+        "tests/e2e-foundry/object-explorer-flow.spec.ts",
+        "tests/e2e-foundry/object-comparison-flow.spec.ts",
+        "tests/integration/test_object_set_exploration.py",
+        "tests/integration/test_quicksearch.py",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "Compared the official home, group graph, edge detail, type preview and search results images with the running desktop UI. The cards use local catalog icons. A narrow layout uses the scope picker instead of the results sidebar. Dragging and switching orientation do not save a graph layout.",
+        "Keyboard hints match type and property metadata. Submitted searches use allowed searchable text fields and identifiers on up to 250 types, 40 rows per type and 200 total. There is no full-text index, full syntax parser, or automatic pagination of further object matches.",
+        "This stage lists existing accessible object sets by name and type. These include dynamic and linked scopes as well as fixed lists. Summary responses omit owner, filter, definition and member IDs. Full module and comparison artifact search, favorites for lists and cross-application search-around menus are not covered."
+      ]
+    },
+    {
+      "id": "object-list-visible-members-and-save-replay",
+      "status": "partial",
+      "sourceIds": [
+        "explorer-lists",
+        "ontology-permissions",
+        "object-explorer"
+      ],
+      "publicBehavior": "Save an explicit list of object identifiers and reopen the fixed selection with the reader's current data permissions. A list alone must not grant object access.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/ObjectSetDialog.tsx",
+        "apps/foundry/src/features/objects/hooks/use-create-object-set.ts",
+        "apps/foundry/src/features/projects/NewResourceMenu.tsx",
+        "apps/api/foundry_lite_api/routers/object_sets.py",
+        "libs/foundry_lite/application/facades/object_store.py",
+        "libs/foundry_lite/application/services/object_store/sets.py",
+        "libs/foundry_lite/application/services/object_store/set_validation.py",
+        "libs/foundry_lite/application/services/object_store/set_creation.py",
+        "libs/foundry_lite/application/ports/object_set_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/object_set_repository.py",
+        "scripts/sdk_generator/client.py",
+        "packages/sdk-ts/src/generated.ts",
+        "apps/foundry/src/features/objects/components/ComparisonBar.tsx",
+        "apps/foundry/src/features/projects/resource-model.ts",
+        "apps/foundry/src/features/projects/use-resource-browser.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/object-list-save-flow.spec.ts",
+        "tests/integration/test_object_set_receipts.py",
+        "tests/contracts/test_object_set_repository_contract.py",
+        "tests/unit/test_object_row_policies.py",
+        "tests/sdk/request_contract.mjs",
+        "tests/e2e-foundry/object-comparison-flow.spec.ts",
+        "tests/e2e-foundry/project-library-flow.spec.ts"
+      ],
+      "gaps": [
+        "The legacy ObjectSet dialog fixes the displayed page or saves a dynamic query. The separate saved exploration and list tools below handle multi-page selections, matching all rows and project-backed files. There is no automatic conversion.",
+        "ObjectSet visibility is an existing access-scope rule, with admin access to private sets. Object, application and row authorization are checked independently. API callers omitting the optional header on this legacy route receive no retry protection. The SDK and in-app callers require a key.",
+        "The browser retains a key for an unchanged payload in the mounted form. Reloading the page starts a new operation. A retry re-resolves visible members, not the original HTTP body. Deleted or expired sets are not revived."
+      ]
+    },
+    {
+      "id": "object-explorer-persisted-layout-and-access",
+      "status": "partial",
+      "sourceIds": [
+        "explorer-saved-explorations",
+        "explorer-lists",
+        "ontology-permissions",
+        "object-explorer"
+      ],
+      "publicBehavior": "Save a named exploration with its search, filters and chart configuration. Choose private storage or a project and folder. Reopen from home, the searchable and filterable Explorations menu, or a file link, with independent object and project permissions.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/ObjectExplorerPage.tsx",
+        "apps/foundry/src/features/objects/components/SaveExploration.tsx",
+        "apps/foundry/src/features/objects/components/ExplorationMenu.tsx",
+        "apps/foundry/src/features/objects/components/ExplorationTabBar.tsx",
+        "apps/foundry/src/features/objects/components/ExplorationHistory.tsx",
+        "apps/foundry/src/features/objects/components/ExplorerHome.tsx",
+        "apps/foundry/src/features/objects/components/ShareExploration.tsx",
+        "apps/foundry/src/features/objects/hooks/use-open-exploration.ts",
+        "apps/foundry/src/features/objects/lib/saved-exploration.ts",
+        "apps/foundry/src/features/objects/hooks/use-save-exploration.ts",
+        "apps/foundry/src/features/objects/hooks/use-explorer-session.ts",
+        "apps/foundry/src/features/projects/use-resource-browser.ts",
+        "apps/foundry/src/features/projects/ProjectFileChooser.tsx",
+        "apps/api/foundry_lite_api/routers/explorations.py",
+        "apps/api/foundry_lite_api/schemas_explorations.py",
+        "libs/foundry_lite/application/facades/explorations.py",
+        "libs/foundry_lite/application/services/exploration_service.py",
+        "libs/foundry_lite/application/services/exploration_documents.py",
+        "libs/foundry_lite/application/services/exploration_validation.py",
+        "libs/foundry_lite/application/services/exploration_access.py",
+        "libs/foundry_lite/application/ports/exploration_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/exploration_repository.py",
+        "libs/foundry_lite/infrastructure/schema/explorations.py",
+        "migrations/versions/d8c549a82fe1_saved_explorations.py",
+        "scripts/sdk_generator/client.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/saved-explorations-flow.spec.ts",
+        "tests/e2e-foundry/object-home-flow.spec.ts",
+        "tests/e2e-foundry/project-library-flow.spec.ts",
+        "tests/integration/test_saved_explorations.py",
+        "tests/contracts/test_exploration_repository_contract.py",
+        "tests/unit/test_exploration_documents.py",
+        "tests/unit/test_object_row_policies.py",
+        "tests/sdk/request_contract.mjs",
+        "tests/integration/test_migrations.py"
+      ],
+      "gaps": [
+        "Private files are owner-only artifacts in the Object Explorer library. A physical home directory and the enrollment setting for disabling home writes are not implemented. Project files use local Compass grants and require separate object permissions.",
+        "This local implementation adds version history, restore as a new version, stale-write detection, key-based retry, audit events and a transactional outbox. It uses local identifiers and routes. Only interactive application-unrestricted users are supported. A retry after closing the form starts a separate operation.",
+        "The library searches the 200 most recently updated accessible items. A saved exploration supports one type, up to 24 charts, 64 filter pills per group and a 1 MiB document. Linked or fixed scopes and set-based comparisons can be saved as fixed lists only. Visual comparison covers the public save prompt, home search and dropdown examples. No claim of pixel or private implementation equivalence."
+      ]
+    },
+    {
+      "id": "object-explorer-selected-and-matching-lists",
+      "status": "partial",
+      "sourceIds": [
+        "explorer-lists",
+        "explorer-saved-explorations",
+        "ontology-permissions"
+      ],
+      "publicBehavior": "Select objects across result pages or save all matching objects in bulk. Reopen a fixed membership with live data, search for saved lists and manually update the selection. Project readers must also have data access.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/ResultsTable.tsx",
+        "apps/foundry/src/features/objects/hooks/use-checked-objects.ts",
+        "apps/foundry/src/features/objects/ObjectExplorerPage.tsx",
+        "apps/foundry/src/features/objects/components/SaveExploration.tsx",
+        "apps/foundry/src/features/objects/components/ExplorationHistory.tsx",
+        "apps/foundry/src/features/objects/components/ExplorationMenu.tsx",
+        "apps/foundry/src/features/objects/hooks/use-exploration-results.ts",
+        "apps/foundry/src/features/objects/hooks/use-open-exploration.ts",
+        "apps/foundry/src/features/projects/use-resource-browser.ts",
+        "apps/api/foundry_lite_api/routers/explorations.py",
+        "libs/foundry_lite/application/services/exploration_service.py",
+        "libs/foundry_lite/application/services/exploration_members.py",
+        "libs/foundry_lite/application/services/exploration_access.py",
+        "libs/foundry_lite/application/ports/object_read_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/object_read_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/exploration_repository.py",
+        "migrations/versions/d8c549a82fe1_saved_explorations.py",
+        "scripts/sdk_generator/client.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/saved-lists-flow.spec.ts",
+        "tests/e2e-foundry/saved-explorations-flow.spec.ts",
+        "tests/contracts/test_object_read_repository_contract.py",
+        "tests/integration/test_saved_explorations.py",
+        "tests/contracts/test_exploration_repository_contract.py",
+        "tests/unit/test_exploration_documents.py",
+        "tests/unit/test_object_row_policies.py",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "Fixed lists store identifiers, never object records. Saving matching rows resolves the current authorized set in the write transaction. The local limit is 5,000 visible identifiers and 1 MiB. Oversized or empty new selections are rejected. Deep or overly broad expressions are rejected before persistence.",
+        "Editing the visible selection retains inaccessible identifiers. Restoring an older version preserves its membership. Each read resolves visible identifiers again. History, project folders and version-specific links are local behavior.",
+        "Membership selection does not survive closing the browser. Search and favorites use the same recent 200-file library window. Existing ObjectSet links and old dialog semantics remain distinct. No imported Palantir file IDs or native Compass home folders."
+      ]
+    },
+    {
+      "id": "explorer-selection-actions",
+      "status": "partial",
+      "sourceIds": [
+        "object-explorer",
+        "explorer-actions",
+        "action-use",
+        "action-permissions",
+        "action-consistency"
+      ],
+      "publicBehavior": "Launch an applicable action from results with selected objects or all matching objects as input. Present the action name and description and let the user complete the remaining parameters. Recheck permission and edit conditions on submission.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/ObjectExplorerPage.tsx",
+        "apps/foundry/src/features/objects/components/ActionBar.tsx",
+        "apps/foundry/src/features/objects/components/SelectionMenu.tsx",
+        "apps/foundry/src/features/objects/components/ActionTargetPicker.tsx",
+        "apps/foundry/src/features/objects/components/GroupActionForm.tsx",
+        "apps/foundry/src/features/objects/components/GroupTargets.tsx",
+        "apps/foundry/src/features/objects/components/ActionParameterInput.tsx",
+        "apps/foundry/src/features/objects/hooks/use-group-action.ts",
+        "apps/foundry/src/features/objects/lib/action-selection.ts",
+        "apps/foundry/src/features/objects/components/ActionFormDialog.tsx",
+        "apps/api/foundry_lite_api/routers/actions.py",
+        "apps/api/foundry_lite_api/schemas_actions.py",
+        "libs/foundry_lite/application/facades/action_gateway.py",
+        "libs/foundry_lite/application/services/action_batch_validation.py",
+        "libs/foundry_lite/application/services/action_batch_helpers.py",
+        "libs/foundry_lite/application/services/action_batch_service.py",
+        "libs/foundry_lite/application/services/action_definition_service.py",
+        "libs/foundry_lite/application/services/action_catalog_payloads.py",
+        "libs/foundry_lite/application/services/object_store/records.py",
+        "libs/foundry_lite/application/services/action_protocols.py",
+        "scripts/sdk_generator/client.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/object-group-actions-flow.spec.ts",
+        "tests/e2e-foundry/object-explorer-flow.spec.ts",
+        "tests/e2e-foundry/action-direct-flow.spec.ts",
+        "tests/integration/test_action_batch_apply.py",
+        "tests/unit/test_object_row_policies.py",
+        "tests/integration/test_ontology_action_security.py",
+        "tests/unit/test_sdk_ts_generation.py",
+        "tests/sdk/request_contract.mjs",
+        "tests/integration/test_action_contract_v3_apply.py",
+        "tests/integration/test_multi_datasource_objects.py"
+      ],
+      "gaps": [
+        "Only an unambiguous Order-style target with simple setProperty mutations and shared scalar inputs is offered for group review. This local adapter does not implement arbitrary object-reference list bindings, per-row defaults, multi-object rules, additional effects or external writebacks. One result opens the single-action form.",
+        "Resolved membership is frozen as explicit object IDs and expected versions. The form checks membership and count when opened, not a query-wide transaction or continued membership after opening. Later matches are excluded. The menu does not predict all runtime scopes, row or segment policies, or submission criteria.",
+        "The reviewed TypeScript path binds the actor, definition, target versions, order and common payload. The older direct apply-batch API can still be called without a review. The retry key stays in the mounted form. Receipt replay requires current access. Reading and validating do not reserve locks.",
+        "The public menu screenshot is a behavior reference. No claim is made about visual identity, a private implementation, production scale or full public parity."
+      ]
+    },
+    {
+      "id": "explorer-object-sql-pane",
+      "status": "partial",
+      "sourceIds": [
+        "explorerAnalyzeSql",
+        "object-explorer",
+        "ontologySql",
+        "sqlStudio",
+        "sqlWorksheets"
+      ],
+      "publicBehavior": "Keep the exploration visible above the SQL preview. Use code and history, reset, copy and run, keyboard completion and resizing. Analyze an authorized type independently of filters or selected exploration rows.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/ObjectExplorerPage.tsx",
+        "apps/foundry/src/features/objects/components/ActionBar.tsx",
+        "apps/foundry/src/features/objects/hooks/use-exploration-sql.ts",
+        "apps/foundry/src/features/objects/components/ExplorationSqlDock.tsx",
+        "apps/foundry/src/features/sql-studio/SqlConsole.tsx",
+        "apps/foundry/src/features/sql-studio/ConsoleHistory.tsx",
+        "apps/foundry/src/features/sql-studio/SqlWorkspace.tsx",
+        "apps/foundry/src/features/sql-studio/QueryEditor.tsx",
+        "apps/foundry/src/features/sql-studio/ObjectSqlSuggestions.tsx",
+        "apps/foundry/src/features/sql-studio/object-sql-model.ts",
+        "apps/foundry/src/features/sql-studio/use-sql-run.ts",
+        "apps/foundry/src/features/sql-studio/SqlResults.tsx",
+        "apps/foundry/src/features/code/components/PreviewPanel.tsx",
+        "apps/foundry/src/features/code/components/PreviewColumnResize.tsx",
+        "libs/foundry_lite/application/primitives.py",
+        "libs/foundry_lite/infrastructure/adapters/dataset_query.py",
+        "apps/api/foundry_lite_api/routers/transforms.py",
+        "libs/foundry_lite/application/services/sql_object_service.py",
+        "libs/foundry_lite/application/services/sql_object_catalog.py",
+        "scripts/sdk_generator/typescript.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/sql-explorer-flow.spec.ts",
+        "tests/e2e-foundry/sql-objects-flow.spec.ts",
+        "tests/integration/test_sql_objects.py",
+        "tests/integration/test_sql_worksheets.py",
+        "tests/integration/test_sql_studio.py",
+        "tests/unit/test_sdk_ts_generation.py",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "Compared the public Analyze using SQL and object RID autocomplete screenshots with a local order/customer join, a matching object in the list and a narrow layout. The local picker shows the authorized properties and primary key. Multi-ontology search, lifecycle filters and usage metadata are outside this slice.",
+        "Only the current local ontology, named main, is available. Its object index and projected columns are queried with a bounded DuckDB plan. The console does not implement full Spark SQL or reproduce Foundry materialization requirements or its freshness window. Existing object-mode limits apply.",
+        "At most 25 executed statements per exploration tab are retained in memory, without result rows. Closing a tab or leaving the page discards the list. A saved worksheet uses the separate versioned resource API. Reopening or restoring code does not execute it."
+      ]
+    },
+    {
+      "id": "explorer-selection-preview",
+      "status": "partial",
+      "sourceIds": [
+        "explorerResults",
+        "object-explorer",
+        "explorer-actions",
+        "action-permissions"
+      ],
+      "publicBehavior": "Click a title for a separate object tab. Select other cells to open a right-side preview for the first twenty checked objects, collapse it, or switch between single-object and side-by-side comparison views.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/SelectionCards.tsx",
+        "apps/foundry/src/features/objects/components/SelectionPreview.tsx",
+        "apps/foundry/src/features/objects/components/SelectionValues.tsx",
+        "apps/foundry/src/features/objects/lib/selection-preview.ts",
+        "apps/foundry/src/features/objects/components/ResultsTable.tsx",
+        "apps/foundry/src/features/objects/components/InlineActionCell.tsx",
+        "apps/foundry/src/features/objects/components/SelectionMenu.tsx",
+        "apps/foundry/src/features/objects/hooks/use-checked-objects.ts",
+        "apps/foundry/src/components/shared/DataTable.tsx",
+        "apps/foundry/src/features/objects/lib/explorer-model.ts",
+        "apps/foundry/src/features/objects/components/ExplorationTabBar.tsx",
+        "apps/foundry/src/features/objects/hooks/use-explorer-session.ts",
+        "apps/foundry/src/features/objects/ObjectExplorerPage.tsx",
+        "apps/foundry/src/features/objects/components/SelectionOverview.tsx",
+        "apps/foundry/src/features/objects/components/ActionBar.tsx",
+        "apps/foundry/src/features/objects/lib/action-selection.ts",
+        "apps/foundry/src/features/objects/components/ActionTargetPicker.tsx",
+        "apps/foundry/src/features/objects/hooks/use-object-links.ts",
+        "apps/foundry/src/features/objects/components/ObjectDetailView.tsx",
+        "apps/foundry/src/features/objects/components/LinksSection.tsx",
+        "apps/foundry/src/features/objects/lib/exploration-filters.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/object-selection-preview-flow.spec.ts",
+        "tests/e2e-foundry/object-group-actions-flow.spec.ts",
+        "tests/e2e-foundry/saved-lists-flow.spec.ts",
+        "tests/unit/test_object_row_policies.py",
+        "tests/integration/test_multi_datasource_objects.py"
+      ],
+      "gaps": [
+        "Compared Palantir’s selection and two-object screenshots with a local three-order selection, side-by-side properties and linked customers. Narrow screens use a stacked results pane, two pickers and an optional enlarged dialog. The local view uses shared sections, compares distinct objects and offers an additional differences filter.",
+        "Preview values are re-read under the current result filter and access policy. Masks carry no difference indicator. The existing checked set remains available across cursor pages and in-app detail tabs. The title tab and choice of comparison cards have no standalone share link. The two views need not be from a single historical snapshot.",
+        "Uses a local summary and property grid rather than arbitrary configured Object Views. The first-twenty boundary uses synthetic objects in the browser test. Standard selection, pagination, comparison, links and role-sensitive action checks use the real API. These checks do not establish time series support, infinite scrolling or matching administrative layouts."
+      ]
+    },
+    {
+      "id": "code-branch-review-visibility",
+      "publicBehavior": "Open a review with the latest checks and the visible files on that branch. Follow the downstream graph, distinguish changes on the target branch, and refresh to apply current access to a historical review.",
+      "sourceIds": [
+        "codeRepositoryImpact",
+        "codeRepositoryBranches",
+        "branching"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/code_tree_access.py",
+        "libs/foundry_lite/infrastructure/repositories/dataset_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/code_repository.py",
+        "libs/foundry_lite/application/services/code_source_service.py",
+        "libs/foundry_lite/application/services/code_build_service.py",
+        "libs/foundry_lite/application/services/code_reader.py",
+        "libs/foundry_lite/infrastructure/repositories/transform_repository.py",
+        "apps/foundry/src/features/code/components/ImpactWorkspace.tsx"
+      ],
+      "proofTests": [
+        "tests/integration/test_code_tree_access.py",
+        "tests/integration/test_code_branch_builds.py",
+        "tests/integration/test_code_repositories.py",
+        "tests/contracts/test_code_repository_contract.py",
+        "tests/contracts/test_transform_repository_contract.py",
+        "tests/contracts/test_dataset_repository_contract.py",
+        "tests/e2e-foundry/code-build-flow.spec.ts",
+        "tests/e2e-foundry/code-review-flow.spec.ts"
+      ],
+      "gaps": [
+        "This local implementation groups access checks for one request. It makes no claim about Palantir storage, caching or response times.",
+        "Only SQL sources inside this repository are traversed. Current role and principal checks still omit inaccessible files. Older check details from another commit are validated separately."
+      ]
+    },
+    {
+      "id": "workshop-module-versions",
+      "publicBehavior": "Keep the saved head separate from what viewers see. Open version history to edit descriptions, preview a particular saved version, publish it, restore a copy, set description prompts and opt in to automatic publication.",
+      "sourceIds": [
+        "workshopVersions",
+        "workshopBranching"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/WorkshopPage.tsx",
+        "apps/foundry/src/features/workshop/components/WorkshopToolbar.tsx",
+        "apps/foundry/src/features/workshop/lib/use-workshop-module.ts",
+        "apps/foundry/src/features/workshop/components/VersionHistory.tsx",
+        "apps/foundry/src/features/workshop/components/VersionsDialog.tsx",
+        "apps/api/foundry_lite_api/routers/workshop.py",
+        "apps/api/foundry_lite_api/schemas_workshop.py",
+        "libs/foundry_lite/application/services/workshop_service.py",
+        "libs/foundry_lite/application/services/workshop_access.py",
+        "libs/foundry_lite/application/services/workshop_versions.py",
+        "libs/foundry_lite/application/services/workshop_definitions.py",
+        "libs/foundry_lite/infrastructure/repositories/workshop_repository.py",
+        "migrations/versions/ea18bf729c63_workshop_versions.py",
+        "packages/sdk-ts/src/generated.ts",
+        "libs/foundry_lite/application/services/resource_catalog_mutations.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-versions-flow.spec.ts",
+        "tests/e2e-foundry/workshop-server-persistence-flow.spec.ts",
+        "tests/integration/test_workshop_versions.py",
+        "tests/unit/test_workshop_definitions.py",
+        "tests/contracts/test_workshop_repository_contract.py",
+        "tests/contracts/test_workshop_postgres_contract.py",
+        "tests/integration/test_migrations.py",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "Module history is linear with integer versions. Global branches, multi-resource approvals, duplicate file and interactive rebase are not implemented here.",
+        "Published means the selected local Workshop layout. Business system publication, data access and action approvals retain separate controls. Historical layout previews read current authorized data."
+      ]
+    },
+    {
+      "id": "workshop-version-changes",
+      "publicBehavior": "Compare consecutive versions, a chosen range or a local edit with the server version. Review changed settings and containment paths for pages, sections, variables, overlays and widgets.",
+      "sourceIds": [
+        "workshopChangelog",
+        "workshopVersions",
+        "workshopBranching"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/components/VersionChanges.tsx",
+        "apps/foundry/src/features/workshop/lib/version-changes.ts",
+        "apps/foundry/src/features/code/line-changes.ts",
+        "apps/foundry/src/features/workshop/components/VersionsDialog.tsx",
+        "apps/foundry/src/features/workshop/lib/use-workshop-module.ts",
+        "libs/foundry_lite/application/services/workshop_versions.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-versions-flow.spec.ts",
+        "tests/integration/test_workshop_versions.py"
+      ],
+      "gaps": [
+        "Containment paths and retained sibling order rely on stable ids. There is no made-unused widget shelf or full hierarchy of reference dependencies.",
+        "The conflict dialog supports comparing and explicitly reloading. It cannot rebase independent node changes automatically."
+      ]
+    },
+    {
+      "id": "workshop-runtime-object-reads",
+      "publicBehavior": "Keep the current page's table, key figures, charts and preview consistent while the underlying object set is being read. Distinguish loading, restricted access and retry from an empty result.",
+      "sourceIds": [
+        "workshopObjectTable",
+        "workshopVersions"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/runtime/RuntimeMode.tsx",
+        "apps/foundry/src/features/workshop/runtime/page-objects.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/registry.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/widget-kit.tsx",
+        "apps/foundry/src/features/workshop/runtime/RuntimeActionForm.tsx",
+        "apps/foundry/src/features/workshop/runtime/runtime-application-context.tsx"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-versions-flow.spec.ts",
+        "tests/e2e-foundry/workshop-server-persistence-flow.spec.ts",
+        "tests/integration/test_workshop_versions.py",
+        "tests/unit/test_object_row_policies.py"
+      ],
+      "gaps": [
+        "The request sharing scope, retry behavior and 10,000-row display cap are local design decisions. Multiple pages of data do not constitute a transactionally pinned historical data view.",
+        "A saved version freezes the layout. Filtering and summaries use the authorized rows returned to the current runtime."
+      ]
+    },
+    {
+      "id": "workshop-table-outputs",
+      "publicBehavior": "Configure first-row activation, independent checked objects and an optional event on row activation. Bind a same-page table and an output of the same object type to the button group, and pick the button layout and unavailable state.",
+      "sourceIds": [
+        "workshopObjectTable",
+        "workshopButtons",
+        "workshopUseActions",
+        "workshopEvents",
+        "workshopMounting"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/lib/app-model.ts",
+        "apps/foundry/src/features/workshop/lib/action-bindings.ts",
+        "apps/foundry/src/features/workshop/lib/table-selection.ts",
+        "apps/foundry/src/features/workshop/lib/runtime-state.ts",
+        "apps/foundry/src/features/workshop/builder/SelectionInspector.tsx",
+        "apps/foundry/src/features/workshop/builder/InspectorPanel.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/DisplayWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/use-table-selection.ts",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionControls.tsx",
+        "apps/foundry/src/features/workshop/components/WorkshopToolbar.tsx",
+        "libs/foundry_lite/application/services/workshop_bindings.py",
+        "libs/foundry_lite/application/services/workshop_definitions.py",
+        "libs/foundry_lite/application/services/workshop_access.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-selection-flow.spec.ts",
+        "tests/integration/test_workshop_versions.py",
+        "tests/contracts/test_workshop_postgres_contract.py"
+      ],
+      "gaps": [
+        "Compared the public Flight Inbox and On click screenshots with a local order module at desktop and phone widths. Horizontal and vertical app chrome and editing panels still differ. The screenshots describe interactions, not a visual identity guarantee.",
+        "Only same-page object tables can be explicitly bound to a button group. Existing unbound details follow the most recently active typed object. Cross-page object-set variables, the complete event graph and opt-in widget mount policies are outside this path.",
+        "Filtering clears checks that leave the visible result. Layout versions retain the binding, never the runtime selection. Header and overlay sources and data above the local page read cap are not treated as complete checked targets."
+      ]
+    },
+    {
+      "id": "workshop-review-actions",
+      "publicBehavior": "Offer permitted work for a single active row or for a checked set. Fill the target from the table, show the action form, check the selected versions, run on explicit submission and open a configured drawer only after success.",
+      "sourceIds": [
+        "workshopUseActions",
+        "workshopButtons",
+        "workshopEvents",
+        "workshopObjectTable"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/RuntimeActionForm.tsx",
+        "apps/foundry/src/features/actions/lib/use-action-access.ts",
+        "apps/foundry/src/features/objects/components/GroupActionForm.tsx",
+        "apps/foundry/src/features/objects/hooks/use-group-action.ts",
+        "apps/foundry/src/features/objects/lib/action-selection.ts",
+        "apps/foundry/src/features/workshop/runtime/RuntimeMode.tsx",
+        "apps/foundry/src/features/workshop/runtime/page-objects.tsx",
+        "libs/foundry_lite/application/services/action_batch_validation.py",
+        "libs/foundry_lite/application/services/action_batch_service.py",
+        "libs/foundry_lite/application/services/action_apply_service.py",
+        "apps/api/foundry_lite_api/routers/actions.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-selection-flow.spec.ts",
+        "tests/e2e-foundry/object-group-actions-flow.spec.ts",
+        "tests/e2e-foundry/action-direct-flow.spec.ts",
+        "tests/integration/test_action_batch_apply.py",
+        "tests/integration/test_ontology_action_security.py",
+        "tests/unit/test_object_row_policies.py"
+      ],
+      "gaps": [
+        "A checked set uses the local reviewed atomic action route for 1 to 500 explicit targets and either shared or row-specific scalar parameters. The underlying general-purpose API has a separate limit. Multiple-object actions with functions, side effects, human confirmation or managed application scope are excluded.",
+        "The current row is shown read-only in the form. Per-parameter visibility, manually replacing the target and arbitrary button destinations or Boolean variable expressions are outside this implementation. The success event runs when the user closes a confirmed batch receipt.",
+        "Workshop preview does not execute changes. Managed applications retain the Pilot action path. Permission checks in the UI guide the user and the server authorizes writes, including a retry. This is not evidence of proprietary execution semantics or live deployment."
+      ]
+    },
+    {
+      "id": "workshop-live-action-checks",
+      "publicBehavior": "Show missing fields, allowed choices and server submission criteria in a Workshop form as values change. Check the currently selected object before offering the submit or confirmation step.",
+      "sourceIds": [
+        "workshopUseActions",
+        "workshopInlineAction",
+        "action-use",
+        "action-permissions"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/runtime/RuntimeActionForm.tsx",
+        "apps/foundry/src/features/workshop/runtime/RuntimeActionFields.tsx",
+        "apps/foundry/src/features/workshop/runtime/use-action-check.ts",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionWidgets.tsx",
+        "apps/foundry/src/features/workshop/lib/theme.ts",
+        "libs/foundry_lite/application/services/action_validation_service.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-selection-flow.spec.ts",
+        "tests/integration/test_action_contract_v3_apply.py",
+        "tests/unit/test_action_submission_criteria_parity.py",
+        "tests/integration/test_ontology_action_security.py"
+      ],
+      "gaps": [
+        "The direct single-object form uses a local 300 ms delay after editing. Its target is fixed to the selected row. Server validation is advisory and apply rechecks the action with the expected version. A failed validation request does not authorize a write.",
+        "Designer previews and managed Pilot applications skip the direct validation endpoint. This entry covers individual fields and form-level errors, not dynamic target replacement, file upload or every parameter layout. Original action labels and rule messages can be in other languages."
+      ]
+    },
+    {
+      "id": "workshop-action-table",
+      "status": "partial",
+      "publicBehavior": "Enter individual parameter values in a Workshop Action table, check errors and review before submitting. Begin with checked objects, switch between a shared value and separate rows, and navigate the table with the keyboard.",
+      "sourceIds": [
+        "workshopInlineAction",
+        "workshopUseActions",
+        "workshopObjectTable",
+        "action-permissions",
+        "action-consistency",
+        "action-use"
+      ],
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/ActionRowsTable.tsx",
+        "apps/foundry/src/features/objects/hooks/use-action-rows.ts",
+        "apps/foundry/src/features/objects/components/ActionParameterInput.tsx",
+        "apps/foundry/src/features/objects/components/GroupActionForm.tsx",
+        "apps/foundry/src/features/objects/hooks/use-group-action.ts",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionWidgets.tsx",
+        "apps/api/foundry_lite_api/schemas_actions.py",
+        "apps/api/foundry_lite_api/routers/actions.py",
+        "libs/foundry_lite/application/action_types.py",
+        "libs/foundry_lite/application/services/action_batch_helpers.py",
+        "libs/foundry_lite/application/services/action_batch_validation.py",
+        "libs/foundry_lite/application/services/action_batch_media.py",
+        "libs/foundry_lite/application/services/action_batch_service.py",
+        "scripts/sdk_generator/typescript.py",
+        "packages/sdk-ts/src/generated.ts"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-action-table-flow.spec.ts",
+        "tests/e2e-foundry/workshop-selection-flow.spec.ts",
+        "tests/integration/test_action_row_inputs.py",
+        "tests/contracts/test_reviewed_rows_postgres_contract.py",
+        "tests/integration/test_action_batch_apply.py",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "gaps": [
+        "This path opens a dialog from a Workshop button. It supports existing objects, explicit scalar parameters, a fixed set of property updates and up to 500 targets. Object Explorer retains its shared-input workflow. Creation, deletion, functions, side effects and arbitrary parameter defaults are outside this contract.",
+        "Checks include local required values and constraints. Server review is explicit. The local version, review hash, stable write order, all-or-nothing transaction and retry receipt are Foundry-lite choices. There is no claim of identical public limits or proprietary transaction internals.",
+        "This dialog opens from a checked set. The CSV path is described in workshop-checked-csv. Arbitrary row removal and mapping an output object set to variables are outside this contract."
+      ]
+    },
+    {
+      "id": "workshop-checked-csv",
+      "status": "partial",
+      "publicBehavior": "Import rows of Action table inputs from a CSV file. Review the changes before submitting an action against the pre-populated rows.",
+      "sourceIds": [
+        "workshopInlineAction",
+        "workshopUseActions",
+        "action-permissions",
+        "action-consistency"
+      ],
+      "implementationEvidence": [
+        "apps/foundry/src/features/objects/components/ActionTableCsv.tsx",
+        "apps/foundry/src/features/objects/lib/action-table-csv.ts",
+        "apps/foundry/src/features/objects/hooks/use-action-rows.ts",
+        "apps/foundry/src/features/objects/components/ActionRowsTable.tsx",
+        "apps/foundry/src/features/objects/components/ActionParameterInput.tsx",
+        "apps/foundry/src/features/objects/components/GroupActionForm.tsx",
+        "libs/foundry_lite/application/services/action_batch_validation.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-action-csv-flow.spec.ts",
+        "tests/unit/test_workshop_action_csv_properties.py",
+        "tests/integration/test_action_row_inputs.py"
+      ],
+      "gaps": [
+        "This browser path handles a UTF-8 comma-separated file with a complete header and exactly one row per checked object. Local bounds are 1 MiB, 500 existing objects and 64 editable scalar input columns. It cannot create objects, infer arbitrary column mappings or upload attachments.",
+        "Foundry-lite generates blank inputs next to object IDs and versions. It checks both locally, replaces the inputs only on confirmation and invalidates prior review. Only the usual review and submit requests carry the resulting inputs to the server. A stale version can still be rejected by the server. No parity with proprietary file formats or import limits is implied."
+      ]
+    },
+    {
+      "id": "workshop-published-loading",
+      "status": "partial",
+      "publicBehavior": "Load a published Workshop module for interaction, with editing and version history available separately in edit mode. Inspect the time until objects and actions are available.",
+      "sourceIds": [
+        "workshopMounting",
+        "workshopProfiler",
+        "workshopUseActions"
+      ],
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/WorkshopPage.tsx",
+        "apps/foundry/src/features/workshop/lib/use-workshop-module.ts",
+        "apps/foundry/src/features/workshop/components/WorkshopToolbar.tsx",
+        "apps/foundry/src/features/workshop/lib/workshop-reads.ts",
+        "apps/foundry/src/features/workshop/runtime/widgets/DisplayWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/action-form-loader.tsx"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-loading-flow.spec.ts",
+        "tests/e2e-foundry/workshop-action-csv-flow.spec.ts",
+        "tests/e2e-foundry/workshop-versions-flow.spec.ts"
+      ],
+      "gaps": [
+        "Module definition and ontology reads share only pending requests within the current mounted screen. A subsequent navigation requests data again. These are local optimizations. Network timings vary with the browser, module and build.",
+        "The profiler and its setup screenshots inform the measurement. Foundry-lite tests the browser request sequence. It does not yet offer a user-facing load timeline, compute profiling, eager widget controls or parity with internal loading behavior."
+      ]
+    },
+    {
+      "id": "workshop-inline-table-settings",
+      "status": "partial",
+      "sourceIds": [
+        "workshopInlineAction",
+        "workshopUseActions",
+        "workshopObjectTable",
+        "workshopMounting",
+        "action-permissions",
+        "action-consistency"
+      ],
+      "publicBehavior": "Configure an inline Action form or table, prefill the target set from checked rows and let the author decide which layout opens, whether users can switch layouts and whether to import CSV. Review row issues before submitting in place.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/lib/app-model.ts",
+        "apps/foundry/src/features/workshop/lib/action-bindings.ts",
+        "apps/foundry/src/features/workshop/builder/SelectionInspector.tsx",
+        "apps/foundry/src/features/objects/components/GroupActionForm.tsx",
+        "apps/foundry/src/features/objects/hooks/use-group-action.ts",
+        "apps/foundry/src/features/objects/hooks/use-action-rows.ts",
+        "apps/foundry/src/features/objects/components/ActionRowsTable.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/InlineActionTable.tsx",
+        "apps/foundry/src/features/workshop/runtime/RuntimeMode.tsx",
+        "apps/foundry/src/features/workshop/lib/table-selection.ts",
+        "apps/foundry/src/features/workshop/lib/runtime-state.ts",
+        "libs/foundry_lite/application/services/workshop_bindings.py",
+        "apps/foundry/src/features/objects/lib/action-table-csv.ts",
+        "apps/foundry/src/features/objects/components/ActionTableCsv.tsx",
+        "libs/foundry_lite/application/services/action_batch_service.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-inline-table-flow.spec.ts",
+        "tests/e2e-foundry/workshop-selection-flow.spec.ts",
+        "tests/e2e-foundry/workshop-action-table-flow.spec.ts",
+        "tests/e2e-foundry/workshop-action-csv-flow.spec.ts",
+        "tests/integration/test_workshop_versions.py",
+        "tests/contracts/test_workshop_postgres_contract.py",
+        "tests/integration/test_action_row_inputs.py"
+      ],
+      "gaps": [
+        "The input takes one configured action for existing objects from one table on the same page. The common layout submits the same parameters to the checked set. Links, multiple actions in one frame, arbitrary pasted rows, creation or removal of rows, outputs to other variables and multi-table parameter mappings are outside this slice.",
+        "Switching between shared and per-object inputs preserves separate drafts during the session. The first edit or review fixes the selection. A change to the selected IDs or versions blocks submission until the selection is restored or the draft is discarded. These are local safeguards. Navigating away can discard unsaved input.",
+        "Per-object server review is explicit. Pilot applications, designer previews and actions that need individual confirmation cannot use this batch path. An optional success drawer opens on refresh of a confirmed receipt. A single action on an active row follows the existing action flow."
+      ]
+    },
+    {
+      "id": "workshop-module-header",
+      "status": "partial",
+      "sourceIds": [
+        "workshopLayouts",
+        "workshopButtons",
+        "workshopMounting",
+        "workshopVersions"
+      ],
+      "publicBehavior": "Place a horizontal module header at the top or a vertical one on the left. Keep search, actions and page switches available as the page scrolls. Set the title shown in the browser tab. Collapse the left header to icons and expand it to show more widgets.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/lib/app-model.ts",
+        "apps/foundry/src/features/workshop/lib/app-edit.ts",
+        "apps/foundry/src/features/workshop/builder/InspectorPanel.tsx",
+        "libs/foundry_lite/application/services/workshop_bindings.py",
+        "apps/foundry/src/features/workshop/runtime/RuntimeMode.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/ActionControls.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/InputWidgets.tsx",
+        "apps/foundry/src/features/workshop/builder/ModuleHeaderSettings.tsx",
+        "apps/foundry/src/features/workshop/runtime/module-header-context.ts",
+        "apps/foundry/src/features/workshop/runtime/ModuleLayout.tsx",
+        "apps/foundry/src/features/workshop/builder/StructurePanel.tsx",
+        "apps/foundry/src/features/workshop/components/VersionChanges.tsx",
+        "libs/foundry_lite/application/services/workshop_service.py",
+        "libs/foundry_lite/infrastructure/repositories/workshop_repository.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/workshop-header-flow.spec.ts",
+        "tests/e2e-foundry/workshop-server-persistence-flow.spec.ts",
+        "tests/e2e-foundry/workshop-selection-flow.spec.ts",
+        "tests/integration/test_workshop_versions.py",
+        "tests/contracts/test_workshop_postgres_contract.py"
+      ],
+      "gaps": [
+        "The module header is an opt-in layout. Existing product shells and templates retain their previous menus. Height and width ranges, three background colors and a compact page picker when hidden are local choices. Under 1024px the vertical layout uses a wrapping top toolbar.",
+        "Page tabs come from the page list. Extra widgets use three existing slots and may wrap or scroll. The collapsed layout retains built-in page navigation and action button icons. It does not reproduce programmable tab events, custom header images, a per-header favorite option or a shared Carbon workspace.",
+        "Button groups retain the same permission checks and execution contract. Search state is shared in the module. Switching pages unmounts page widgets and can discard local inputs. No claim of pixel or proprietary performance parity.",
+        "New explicit Workshop publication receipts omit the layout. A retry checks the current editor role and location, then obtains the original saved version. Existing command records are not rewritten. The published Compass item and Workshop version retain the layout."
+      ]
+    },
+    {
+      "id": "workshop-xy-selection",
+      "status": "partial",
+      "sourceIds": [
+        "workshopXYChart",
+        "workshopLayouts",
+        "workshopVersions"
+      ],
+      "publicBehavior": "Select chart data to filter downstream object widgets. Configure segment layout, labels, legend placement and bar orientation in the editor, then publish the module.",
+      "implementationEvidence": [
+        "apps/foundry/src/features/workshop/lib/app-model.ts",
+        "apps/foundry/src/features/workshop/lib/runtime-state.ts",
+        "apps/foundry/src/features/workshop/runtime/widgets/widget-kit.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/DisplayWidgets.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/OperationalWidgets.tsx",
+        "apps/foundry/src/features/workshop/builder/InspectorPanel.tsx",
+        "apps/foundry/src/features/workshop/runtime/RuntimeMode.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/VizWidgets.tsx",
+        "libs/foundry_lite/application/services/workshop_bindings.py",
+        "apps/foundry/src/features/workshop/components/ChartXY.tsx",
+        "apps/foundry/src/features/workshop/lib/aggregate.ts",
+        "apps/foundry/src/features/workshop/lib/chart-layout.ts",
+        "apps/foundry/src/features/workshop/builder/ChartSettings.tsx",
+        "apps/foundry/src/features/workshop/lib/widget-catalog.ts"
+      ],
+      "proofTests": [
+        "tests/integration/test_workshop_charts.py",
+        "tests/unit/test_workshop_chart_properties.py",
+        "tests/e2e-foundry/workshop-chart-flow.spec.ts",
+        "tests/integration/test_workshop_versions.py",
+        "tests/contracts/test_workshop_postgres_contract.py"
+      ],
+      "gaps": [
+        "One layer per chart. The component uses the authorized Workshop page sample and binds to explicit compatible widget IDs on that page. No general Object Set filter variable, server-wide chart aggregation, custom functions, scenario comparison, time bucketing or logarithmic scales.",
+        "Values of each sign stack separately. For percentages this implementation uses the sum of absolute segment values in a category. Selection uses union within a chart and intersection across charts. Search may hide selected buckets until cleared. These are local semantics.",
+        "Legend positions are top, bottom, right (below on phones), and hidden. Unmount clears ephemeral filters. Public chart and editor screenshots guide layout, without claiming exact visuals or private implementation."
+      ]
+    },
+    {
+      "id": "ontology-object-usage",
+      "status": "partial",
+      "sourceIds": [
+        "ontologyUsage",
+        "ontologyManagerNavigation",
+        "workshopOverview",
+        "workshopVersions"
+      ],
+      "publicBehavior": "Navigate from an object type to Usage. Inspect changes in activity and active users by date, and identify applications that may be affected by changes to the object type.",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/ontology_insights_service.py",
+        "libs/foundry_lite/application/services/ontology_insights.py",
+        "libs/foundry_lite/application/services/workshop_usage.py",
+        "libs/foundry_lite/application/services/workshop_bindings.py",
+        "libs/foundry_lite/application/ports/action_repository.py",
+        "libs/foundry_lite/application/ports/object_index_repository.py",
+        "libs/foundry_lite/application/ports/workshop_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/action_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/object_index_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/workshop_repository.py",
+        "scripts/sdk_generator/typescript.py",
+        "packages/sdk-ts/src/generated.ts",
+        "apps/foundry/src/features/ontology/components/ObjectUsage.tsx",
+        "apps/foundry/src/features/ontology/components/ObjectOverviewActivity.tsx",
+        "apps/foundry/src/features/ontology/components/ObjectTypeSectionNav.tsx",
+        "apps/foundry/src/features/ontology/components/ObjectTypeView.tsx",
+        "apps/foundry/src/features/ontology/components/ResourceDetailPanel.tsx",
+        "apps/api/foundry_lite_api/routers/ontology.py"
+      ],
+      "proofTests": [
+        "tests/unit/test_ontology_insights.py",
+        "tests/integration/test_workshop_versions.py",
+        "tests/contracts/test_action_repository_contract.py",
+        "tests/contracts/test_object_index_repository_contract.py",
+        "tests/contracts/test_workshop_repository_contract.py",
+        "tests/e2e-foundry/ontology-usage-flow.spec.ts"
+      ],
+      "gaps": [
+        "The charts show action and index runs including failures, and distinct action principals. Reads, writes, user identities, per-app activity, link-type usage and administrative metrics settings are not implemented here.",
+        "The 7, 30 and 90 day rolling windows include partial first and last server dates. The overview summarizes the last 30 days. Date ranges and per-application metric selectors are not available.",
+        "The application list shows direct objectApiName widget bindings in current published Workshop revisions accessible to the interactive user. It excludes drafts, legacy unversioned modules and indirect or cross-application dependencies. A link opens the then-current published revision under fresh access checks."
+      ]
+    }
+  ]
+}

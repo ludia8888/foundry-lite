@@ -1,7 +1,7 @@
 import type {
-  Dataset,
-  DatasetVersion,
-  LineageEdge,
+  DatasetLineageGraph,
+  LineageDataset as Dataset,
+  LineageVersion as DatasetVersion,
   RuntimeRow,
 } from "@foundry-lite/sdk";
 import type { FoundryLiteOperationsRunRow } from "@foundry-lite/sdk/react";
@@ -16,7 +16,8 @@ export type LineageBuildStatus = "success" | "failed" | "running" | "unknown";
 export type LineageResourceKind =
   "source_sync" | "transform_output" | "data_source" | "object_type";
 
-export type LineageColorMode = "resource" | "build" | "stale";
+export type LineageColorMode =
+  "resource" | "build" | "stale" | "transaction" | "branch" | "size";
 
 export interface LineageGraphNode {
   id: string;
@@ -29,6 +30,9 @@ export interface LineageGraphNode {
   datasetId: string | null;
   latestVersion: DatasetVersion | null;
   versionIds: readonly string[];
+  columns: readonly string[];
+  ownerTeam: string | null;
+  transactionType: string | null;
   isStale: boolean;
   buildStatus: LineageBuildStatus;
   resourceKind: LineageResourceKind;
@@ -50,11 +54,7 @@ export interface LineageGraphModel {
   nodesById: ReadonlyMap<string, LineageGraphNode>;
 }
 
-export interface LineageGraphSource {
-  datasets: Dataset[];
-  versionsByDatasetRef: Record<string, DatasetVersion[]>;
-  lineageEdges: LineageEdge[];
-}
+export type LineageGraphSource = DatasetLineageGraph;
 
 export interface NodeColorway {
   background: string;
@@ -62,35 +62,30 @@ export interface NodeColorway {
   text: string;
 }
 
-/** Palantir Data Lineage 스크린샷 픽셀 실측 기반 플랫 컬러웨이. */
+/** Accessible foreground and background pairs for the lineage legend. */
 export const NODE_COLORWAYS = {
   syncGreen: { background: "#47A64B", border: "#3C8A3F", text: "#FFFFFF" },
   transformTan: { background: "#F2B071", border: "#DB9757", text: "#4A2E12" },
   uploadedBlue: { background: "#8AB9E8", border: "#5E97CF", text: "#173F66" },
-  // build-helper.png 실측: out-of-date 노드 fill (221,187,154) / 텍스트 (140,148,155)
-  staleTan: { background: "#DDBB9A", border: "#C9A275", text: "#6B7580" },
-  // build-all-ancestors.png 실측: up-to-date 노드 fill (159,186,234) / 흰 텍스트
-  upToDateBlue: { background: "#9FBAEA", border: "#7E9FDB", text: "#FFFFFF" },
+
+  staleTan: { background: "#DDBB9A", border: "#C9A275", text: "#423223" },
+
+  upToDateBlue: { background: "#9FBAEA", border: "#7E9FDB", text: "#123866" },
   failedRed: { background: "#DB3737", border: "#B22D2D", text: "#FFFFFF" },
   runningBlue: { background: "#2D72D2", border: "#215DB0", text: "#FFFFFF" },
-  // 실측: 버전 없는 흰 노드 (245,248,250) / 회색 텍스트 (140,148,155)
+
   neutralGray: { background: "#F5F8FA", border: "#C5CBD3", text: "#6B7580" },
   sourceSlate: { background: "#5F6B7C", border: "#47525F", text: "#FFFFFF" },
   objectTeal: { background: "#7ED6CE", border: "#4FB5AB", text: "#0F4B45" },
 } as const satisfies Record<string, NodeColorway>;
 
 export const SELECTION_ORANGE = "#E8853D";
-/** 실측 (219,147,76): 빌드 경로 하이라이트 엣지 오렌지. */
-export const EDGE_ORANGE = "#DB934C";
-/** 실측 (141,155,167): 기본 엣지 회색. */
-export const EDGE_GRAY = "#8D9BA7";
-/** 실측 (147,86,16): "1 node selected" 오렌지 텍스트. */
-export const SELECTED_TEXT_ORANGE = "#935610";
 
-const RANK_X_GAP = 250;
-const ROW_Y_GAP = 96;
-const LAYOUT_X0 = 60;
-const LAYOUT_Y0 = 60;
+export const EDGE_ORANGE = "#DB934C";
+
+export const EDGE_GRAY = "#8D9BA7";
+
+export const SELECTED_TEXT_ORANGE = "#935610";
 
 function readString(row: RuntimeRow, key: string): string | null {
   const value = row[key];
@@ -119,41 +114,10 @@ export function datasetNodeId(ref: string): string {
 export { runTypeFromRunId };
 
 interface DatasetIndexes {
-  datasetByVersionId: Map<string, Dataset>;
   datasetById: Map<string, Dataset>;
-  versionIdsByRef: Map<string, string[]>;
-  latestVersionByRef: Map<string, DatasetVersion>;
+  datasetByVersionId: Map<string, Dataset>;
 }
-
-function buildDatasetIndexes(source: LineageGraphSource): DatasetIndexes {
-  const datasetByVersionId = new Map<string, Dataset>();
-  const datasetById = new Map<string, Dataset>();
-  const versionIdsByRef = new Map<string, string[]>();
-  const latestVersionByRef = new Map<string, DatasetVersion>();
-
-  for (const dataset of source.datasets) {
-    const ref = datasetRefOf(dataset);
-    const versions = source.versionsByDatasetRef[ref] ?? [];
-    datasetById.set(dataset.id, dataset);
-    versionIdsByRef.set(
-      ref,
-      versions.map((version) => version.id),
-    );
-    if (versions[0]) latestVersionByRef.set(ref, versions[0]);
-    for (const version of versions) datasetByVersionId.set(version.id, dataset);
-  }
-  return {
-    datasetByVersionId,
-    datasetById,
-    versionIdsByRef,
-    latestVersionByRef,
-  };
-}
-
-function createDatasetNode(
-  dataset: Dataset,
-  indexes: DatasetIndexes,
-): LineageGraphNode {
+function createDatasetNode(dataset: Dataset): LineageGraphNode {
   const ref = datasetRefOf(dataset);
   return {
     id: datasetNodeId(ref),
@@ -164,57 +128,48 @@ function createDatasetNode(
     namespace: dataset.namespace,
     name: dataset.name,
     datasetId: dataset.id,
-    latestVersion: indexes.latestVersionByRef.get(ref) ?? null,
-    versionIds: indexes.versionIdsByRef.get(ref) ?? [],
+    latestVersion: dataset.version,
+    versionIds: dataset.version ? [dataset.version.id] : [],
+    columns: dataset.columns,
+    ownerTeam: dataset.owner_team,
+    transactionType: dataset.transactionType,
     isStale: false,
     buildStatus: "unknown",
     resourceKind: "source_sync",
   };
 }
-
 function applyLineageEdges(
   source: LineageGraphSource,
   indexes: DatasetIndexes,
   nodes: Map<string, LineageGraphNode>,
-): LineageGraphEdge[] {
+) {
   const edges: LineageGraphEdge[] = [];
-  const seenEdgeIds = new Set<string>();
-
-  for (const edge of source.lineageEdges) {
-    if (seenEdgeIds.has(edge.id)) continue;
-    seenEdgeIds.add(edge.id);
-    const fromDataset = indexes.datasetByVersionId.get(edge.from_resource_id);
-    const toDataset = indexes.datasetByVersionId.get(edge.to_resource_id);
-    if (!fromDataset || !toDataset) continue;
-
-    const fromRef = datasetRefOf(fromDataset);
-    const toRef = datasetRefOf(toDataset);
+  for (const edge of source.links) {
+    const upstream = indexes.datasetById.get(edge.sourceDatasetId);
+    const target = indexes.datasetByVersionId.get(edge.targetVersionId);
+    if (!upstream || !target) continue;
+    const fromNodeId = datasetNodeId(datasetRefOf(upstream));
+    const toNodeId = datasetNodeId(datasetRefOf(target));
+    if (fromNodeId === toNodeId) continue;
     edges.push({
       id: edge.id,
-      fromNodeId: datasetNodeId(fromRef),
-      toNodeId: datasetNodeId(toRef),
+      fromNodeId,
+      toNodeId,
       relation: edge.relation,
-      createdByRunId: edge.created_by_run_id,
-      fromVersionId: edge.from_resource_id,
-      toVersionId: edge.to_resource_id,
+      createdByRunId: edge.runId,
+      fromVersionId: edge.sourceVersionId,
+      toVersionId: edge.targetVersionId,
     });
-
-    const toNode = nodes.get(datasetNodeId(toRef));
-    if (toNode) {
-      const latestUpstream = indexes.latestVersionByRef.get(fromRef);
-      const isStale = Boolean(
-        latestUpstream && latestUpstream.id !== edge.from_resource_id,
-      );
-      nodes.set(datasetNodeId(toRef), {
-        ...toNode,
+    const node = nodes.get(toNodeId);
+    if (node)
+      nodes.set(toNodeId, {
+        ...node,
         resourceKind: "transform_output",
-        isStale: toNode.isStale || isStale,
+        isStale: node.isStale || upstream.version?.id !== edge.sourceVersionId,
       });
-    }
   }
   return edges;
 }
-
 function runBuildStatus(run: FoundryLiteOperationsRunRow): LineageBuildStatus {
   if (run.isFailure) return "failed";
   if (run.isRunning || run.isPending) return "running";
@@ -233,7 +188,12 @@ function applySyncRun(
   const dataset = outputDatasetId
     ? indexes.datasetById.get(outputDatasetId)
     : undefined;
-  if (!dataset) return;
+  if (
+    !dataset ||
+    !dataset.version ||
+    readString(run.row, "committed_version_id") !== dataset.version.id
+  )
+    return;
 
   const sourceNodeId = `source:${syncName}`;
   if (!nodes.has(sourceNodeId)) {
@@ -248,6 +208,9 @@ function applySyncRun(
       datasetId: null,
       latestVersion: null,
       versionIds: [],
+      columns: [],
+      ownerTeam: null,
+      transactionType: null,
       isStale: false,
       buildStatus: runBuildStatus(run),
       resourceKind: "data_source",
@@ -302,6 +265,9 @@ function applyIndexRun(
       datasetId: null,
       latestVersion: null,
       versionIds: [],
+      columns: [],
+      ownerTeam: null,
+      transactionType: null,
       isStale: false,
       buildStatus: runBuildStatus(run),
       resourceKind: "object_type",
@@ -343,13 +309,16 @@ export function buildLineageGraphModel(
   source: LineageGraphSource,
   runRows: readonly FoundryLiteOperationsRunRow[],
 ): LineageGraphModel {
-  const indexes = buildDatasetIndexes(source);
+  const indexes: DatasetIndexes = {
+    datasetById: new Map(),
+    datasetByVersionId: new Map(),
+  };
   const nodes = new Map<string, LineageGraphNode>();
   for (const dataset of source.datasets) {
-    nodes.set(
-      datasetNodeId(datasetRefOf(dataset)),
-      createDatasetNode(dataset, indexes),
-    );
+    indexes.datasetById.set(dataset.id, dataset);
+    if (dataset.version)
+      indexes.datasetByVersionId.set(dataset.version.id, dataset);
+    nodes.set(datasetNodeId(datasetRefOf(dataset)), createDatasetNode(dataset));
   }
 
   const edges = applyLineageEdges(source, indexes, nodes);
@@ -365,45 +334,6 @@ export function buildLineageGraphModel(
     nodesById: nodes,
   };
 }
-
-/** 최장 경로 기반 레이어드 레이아웃 (좌→우). */
-export function computeLineageLayout(
-  model: LineageGraphModel,
-): Map<string, { x: number; y: number }> {
-  const rankByNodeId = new Map<string, number>();
-  for (const node of model.nodes) rankByNodeId.set(node.id, 0);
-
-  for (let pass = 0; pass < model.nodes.length; pass += 1) {
-    let hasChanged = false;
-    for (const edge of model.edges) {
-      const fromRank = rankByNodeId.get(edge.fromNodeId) ?? 0;
-      const toRank = rankByNodeId.get(edge.toNodeId) ?? 0;
-      if (toRank < fromRank + 1) {
-        rankByNodeId.set(edge.toNodeId, fromRank + 1);
-        hasChanged = true;
-      }
-    }
-    if (!hasChanged) break;
-  }
-
-  const nodesByRank = new Map<number, string[]>();
-  for (const node of model.nodes) {
-    const rank = rankByNodeId.get(node.id) ?? 0;
-    nodesByRank.set(rank, [...(nodesByRank.get(rank) ?? []), node.id]);
-  }
-
-  const positions = new Map<string, { x: number; y: number }>();
-  for (const [rank, nodeIds] of nodesByRank) {
-    nodeIds.forEach((nodeId, index) => {
-      positions.set(nodeId, {
-        x: LAYOUT_X0 + rank * RANK_X_GAP,
-        y: LAYOUT_Y0 + index * ROW_Y_GAP,
-      });
-    });
-  }
-  return positions;
-}
-
 export interface ImpactEntry {
   node: LineageGraphNode;
   depth: number;
@@ -514,80 +444,76 @@ export function readRunTimestamp(
   return readString(run.row, key);
 }
 
-/** 컬러 모드에 따른 노드 컬러웨이. */
-export function nodeColorway(
+export function nodeGroup(
   node: LineageGraphNode,
   mode: LineageColorMode,
-): NodeColorway {
-  if (node.kind === "data_source") return NODE_COLORWAYS.sourceSlate;
-  if (node.kind === "object_type") return NODE_COLORWAYS.objectTeal;
-
+): [string, NodeColorway] {
+  const c = NODE_COLORWAYS;
+  if (node.kind === "data_source") return ["데이터 소스", c.sourceSlate];
+  if (node.kind === "object_type") return ["객체 유형", c.objectTeal];
+  const version = node.latestVersion;
   if (mode === "build") {
-    if (node.buildStatus === "failed") return NODE_COLORWAYS.failedRed;
-    if (node.buildStatus === "running") return NODE_COLORWAYS.runningBlue;
-    if (node.buildStatus === "success") return NODE_COLORWAYS.syncGreen;
-    return NODE_COLORWAYS.neutralGray;
+    if (node.buildStatus === "failed") return ["빌드 실패", c.failedRed];
+    if (node.buildStatus === "running") return ["빌드 진행 중", c.runningBlue];
+    if (node.buildStatus === "success") return ["빌드 성공", c.syncGreen];
+    return ["빌드 이력 없음", c.neutralGray];
   }
-  if (mode === "stale") {
-    if (node.isStale) return NODE_COLORWAYS.staleTan;
-    if (node.latestVersion) return NODE_COLORWAYS.upToDateBlue;
-    return NODE_COLORWAYS.neutralGray;
+  if (!version) return ["버전 없음", c.neutralGray];
+  if (mode === "stale")
+    return node.isStale
+      ? ["입력 버전 불일치", c.staleTan]
+      : ["일치", c.upToDateBlue];
+  if (mode === "branch")
+    return [
+      version.branch,
+      version.branch === "main" ? c.uploadedBlue : c.objectTeal,
+    ];
+  if (mode === "transaction")
+    return [
+      node.transactionType ?? "기록 없음",
+      node.transactionType === "SNAPSHOT"
+        ? c.uploadedBlue
+        : node.transactionType === "APPEND"
+          ? c.transformTan
+          : c.staleTan,
+    ];
+  if (mode === "size") {
+    if (version.row_count < 1000) return ["1천 행 미만", c.objectTeal];
+    if (version.row_count < 100000) return ["10만 행 미만", c.upToDateBlue];
+    return ["10만 행 이상", c.transformTan];
   }
-  if (node.isStale) return NODE_COLORWAYS.staleTan;
   return node.resourceKind === "transform_output"
-    ? NODE_COLORWAYS.transformTan
-    : NODE_COLORWAYS.syncGreen;
+    ? ["변환 결과", c.transformTan]
+    : ["입력 데이터", c.syncGreen];
 }
-
+export function nodeColorway(node: LineageGraphNode, mode: LineageColorMode) {
+  return nodeGroup(node, mode)[1];
+}
 export const COLOR_MODE_LABELS: Record<LineageColorMode, string> = {
   resource: "리소스 유형",
   build: "빌드 상태",
-  stale: "만료 여부",
+  stale: "입력 최신 여부",
+  transaction: "트랜잭션 유형",
+  branch: "브랜치",
+  size: "행 수",
 };
-
 export interface LegendItem {
   label: string;
   colorway: NodeColorway;
   count: number;
 }
-
-/** 현재 컬러 모드 기준 범례 항목 + 개수. */
 export function buildLegendItems(
   model: LineageGraphModel,
   mode: LineageColorMode,
 ): LegendItem[] {
-  const counts = new Map<string, LegendItem>();
-  const labelFor = (node: LineageGraphNode): string => {
-    if (node.kind === "data_source") return "데이터 소스";
-    if (node.kind === "object_type") return "오브젝트 타입";
-    if (mode === "build") {
-      if (node.buildStatus === "failed") return "빌드 실패";
-      if (node.buildStatus === "running") return "빌드 진행 중";
-      if (node.buildStatus === "success") return "빌드 성공";
-      return "빌드 이력 없음";
-    }
-    if (mode === "stale") {
-      if (node.isStale) return "만료됨";
-      return node.latestVersion ? "최신" : "버전 없음";
-    }
-    if (node.isStale) return "만료됨";
-    return node.resourceKind === "transform_output"
-      ? "트랜스폼 산출"
-      : "동기화 소스";
-  };
-
+  const groups = new Map<string, LegendItem>();
   for (const node of model.nodes) {
-    const label = labelFor(node);
-    const existing = counts.get(label);
-    if (existing) {
-      counts.set(label, { ...existing, count: existing.count + 1 });
-    } else {
-      counts.set(label, {
-        label,
-        colorway: nodeColorway(node, mode),
-        count: 1,
-      });
-    }
+    const [label, colorway] = nodeGroup(node, mode);
+    groups.set(label, {
+      label,
+      colorway,
+      count: 1 + (groups.get(label)?.count ?? 0),
+    });
   }
-  return [...counts.values()];
+  return [...groups.values()];
 }

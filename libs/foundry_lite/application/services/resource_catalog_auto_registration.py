@@ -183,6 +183,14 @@ def _upsert_resource_row(
     metadata: Mapping[str, object],
     now: str,
 ) -> ResourceRow:
+    previous = repository.resource_by_source(
+        transaction=conn, tenant_id=ctx.tenant_id, source_surface=source_surface, source_ref=source_ref
+    )
+    if previous:
+        project_id = previous["project_id"]
+        if previous["metadata"].get("customName"):
+            display_name = previous["display_name"]
+        metadata = {**previous["metadata"], **metadata}
     return repository.upsert_resource(
         transaction=conn,
         record=resource_record(
@@ -190,7 +198,7 @@ def _upsert_resource_row(
             resource_type=resource_type,
             display_name=display_name,
             project_id=project_id,
-            folder_id=None,
+            folder_id=previous["folder_id"] if previous else None,
             source_surface=source_surface,
             source_ref=source_ref,
             operations_path=operations_path,

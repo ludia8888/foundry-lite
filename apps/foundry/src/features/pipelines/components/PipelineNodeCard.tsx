@@ -4,6 +4,8 @@ import {
   ArrowRightLeft,
   Blend,
   Braces,
+  Filter,
+  Split,
   Columns3,
   Combine,
   Database,
@@ -23,9 +25,12 @@ import {
 import type { LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import type { StepRequest } from "../connected-step";
+import { StepTrigger } from "./ConnectedStepDialog";
 
 import {
   NODE_TYPE_META,
+  nodeDataOf,
   nodeInputPorts,
   nodeLabel,
   nodeOutputPorts,
@@ -35,6 +40,7 @@ import {
 export type PipelineFlowNodeData = {
   node: PipelineCanvasNode;
   errorCount: number;
+  chooseStep: (request: StepRequest) => void;
 };
 
 export type PipelineFlowNode = Node<PipelineFlowNodeData, "pipelineNode">;
@@ -48,6 +54,8 @@ const NODE_ICONS: Record<string, LucideIcon> = {
   python: Workflow,
   join: Blend,
   union: Combine,
+  filter: Filter,
+  split: Split,
   select_cast: Columns3,
   output_dataset: Database,
   source_media_set: Images,
@@ -91,6 +99,7 @@ export function PipelineNodeCard({
   const isSource = node.kind === "source";
   const isOutput = node.kind === "output";
   const isReadOnly = node.isReadOnly === true;
+  const isSplit = node.type === "split";
   const isJoin = node.type === "join";
   const inputPorts = nodeInputPorts(node);
   const outputPorts = nodeOutputPorts(node);
@@ -100,6 +109,7 @@ export function PipelineNodeCard({
 
   return (
     <div
+      data-selected={selected ? "true" : "false"}
       data-read-only={isReadOnly ? "true" : "false"}
       style={
         maximumPortCount > 3
@@ -112,7 +122,7 @@ export function PipelineNodeCard({
           : undefined
       }
       className={cn(
-        "w-44 rounded-[2px] border text-[11px] shadow-[0_1px_3px_rgb(17_20_24/0.22)]",
+        "group relative w-44 rounded-[2px] border text-[11px] shadow-[0_1px_3px_rgb(17_20_24/0.22)]",
         isOutput ? "bg-[#147DB3]" : "bg-white",
         isReadOnly ? "border-dashed" : null,
         selected ? "ring-2 ring-primary/70" : null,
@@ -123,6 +133,7 @@ export function PipelineNodeCard({
             : "border-[#D5DAE0]",
       )}
     >
+      <StepTrigger node={node} choose={data.chooseStep} />
       {inputPorts.map((port, index) => (
         <Handle
           key={`input-${port}`}
@@ -141,7 +152,7 @@ export function PipelineNodeCard({
               id={port}
               type="source"
               position={Position.Right}
-              style={{ top: handleTop(index, outputPorts.length) }}
+              style={{ top: isSplit ? (port === "true" ? "56px" : "80px") : handleTop(index, outputPorts.length) }}
               className={SOURCE_HANDLE_CLASS}
               isConnectable={!isReadOnly}
             />
@@ -205,7 +216,18 @@ export function PipelineNodeCard({
         </div>
       )}
 
-      {!isOutput ? (
+      {isSplit ? (
+        <div className="grid h-[66px] grid-cols-[1fr_auto] border-t bg-slate-50 px-2 py-1 text-[10px] text-slate-600">
+          <div className="min-w-0 self-center pr-1">
+            <div>{columnText}</div>
+            <ConditionSummary node={node} />
+          </div>
+          <div className="space-y-2 pr-1 pt-3 text-right leading-4">
+            <div className="font-medium text-emerald-800">참</div>
+            <div className="font-medium text-amber-800">거짓</div>
+          </div>
+        </div>
+      ) : !isOutput ? (
         <div className="rounded-b-[1px] border-t border-[#E1E5EA] bg-[#F8F9FA]">
           <div className="flex h-6 items-center px-2 leading-none text-muted-foreground">
             {columnText}
@@ -224,17 +246,8 @@ export function PipelineNodeCard({
               read-only · 저장 시 원본 계약 보존
             </div>
           ) : null}
-          {isJoin ? (
-            <>
-              <div className="flex h-[22px] items-center justify-between px-2 leading-none text-muted-foreground">
-                <span>좌측 데이터셋</span>
-                <span>데이터셋</span>
-              </div>
-              <div className="flex h-[22px] items-center px-2 leading-none text-muted-foreground">
-                우측 데이터셋
-              </div>
-            </>
-          ) : null}
+          {node.type === "filter" && <div className="px-2 py-1 text-[10px] text-slate-600"><ConditionSummary node={node}/></div>}
+          {isJoin ? <JoinSummary node={node} /> : null}
           {hasError ? (
             <div className="px-2 pb-1.5 text-[10px] font-medium text-destructive">
               검증 오류 {errorCount}건
@@ -256,4 +269,25 @@ export function PipelineNodeCard({
 function handleTop(index: number, count: number): string {
   if (count <= 1) return "50%";
   return `${((index + 1) / (count + 1)) * 100}%`;
+}
+
+function ConditionSummary({node}: {node:PipelineCanvasNode}) {
+  const data = nodeDataOf(node);
+  const items = Array.isArray(data.conditions) ? data.conditions : [];
+  const ops: Record<string,string> = {eq:"=", ne:"≠", gt:">", ge:"≥", lt:"<", le:"≤", contains:"포함", is_null:"비어 있음", not_null:"값 있음"};
+  const text = items.map(row => [row?.column, ops[String(row?.operator)], row?.value].join(" ")).join(data.match === "any" ? " 또는 " : " 및 ");
+  return <div className="truncate font-mono" title={text}>{text || "조건 설정 필요"}</div>;
+}
+
+function JoinSummary({ node }: { node: PipelineCanvasNode }) {
+  const config = nodeDataOf(node);
+  const keys = [config, ...(Array.isArray(config.additionalKeys) ? config.additionalKeys : [])];
+  const summary = keys.map((pair) => String(pair?.leftKey || "…") + " = " + String(pair?.rightKey || "…")).join(" · ");
+  const label = ({ left: "왼쪽 모두", right: "오른쪽 모두", inner: "일치하는 행", "full outer": "양쪽 모두" } as Record<string, string>)[String(config.joinType ?? "inner")];
+  return (
+    <div className="border-t border-slate-200 px-2 py-1 text-[10px] leading-[18px] text-slate-600">
+      <div className="flex justify-between gap-1"><strong>{label}</strong><span>조건 {keys.length}개</span></div>
+      <div className="truncate font-mono" title={summary}>{summary}</div>
+    </div>
+  );
 }

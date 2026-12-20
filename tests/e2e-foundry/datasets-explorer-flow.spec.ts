@@ -72,3 +72,68 @@ test("Datasets screen opens clean.orders with preview, version, quality, and lin
   await expect(page.locator("body")).toContainText("resource=clean.orders");
   await expect(page.locator("body")).toContainText("전체 그래프 보기");
 });
+
+test("Dataset Preview pins history, orders and filters the full commit, and compares column distributions", async ({
+  page,
+}) => {
+  const versions = await apiGet<{ id: string; version_number: number }[]>(
+    page,
+    "/api/datasets/clean/orders/versions",
+  );
+  const initial = versions.find((item) => item.version_number === 1);
+  expect(initial).toBeDefined();
+  const version = initial!.id;
+  await page.goto("/datasets/clean/orders");
+  await expect(page.getByText("clean.orders", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "버전", exact: true }).click();
+  await page.getByRole("button", { name: "v1", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp("version=" + version));
+  const preview = page.waitForRequest((request) =>
+    request.url().includes("/clean/orders/preview?"),
+  );
+  await page.reload();
+  expect(new URL((await preview).url()).searchParams.get("version")).toBe(
+    version,
+  );
+  const table = page.getByRole("table");
+  const amount = page.getByRole("button", { name: "amount 컬럼 필터 및 정렬" });
+  await amount.click();
+  const query = page.waitForRequest((request) =>
+    request.url().endsWith("/clean/orders/explore"),
+  );
+  await page.getByText("오름차순 정렬", { exact: true }).click();
+  expect((await query).postDataJSON()).toMatchObject({
+    version,
+    sort: { column: "amount", direction: "asc" },
+  });
+  await expect(table.locator("tbody tr").first()).toContainText("O-1003");
+  await table.getByRole("button", { name: "EU", exact: true }).click();
+  await page.getByText("이 값 제외").click();
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  await amount.click();
+  await page.getByLabel("필터 조건").selectOption("gte");
+  await page.getByLabel("필터 값").fill("500");
+  await page.getByText("필터 적용", { exact: true }).click();
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  await expect(table).toContainText("O-1001");
+  await page.getByText("전체 초기화").click();
+  await amount.click();
+  await page.getByText("값 분포 및 통계").click();
+  await expect(page.getByRole("region", { name: "amount 통계" })).toContainText(
+    "766.6667",
+  );
+  await page.getByRole("button", { name: "비교", exact: true }).click();
+  const datasets = await apiGet<
+    { id: string; namespace: string; name: string }[]
+  >(page, "/api/datasets");
+  const raw = datasets.find(
+    (d) => d.namespace === "raw" && d.name === "erp_orders",
+  )!;
+  await page.getByLabel("비교 데이터셋").selectOption(raw.id);
+  await page.getByRole("button", { name: "order_id 분포 비교" }).click();
+  await expect(page.getByRole("region", { name: "order_id 통계" })).toHaveCount(
+    2,
+  );
+  await page.getByRole("button", { name: "미리보기", exact: true }).click();
+  await expect(page.getByRole("region", { name: "amount 통계" })).toBeVisible();
+});

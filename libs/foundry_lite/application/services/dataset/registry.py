@@ -16,6 +16,7 @@ from foundry_lite.application.ports import (
     TabularRow,
     TransactionContext,
 )
+from foundry_lite.application.ports.compute_adapter import DatasetExplorationQuery, DatasetExplorationResult
 from foundry_lite.application.ports.resource_catalog_repository import ResourceCatalogRepository
 from foundry_lite.application.primitives import (
     _dataset_ref_parts,
@@ -27,6 +28,7 @@ from foundry_lite.application.services.dataset.aggregation import (
     build_dataset_aggregation_plan,
     dataset_aggregation_result,
 )
+from foundry_lite.application.services.dataset.exploration import build_exploration_plan
 from foundry_lite.application.services.dataset.protocols import (
     DatasetRuntimeBoundary,
     DatasetTransactionManager,
@@ -126,19 +128,27 @@ class DatasetRegistryService(CoreService):
             self._audit_dataset_created(conn, ctx, fields.dataset_id, dataset_ref)
         return self.get_dataset(dataset_ref, ctx=ctx)
 
+    def _insert_code_output(self, conn: TransactionContext, ctx: RequestContext, dataset_ref: str) -> None:
+        """Create an empty registry entry as part of an approved SQL code merge."""
+        self.policy.require(ctx, "dataset:write")
+        fields = self._dataset_create_fields(ctx, dataset_ref)
+        self._insert_dataset_record(conn, ctx, dataset_ref, fields)
+        self._upsert_dataset_resource(conn, ctx, dataset_ref, fields)
+        self._audit_dataset_created(conn, ctx, fields.dataset_id, dataset_ref)
+
     def _dataset_create_fields(
         self,
         ctx: RequestContext,
         dataset_ref: str,
         *,
-        primary_key: list[str] | None,
-        storage_kind: str,
-        description: str | None,
-        owner_team: str | None,
-        classification: str | None,
-        partition_spec: list[str] | None,
-        sort_order: list[str] | None,
-        target_file_size_bytes: int | None,
+        primary_key: list[str] | None = None,
+        storage_kind: str = "parquet_manifest",
+        description: str | None = None,
+        owner_team: str | None = None,
+        classification: str | None = None,
+        partition_spec: list[str] | None = None,
+        sort_order: list[str] | None = None,
+        target_file_size_bytes: int | None = None,
     ) -> _DatasetCreateFields:
         dataset_id = _new_id("ds")
         namespace, name = _dataset_ref_parts(dataset_ref)
@@ -293,6 +303,23 @@ class DatasetRegistryService(CoreService):
         dataset = self.get_dataset(dataset_ref, ctx=ctx)
         return self.dataset_version_repository.list_versions(dataset_id=dataset["id"])
 
+    def get_serving_version(
+        self, dataset_ref: str, *, ctx: RequestContext, version_id: str | None = None
+    ) -> tuple[DatasetVersionRow | None, Mapping[str, object]]:
+        """Check dataset classification and the exact version contract, including empty outputs."""
+        dataset = self.get_dataset(dataset_ref, ctx=ctx)
+        row: DatasetVersionRow | None
+        if version_id is not None:
+            row = self.dataset_version_service._get_version(dataset["id"], version_id, ctx=ctx)
+        else:
+            with self.engine.begin() as conn:
+                row = self.dataset_version_service._latest_version_by_dataset_id(
+                    conn, dataset["id"], allow_missing=True
+                )
+        if row is None:
+            return None, {}
+        return row, self._require_version_security_contract(ctx, row, dataset["classification"])
+
     def preview_dataset(
         self,
         dataset_ref: str,
@@ -327,6 +354,31 @@ class DatasetRegistryService(CoreService):
         )
         # A backing dataset must not leak a value that Object masking hides.
         return self.policy.mask_columns(ctx, rows)
+
+    def query_dataset_preview(
+        self,
+        dataset_ref: str,
+        query: DatasetExplorationQuery,
+        *,
+        ctx: RequestContext,
+        version: str,
+    ) -> DatasetExplorationResult:
+        dataset = self.get_dataset(dataset_ref, ctx=ctx)
+        selected = self.dataset_version_service._get_version(dataset["id"], version, ctx=ctx)
+        metadata = self._require_version_security_contract(ctx, selected, dataset["classification"])
+        schema = self.dataset_version_service._schema_for_version(dataset["id"], selected["schema_version"])
+        plan = build_exploration_plan(query, schema["schema_json"], metadata, self.policy.masked_column_names(ctx))
+        paths = self.dataset_transaction_service._version_preview_file_paths(selected)
+        page = self.compute_adapter.explore_parquet(paths, plan)
+        rows = project_dataset_serving_rows(page["rows"], metadata, schema["schema_json"])
+        return {
+            "datasetRef": dataset_ref,
+            "versionId": str(selected["id"]),
+            "rowCount": page["rowCount"],
+            "filteredRowCount": page["filteredRowCount"],
+            "profile": page["profile"],
+            "rows": self.policy.mask_columns(ctx, rows),
+        }
 
     def aggregate_dataset(
         self,

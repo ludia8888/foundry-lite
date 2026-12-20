@@ -84,6 +84,22 @@ test("Actions screen directly validates, applies, and idempotently replays Appro
 }) => {
   const order = await queryActionableOrder(page);
   const reason = `Actions direct flow e2e ${Date.now()}`;
+  const submit = async (name: string) => {
+    const received = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/api/actions/ApproveOrder/apply",
+    );
+    await page.getByRole("button", { name, exact: true }).click();
+    const response = await received;
+    expect(response.ok(), await response.text()).toBeTruthy();
+    const request = response.request();
+    return {
+      key: request.headers()["idempotency-key"],
+      body: request.postDataJSON(),
+      result: await response.json(),
+    };
+  };
 
   await page.goto("/actions");
   await expect(page.locator("body")).toContainText("Action Types / Functions");
@@ -108,7 +124,14 @@ test("Actions screen directly validates, applies, and idempotently replays Appro
   await expect(page.getByText("검증 통과")).toBeVisible();
   await expect(page.locator("body")).toContainText(/request_id=(?!—)\S+/);
 
-  await page.getByRole("button", { name: "액션 실행" }).click();
+  const first = await submit("액션 실행");
+  expect(first.key).toBeTruthy();
+  expect(first.result.idempotentReplay).not.toBe(true);
+  expect(first.result).toMatchObject({
+    actionRunId: expect.stringMatching(/^action_run_/),
+    objectEditId: expect.stringMatching(/^edit_/),
+    newObjectVersion: order.objectVersion + 1,
+  });
   await expect(page.locator("body")).toContainText("succeeded");
   await expect(page.locator("body")).toContainText(/run_id=action_run_/);
   await expect(page.locator("body")).toContainText(/edit_id=edit_/);
@@ -122,8 +145,16 @@ test("Actions screen directly validates, applies, and idempotently replays Appro
   expect(updatedOrder.properties.operatorNote).toBe(reason);
   expect(updatedOrder.objectVersion).toBe(order.objectVersion + 1);
 
-  await page.getByRole("button", { name: "동일 요청 재전송" }).click();
-  await expect(page.getByText("idempotent replay")).toBeVisible();
+  const replay = await submit("동일 요청 재전송");
+  expect(replay.key).toBe(first.key);
+  expect(replay.body).toEqual(first.body);
+  expect(replay.result).toMatchObject({
+    idempotentReplay: true,
+    actionRunId: first.result.actionRunId,
+    objectEditId: first.result.objectEditId,
+    newObjectVersion: first.result.newObjectVersion,
+  });
+  await expect(page.getByText("idempotent replay", { exact: true })).toBeVisible();
 
   const replayedOrder = await getOrder(page, order.objectId);
   expect(replayedOrder.properties.status).toBe("APPROVED");

@@ -4,8 +4,10 @@ import type {
   OntologyDraftProperty,
 } from "@foundry-lite/sdk/ontology-draft";
 import type { FoundryLiteOntologyObjectView } from "@foundry-lite/sdk/react";
-import { Eye, KeyRound, Pencil, PlusCircle } from "lucide-react";
+import { KeyRound, Pencil, PlusCircle } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Link } from "react-router";
+import { ontologyUrl } from "../lib/catalog-search";
 
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
@@ -26,10 +28,12 @@ function MetaRow({
   isMono?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-[128px_1fr] items-start gap-2 py-1.5">
+    <div className="grid grid-cols-[128px_minmax(0,1fr)] max-sm:grid-cols-[96px_minmax(0,1fr)] items-start gap-2 py-1.5">
       <span className="pt-0.5 text-xs text-[#9da4af]">{label}</span>
       <div
-        className={isMono ? "min-w-0 font-mono text-[11px]" : "min-w-0 text-xs"}
+        className={
+          isMono ? "min-w-0 font-mono text-[11px] break-all" : "min-w-0 text-xs"
+        }
       >
         {children}
       </div>
@@ -37,7 +41,7 @@ function MetaRow({
   );
 }
 
-/** 우측 좁은 카드의 라벨↔값 행 (Status/Visibility/Index status/Edits). */
+/** 활성 카탈로그와 편집 가능 상태를 표시한다. */
 function StatusRow({
   label,
   children,
@@ -54,14 +58,13 @@ function StatusRow({
 }
 
 interface ObjectTypeOverviewFormProps {
+  identity?: { rid: string; id: string };
   draftObject: OntologyDraftObjectType;
   objectView: FoundryLiteOntologyObjectView | null;
   catalog: OntologyCatalog | null;
   versionLabel: string | null;
   /** 브랜치가 열려 있으면 인라인 편집을 허용한다. */
   isEditable: boolean;
-  /** 선택된 브랜치가 없으면 인덱스가 아직 안 됨(경고 배지). */
-  isIndexedOnBranch: boolean;
   onUpdateObjectType: (
     patch: Partial<Omit<OntologyDraftObjectType, "apiName">>,
   ) => void;
@@ -74,12 +77,12 @@ interface ObjectTypeOverviewFormProps {
  * 하단 Properties · Action types 2열 카드.
  */
 export function ObjectTypeOverviewForm({
+  identity,
   draftObject,
   objectView,
   catalog,
   versionLabel,
   isEditable,
-  isIndexedOnBranch,
   onUpdateObjectType,
   onSelectProperty,
   onRequestNewProperty,
@@ -129,48 +132,43 @@ export function ObjectTypeOverviewForm({
           </MetaRow>
           <Separator className="my-2" />
           <MetaRow label="RID" isMono>
-            {objectView
-              ? truncateMiddle(
-                  `ri.ontology.main.object-type.${objectView.apiName}`,
-                  40,
-                )
-              : "—"}
+            {identity ? (
+              <span className="select-all break-all" title={identity.rid}>
+                {identity.rid}
+              </span>
+            ) : (
+              "—"
+            )}
           </MetaRow>
           <MetaRow label="ID" isMono>
-            {objectView
-              ? truncateMiddle(`generated-${objectView.apiName}`, 40)
-              : draftObject.apiName}
+            {identity ? (
+              <span className="select-all break-all">{identity.id}</span>
+            ) : (
+              "—"
+            )}
           </MetaRow>
         </div>
 
         <div className="space-y-3">
           <div className="rounded border bg-card p-4">
-            <StatusRow label="Status">
-              <span className="inline-flex items-center rounded bg-[#eff0f2] px-2 py-0.5 text-xs text-[#404854]">
-                활성
+            <StatusRow label="카탈로그">
+              <span className="inline-flex items-center rounded-sm bg-blue-50 px-2 py-0.5 text-xs text-blue-800">
+                {catalog?.status === "active"
+                  ? "활성"
+                  : (catalog?.status ?? "—")}
               </span>
             </StatusRow>
-            <StatusRow label="Visibility">
-              <span className="inline-flex items-center gap-1 rounded bg-[#ecf0fa] px-2 py-0.5 text-xs text-[#325caa]">
-                <Eye className="size-3" />
-                보통
-              </span>
+            <StatusRow label="정의 편집">
+              {isEditable ? "브랜치에서 가능" : "읽기 전용"}
             </StatusRow>
-            <StatusRow label="Index status">
-              {isIndexedOnBranch ? (
-                <span className="inline-flex items-center rounded bg-[#eff0f2] px-2 py-0.5 text-xs text-[#404854]">
-                  색인됨
-                </span>
-              ) : (
-                <span className="inline-flex items-center rounded bg-[#f4e7d6] px-2 py-0.5 text-xs text-[#8b5923]">
-                  브랜치에 색인 안 됨
-                </span>
-              )}
+            <StatusRow label="검색 가능한 속성">
+              {objectView?.searchableProperties.length ?? "—"}
             </StatusRow>
-            <StatusRow label="Edits">
-              <span className="inline-flex items-center rounded bg-[#eff0f2] px-2 py-0.5 text-xs text-[#8a9099]">
-                비활성
-              </span>
+            <StatusRow label="편집 가능한 속성">
+              {objectView?.editableProperties.length ?? "—"}
+            </StatusRow>
+            <StatusRow label="보안 등급이 있는 속성">
+              {objectView?.classifiedProperties.length ?? "—"}
             </StatusRow>
           </div>
           <div className="rounded border bg-card p-4">
@@ -220,9 +218,15 @@ export function ObjectTypeOverviewForm({
                     className="flex items-center gap-2 py-1 text-xs"
                   >
                     <Pencil className="size-3.5 text-primary" />
-                    <span className="min-w-0 flex-1 truncate">
+                    <Link
+                      className="min-w-0 flex-1 truncate text-primary hover:underline"
+                      to={ontologyUrl({
+                        kind: "actionType",
+                        apiName: action.apiName,
+                      })}
+                    >
                       {action.displayName}
-                    </span>
+                    </Link>
                   </li>
                 ))}
               </ul>

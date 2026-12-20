@@ -7,6 +7,7 @@ import json
 from collections.abc import Mapping, Sequence
 
 from foundry_lite.application.primitives import _json_ready
+from foundry_lite.application.services.pipeline_conditions import predicate_errors
 from foundry_lite.application.services.pipeline_graph_contracts import (
     DEFAULT_PIPELINE_PREVIEW_ROWS,
     MAX_PIPELINE_EDGES,
@@ -28,6 +29,8 @@ from foundry_lite.application.services.pipeline_graph_normalizer import (
     pipeline_graph_schema_version,
 )
 from foundry_lite.application.services.pipeline_graph_v2_validation import validate_pipeline_graph_v2
+from foundry_lite.application.services.pipeline_join_options import checked_join_options
+from foundry_lite.application.services.pipeline_union_columns import union_schema_errors
 from foundry_lite.domain.errors import ValidationFailed
 
 JsonObject = dict[str, object]
@@ -58,6 +61,7 @@ PIPELINE_NODE_TYPES = frozenset(
         "python",
         "join",
         "union",
+        "filter",
         "select_cast",
         "output_dataset",
     }
@@ -289,6 +293,10 @@ def _operation_config_errors(
     incoming = _incoming_edges_by_target(edges)
     errors: list[JsonObject] = []
     for node in nodes:
+        if node.get("type") == "filter":
+            if len(incoming.get(str(node["id"]), [])) != 1:
+                errors.append({"code": "filter_input_count", "nodeId": node["id"]})
+            errors.extend(predicate_errors(str(node["id"]), node_data(node)))
         if node.get("type") == "join":
             errors.extend(_join_node_errors(node, node_by_id_map, incoming.get(str(node["id"]), [])))
         if node.get("type") == "union":
@@ -312,8 +320,11 @@ def _join_node_errors(
     if left_key is None or right_key is None:
         return [{"code": "join_key_required", "nodeId": node_id}]
     errors.extend(_join_type_errors(node_id, data))
-    errors.extend(_join_key_errors(node_id, "left", left_key, data, incoming_edges, nodes))
-    errors.extend(_join_key_errors(node_id, "right", right_key, data, incoming_edges, nodes))
+    options = checked_join_options({**data, "leftKey": left_key, "rightKey": right_key}, node_id, errors)
+    if options is not None:
+        for side in ("left", "right"):
+            for key in options.source_names(side):
+                errors.extend(_join_key_errors(node_id, side, key, data, incoming_edges, nodes))
     return errors
 
 
@@ -325,21 +336,7 @@ def _union_node_errors(
     node_id = str(node.get("id"))
     if len(incoming_edges) < 2:
         return [{"code": "union_input_count", "nodeId": node_id, "minimum": 2, "actual": len(incoming_edges)}]
-    schemas = _known_input_schemas(nodes, incoming_edges)
-    if len(schemas) < 2:
-        return []
-    expected_source, expected_schema = schemas[0]
-    for source_id, schema in schemas[1:]:
-        if schema != expected_schema:
-            return [
-                {
-                    "code": "union_schema_mismatch",
-                    "nodeId": node_id,
-                    "expectedSource": expected_source,
-                    "actualSource": source_id,
-                }
-            ]
-    return []
+    return union_schema_errors(node_id, _known_input_schemas(nodes, incoming_edges))
 
 
 def _output_contract_errors(graph: Mapping[str, object]) -> list[JsonObject]:

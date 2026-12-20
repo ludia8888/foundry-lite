@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from foundry_lite.application.action_types import (
     ActionApplyResponse,
     ActionBatchApplyResponse,
+    ActionBatchPreview,
     ActionCatalogItem,
     ActionCatalogPage,
     ActionExecutionPlanResponse,
@@ -39,6 +40,7 @@ from foundry_lite_api.schemas import (
     ActionNotificationPolicyUpdateRequest,
     ActionRunCancelRequest,
 )
+from foundry_lite_api.schemas_actions import ActionBatchSelectionRequest
 
 router = APIRouter()
 
@@ -508,6 +510,24 @@ def dry_run_action(
         raise _handle_error(exc, request) from exc
 
 
+@router.post("/api/actions/{action_type}/preview-batch")
+def preview_action_batch(
+    request: Request,
+    action_type: str,
+    payload: ActionBatchSelectionRequest,
+) -> ActionBatchPreview:
+    try:
+        return runtime.foundry.actions.preview_batch(
+            action_type,
+            object_type=payload.object_type,
+            targets=payload.target_records(),
+            params=payload.params,
+            ctx=_ctx(request),
+        )
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
 @router.post("/api/actions/{action_type}/apply-batch")
 def apply_action_batch(
     request: Request,
@@ -519,10 +539,8 @@ def apply_action_batch(
         return runtime.foundry.actions.apply_batch(
             action_type,
             object_type=payload.object_type,
-            targets=[
-                {"object_id": target.object_id, "expected_object_version": target.expected_object_version}
-                for target in payload.targets
-            ],
+            targets=payload.target_records(),
+            expected_plan_hash=payload.expected_plan_hash,
             params=payload.params,
             idempotency_key=idempotency_key,
             ctx=_ctx(request),

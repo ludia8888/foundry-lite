@@ -12,7 +12,19 @@ from foundry_lite.application.ports import (
     TransformRow,
 )
 from foundry_lite.application.primitives import CommitResult
+from foundry_lite.application.services.sql_studio_results import (
+    DatasetSqlResult,
+    SqlCsvDownload,
+    SqlExport,
+    SqlPermissions,
+)
+from foundry_lite.application.services.sql_studio_service import SqlStudioService
 from foundry_lite.application.services.transform_service import TransformService
+from foundry_lite.application.services.transform_workspace_service import (
+    SqlFile,
+    TransformPreview,
+    TransformWorkspaceService,
+)
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.observability.tracing import trace_public_methods
 
@@ -21,8 +33,46 @@ from foundry_lite.observability.tracing import trace_public_methods
 class TransformPipeline:
     """Transform bounded context: register, run, and retry SQL transforms."""
 
-    def __init__(self, transform: TransformService) -> None:
+    def __init__(
+        self, transform: TransformService, workspace: TransformWorkspaceService, studio: SqlStudioService
+    ) -> None:
+        self._studio = studio
         self._transform = transform
+        self._workspace = workspace
+
+    def get_sql_file(self, api_name: str, *, ctx: RequestContext, run_id: str | None = None) -> SqlFile:
+        return self._workspace.get_sql_file(api_name, ctx=ctx, run_id=run_id)
+
+    def sql_permissions(self, *, ctx: RequestContext) -> SqlPermissions:
+        return self._studio.sql_permissions(ctx=ctx)
+
+    def download_sql_preview(self, request: SqlExport, *, ctx: RequestContext, idempotency_key: str) -> SqlCsvDownload:
+        return self._studio.download_sql_preview(request, ctx=ctx, idempotency_key=idempotency_key)
+
+    def query_datasets(
+        self,
+        sql: str,
+        *,
+        ctx: RequestContext,
+        sample_rows: int | None = None,
+        limit: int = 1000,
+        versions: Mapping[str, str] | None = None,
+    ) -> DatasetSqlResult:
+        return self._studio.query_datasets(sql, ctx=ctx, sample_rows=sample_rows, limit=limit, versions=versions)
+
+    def preview_sql(
+        self,
+        sql: str,
+        inputs: Mapping[str, str],
+        *,
+        ctx: RequestContext,
+        sample_rows: int = 100,
+        limit: int = 200,
+        versions: Mapping[str, str] | None = None,
+    ) -> TransformPreview:
+        return self._workspace.preview_sql(
+            sql, inputs, ctx=ctx, sample_rows=sample_rows, limit=limit, versions=versions
+        )
 
     def register(
         self,
@@ -52,6 +102,7 @@ class TransformPipeline:
         api_name: str,
         *,
         sql: str,
+        expected_revision: str | None = None,
         inputs: Mapping[str, str],
         output_dataset_ref: str,
         checks: Sequence[TransformCheck] | None = None,
@@ -61,6 +112,7 @@ class TransformPipeline:
         return self._transform.register_sql_transform(
             api_name,
             sql=sql,
+            expected_revision=expected_revision,
             inputs=inputs,
             output_dataset_ref=output_dataset_ref,
             checks=checks,
@@ -91,8 +143,10 @@ class TransformPipeline:
             mode=mode,
         )
 
-    def run(self, api_name: str, *, ctx: RequestContext | None = None) -> CommitResult:
-        return self._transform.run_transform(api_name, ctx=ctx)
+    def run(
+        self, api_name: str, *, expected_revision: str | None = None, ctx: RequestContext | None = None
+    ) -> CommitResult:
+        return self._transform.run_transform(api_name, ctx=ctx, expected_revision=expected_revision)
 
     def run_graph(
         self,

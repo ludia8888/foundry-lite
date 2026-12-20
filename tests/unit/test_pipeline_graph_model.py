@@ -133,7 +133,10 @@ def test_pipeline_graph_validation_detects_union_schema_mismatch() -> None:
     result = validate_pipeline_graph(graph)
 
     assert result["valid"] is False
-    assert any(error["code"] == "union_schema_mismatch" for error in _errors(result))
+    issue = next(error for error in _errors(result) if error["code"] == "union_schema_mismatch")
+    assert issue["columnDifferences"] == [
+        {"name": "amount", "expectedPosition": 2, "actualPosition": 2, "expectedType": "float", "actualType": "string"}
+    ]
 
 
 def test_pipeline_graph_node_data_accepts_config_and_cast_suggestions() -> None:
@@ -309,8 +312,8 @@ def test_pipeline_generated_sql_rejects_unsafe_refs_and_cast_types() -> None:
         {"a": "raw.a", "b": "raw.b"},
     )
     assert join_sql == (
-        "SELECT * FROM {{ input('raw.a') }} AS left_input LEFT JOIN {{ input('raw.b') }} AS right_input "
-        'ON left_input."id" = right_input."id"'
+        "SELECT * FROM (SELECT * FROM {{ input('raw.a') }} AS left_input LEFT JOIN {{ input('raw.b') }} AS right_input "
+        'ON left_input."id" = right_input."id") AS joined'
     )
     assert _generated_sql("union", {}, {"a": "raw.a", "b": "raw.b"}) == (
         "SELECT * FROM {{ input('raw.a') }} UNION ALL SELECT * FROM {{ input('raw.b') }}"

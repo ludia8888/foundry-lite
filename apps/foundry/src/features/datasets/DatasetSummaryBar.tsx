@@ -1,105 +1,123 @@
-import type { Dataset, DatasetVersion, LineageEdge } from "@foundry-lite/sdk";
-import { ChevronDown, GitBranch, Table2 } from "lucide-react";
+import { GitBranch, RefreshCw, Table2 } from "lucide-react";
 import { Link } from "react-router";
-
 import { StatusPill } from "@/components/shared/StatusPill";
 import { Button } from "@/components/ui/button";
-
 import { DatasetBuildButton } from "./DatasetBuildButton";
-import { formatByteSize, formatRowCount } from "./dataset-schema";
+import {
+  formatByteSize,
+  formatRowCount,
+  formatTimestamp,
+} from "./dataset-schema";
+import type { DatasetExplorerState } from "./use-dataset-explorer";
 
-interface DatasetSummaryBarProps {
-  dataset: Dataset | null;
+interface Props {
+  explorer: DatasetExplorerState;
   datasetRef: string;
-  inspectedVersion: DatasetVersion | null;
-  columnCount: number;
-  rowCount: number | null;
-  byteSize: number | null;
-  lineage: readonly LineageEdge[];
-  onBuildComplete?: () => void;
+  onSelectVersion: (version: string) => void;
 }
 
-/**
- * Palantir Result 카드 스타일 요약 바:
- * 이름 + "N개 컬럼 · M행" evidence + 브랜치 셀렉터 + 그린 빌드 버튼 +
- * branch/version/transaction + lineage 링크.
- */
 export function DatasetSummaryBar({
-  dataset,
+  explorer,
   datasetRef,
-  inspectedVersion,
-  columnCount,
-  rowCount,
-  byteSize,
-  lineage,
-  onBuildComplete,
-}: DatasetSummaryBarProps) {
-  const statusIntent = dataset?.status === "active" ? "success" : "neutral";
-  const branchName = inspectedVersion?.branch ?? "main";
-  const lineageHref = `/lineage?ref=${encodeURIComponent(datasetRef)}`;
-
+  onSelectVersion,
+}: Props) {
+  const {
+    selectedDataset: dataset,
+    inspectedVersion: version,
+    versions,
+  } = explorer;
+  const historical = version && version.id !== explorer.latestVersion?.id;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-primary/40 bg-card p-3">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <Table2 className="size-4 shrink-0 text-primary" />
-          <span className="truncate text-[13px] font-semibold">
-            {dataset?.name ?? datasetRef}
+    <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1.5 text-xs">
+      <span className="flex min-w-0 items-center gap-1.5">
+        <Table2 className="size-4 shrink-0 text-primary" />
+        <strong className="max-w-60 truncate text-sm">
+          {dataset?.name ?? datasetRef}
+        </strong>
+        {dataset && (
+          <StatusPill
+            intent={dataset.status === "active" ? "success" : "neutral"}
+          >
+            {dataset.status}
+          </StatusPill>
+        )}
+      </span>
+      {version && (
+        <>
+          <span className="flex items-center gap-1 text-muted-foreground">
+            <GitBranch className="size-3.5" />
+            {version.branch}
           </span>
-          <span className="font-mono text-[11px] text-muted-foreground">
-            {datasetRef}
+          <select
+            aria-label="저장된 버전 선택"
+            className="h-7 max-w-52 rounded border bg-card px-1.5 text-xs"
+            value={version.id}
+            onChange={(event) => onSelectVersion(event.target.value)}
+          >
+            {[...versions]
+              .sort((a, b) => b.version_number - a.version_number)
+              .map((v) => (
+                <option key={v.id} value={v.id}>
+                  v{v.version_number} · {formatTimestamp(v.created_at)}{" "}
+                  {v.id === explorer.latestVersion?.id ? "(최신)" : ""}
+                </option>
+              ))}
+          </select>
+          {historical && (
+            <button
+              type="button"
+              className="text-primary hover:underline"
+              onClick={() => onSelectVersion("")}
+            >
+              최신으로 돌아가기
+            </button>
+          )}
+          <span className="text-muted-foreground">
+            {formatRowCount(explorer.rowCount)}행 ·{" "}
+            {formatByteSize(explorer.byteSize)} · schema_v
+            {version.schema_version}
           </span>
-          {dataset ? (
-            <StatusPill intent={statusIntent}>{dataset.status}</StatusPill>
-          ) : null}
-        </div>
-        <div className="mt-1 text-xs text-muted-foreground">
-          {columnCount}개 컬럼 · {formatRowCount(rowCount)}행 ·{" "}
-          {formatByteSize(byteSize)}
-        </div>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-2">
-        {inspectedVersion ? (
-          <div className="text-right font-mono text-[11px] text-muted-foreground">
-            <div>
-              branch={inspectedVersion.branch} · v
-              {inspectedVersion.version_number} · schema_v
-              {inspectedVersion.schema_version}
-            </div>
-            <div className="truncate" title={inspectedVersion.transaction_id}>
-              tx={inspectedVersion.transaction_id}
-            </div>
-          </div>
-        ) : null}
-        <BranchSelector branchName={branchName} />
-        <DatasetBuildButton
-          datasetRef={datasetRef}
-          lineage={lineage}
-          onBuildComplete={onBuildComplete}
-        />
+        </>
+      )}
+      <div className="ml-auto flex items-center gap-1.5">
+        <button
+          className="rounded p-1.5 hover:bg-secondary"
+          type="button"
+          aria-label="데이터셋 새로고침"
+          disabled={explorer.isRefreshing}
+          onClick={() => void explorer.reload()}
+        >
+          <RefreshCw
+            className={
+              explorer.isRefreshing ? "size-3.5 animate-spin" : "size-3.5"
+            }
+          />
+        </button>
         <Button size="sm" variant="outline" asChild>
-          <Link to={lineageHref}>
+          <Link
+            to={
+              "/lineage?" +
+              new URLSearchParams({
+                ref: datasetRef,
+                ...(version ? { versionId: version.id } : {}),
+              })
+            }
+          >
             <GitBranch />
-            리니지 보기
+            Data Lineage
           </Link>
         </Button>
+        {!historical && (
+          <DatasetBuildButton
+            datasetRef={datasetRef}
+            lineage={explorer.lineage}
+            onBuildComplete={() => {
+              onSelectVersion("");
+              void explorer.reload();
+            }}
+          />
+        )}
       </div>
-    </div>
-  );
-}
-
-/** 브랜치 셀렉터 — 현재 main 고정이라 표시 전용 (Blueprint select 문법). */
-function BranchSelector({ branchName }: { branchName: string }) {
-  return (
-    <div
-      aria-label="브랜치"
-      title="브랜치 (main 고정)"
-      className="flex h-8 cursor-default items-center gap-1.5 rounded-md border bg-background px-2.5 text-xs font-medium"
-    >
-      <GitBranch className="size-3.5 text-muted-foreground" />
-      <span className="font-mono">{branchName}</span>
-      <ChevronDown className="size-3 text-muted-foreground" />
     </div>
   );
 }

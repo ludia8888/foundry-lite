@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from foundry_lite.application.ports.ontology_definitions import OntologyJsonObject
 
@@ -262,6 +262,32 @@ class ActionBatchTarget:
 
     object_id: str
     expected_object_version: int
+    params: Mapping[str, object] | None = None
+
+
+@dataclass(frozen=True)
+class ActionBatchSelection:
+    """Versioned targets with shared parameters or a complete parameter set per row."""
+
+    action_api_name: str
+    object_type: str
+    targets: Sequence[Mapping[str, object]]
+    params: Mapping[str, object]
+
+
+class ActionBatchCheck(TypedDict):
+    objectId: str
+    expectedObjectVersion: int
+    code: str | None
+
+
+class ActionBatchPreview(TypedDict):
+    objectType: str
+    ontologyVersionId: str
+    result: Literal["VALID", "INVALID"]
+    planHash: str | None
+    changedProperties: list[str]
+    targets: list[ActionBatchCheck]
 
 
 @dataclass(frozen=True)
@@ -274,6 +300,14 @@ class ActionBatchApplyCommand:
     params: dict[str, object]
     idempotency_key: str
     request_fingerprint: str
+    expected_plan_hash: str | None = None
+
+    @property
+    def has_row_inputs(self) -> bool:
+        return bool(self.targets) and self.targets[0].params is not None
+
+    def values_for(self, target: ActionBatchTarget) -> Mapping[str, object]:
+        return self.params if target.params is None else target.params
 
 
 @dataclass(frozen=True)

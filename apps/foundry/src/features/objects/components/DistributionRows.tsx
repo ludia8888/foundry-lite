@@ -1,41 +1,72 @@
-import { DIST_BAR_COLOR } from "../lib/explorer-model";
+import { DIST_BAR_COLOR, formatPropertyValue } from "../lib/explorer-model";
+import { scaleFor, type Series, type ChartSlice } from "../lib/chart-series";
 
-export type DistributionRow = {
-  label: string;
-  display: string;
-  value: number;
-};
+export interface ChartValuesProps {
+  series: Series[];
+  color?: string;
+  property: string;
+  onSelect: (part: ChartSlice, side: number) => void;
+}
 
-/** 분포 행 리스트: 값 좌측 + 카운트 + 파란 막대 우측 정렬 (레퍼런스 dist 카드 문법). */
-export function DistributionRows({ rows }: { rows: DistributionRow[] }) {
-  const maxValue = rows.reduce((max, row) => Math.max(max, row.value), 0);
+export function DistributionRows({
+  series,
+  color,
+  property,
+  onSelect,
+}: ChartValuesProps) {
+  const { low, range } = scaleFor(series);
+  const colors = color ? [DIST_BAR_COLOR, color] : [DIST_BAR_COLOR];
   return (
-    <div className="space-y-1 px-4 py-3">
-      {rows.map((row) => {
-        const ratio = maxValue > 0 ? row.value / maxValue : 0;
-        return (
-          <div
-            key={row.label}
-            className="grid grid-cols-[minmax(0,1fr)_auto_6rem] items-center gap-3 py-1.5"
-          >
-            <span className="truncate text-[13px] text-[#383e47]">
-              {row.label}
-            </span>
-            <span className="text-right text-[13px] tabular-nums text-[#5c7080]">
-              {row.display}
-            </span>
-            <span className="flex items-center">
-              <span
-                className="h-2.5 rounded-[3px]"
-                style={{
-                  width: `${Math.max(ratio * 100, 6)}%`,
-                  backgroundColor: DIST_BAR_COLOR,
-                }}
-              />
-            </span>
+    <div className="min-h-36 max-h-[320px] overflow-auto px-4 py-2">
+      {series.map((group) => (
+        <div
+          key={group.key}
+          className="grid grid-cols-[minmax(5rem,32%)_1fr] items-center gap-2 border-b border-[#eef1f4] py-2 text-xs last:border-none"
+        >
+          <span className="truncate text-[#383e47]" title={group.label}>
+            {group.label}
+          </span>
+          <div>
+            {colors.map((fill, side) => {
+              const part = group.values[side][0];
+              const value = part?.value ?? 0;
+              return (
+                <button
+                  type="button"
+                  key={side}
+                  aria-label={`${property} ${group.label} ${side ? "비교" : "기준"} ${part ? formatPropertyValue(value) : "없음"}`}
+                  disabled={!part || part.raw == null}
+                  onClick={() => onSelect(part, side)}
+                  className="flex w-full items-center gap-2 rounded-sm py-0.5 hover:bg-[#edf4fa] disabled:cursor-default"
+                >
+                  <span className="relative h-3.5 flex-1 bg-[#f4f6f8]">
+                    <span
+                      className="absolute inset-y-0 rounded-[1px]"
+                      style={{
+                        background: fill,
+                        left: `${((Math.min(0, value) - low) / range) * 100}%`,
+                        width: `${(Math.abs(value) / range) * 100}%`,
+                      }}
+                    />
+                    {low < 0 && (
+                      <span
+                        className="absolute inset-y-0 border-l border-slate-400"
+                        style={{ left: `${(-low / range) * 100}%` }}
+                      />
+                    )}
+                  </span>
+                  <span
+                    className="min-w-9 text-right text-xs font-medium tabular-nums"
+                    style={{ color: fill }}
+                  >
+                    {part ? formatPropertyValue(value) : "—"}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        );
-      })}
+        </div>
+      ))}
     </div>
   );
 }

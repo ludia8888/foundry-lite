@@ -166,6 +166,28 @@ class ResourceCatalogRepository(Protocol):
         self, *, transaction: TransactionContext, tenant_id: str, project_id: str
     ) -> list[ProjectGrantRow]: ...
 
+    def lock_source(
+        self, *, transaction: TransactionContext, tenant_id: str, source_surface: str, source_ref: str
+    ) -> None: ...
+
+    def lock_project(self, *, transaction: TransactionContext, tenant_id: str, project_id: str) -> None: ...
+
+    def update_project(
+        self, *, transaction: TransactionContext, tenant_id: str, project_id: str, values: Mapping[str, object]
+    ) -> ProjectRow | None: ...
+
+    def delete_project_grant(
+        self, *, transaction: TransactionContext, tenant_id: str, project_id: str, grant_id: str
+    ) -> bool: ...
+
+    def list_member_grants(
+        self, *, transaction: TransactionContext, tenant_id: str, actor_user_id: str, roles: Sequence[str]
+    ) -> list[ProjectGrantRow]: ...
+
+    def list_project_tree(
+        self, *, transaction: TransactionContext, tenant_id: str, project_ids: Sequence[str], include_trashed: bool
+    ) -> list[ProjectFolderRow]: ...
+
     def insert_folder(self, *, transaction: TransactionContext, record: ProjectFolderRecord) -> ProjectFolderRow: ...
 
     def folder_by_id(
@@ -229,6 +251,15 @@ class ResourceCatalogRepository(Protocol):
         response_payload: ResourceJson,
         now: str,
     ) -> None: ...
+
+    def update_idempotency_response(
+        self,
+        *,
+        transaction: TransactionContext,
+        record: ResourceIdempotencyRow,
+        response_payload: ResourceJson,
+        now: str,
+    ) -> bool: ...
 
     def existing_resource_candidates(
         self, *, transaction: TransactionContext, tenant_id: str

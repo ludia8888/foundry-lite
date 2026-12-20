@@ -167,9 +167,8 @@ class PipelineNodeExecutionEvidence:
         transform_plan: TransformRunPlan,
     ) -> list[JsonObject]:
         artifacts: list[JsonObject] = []
-        for dataset_ref, version_id in sorted(transform_plan.input_versions.items()):
-            artifact = self._resolved_input_artifact(transaction, node_id, dataset_ref, version_id)
-            edge = self._plan.incoming_edge(node_id, artifact["node_id"], artifact["port_id"])
+        for edge, spec, ref, version in self._plan.dataset_inputs(node_id, transform_plan.input_versions):
+            artifact = self._resolved_input_artifact(transaction, node_id, spec, ref, version)
             artifacts.append(input_artifact_ref(artifact, edge))
         return artifacts
 
@@ -177,10 +176,10 @@ class PipelineNodeExecutionEvidence:
         self,
         transaction: TransactionContext,
         node_id: str,
+        spec: JsonObject,
         dataset_ref: str,
         version_id: str,
     ) -> PipelineRunArtifactRow:
-        spec = self._plan.input_artifact_spec(node_id, dataset_ref)
         key = artifact_idempotency_key(self._run_id, spec, version_id)
         existing = self._pipeline_execution_repository.artifact_by_idempotency_key(
             transaction=transaction,

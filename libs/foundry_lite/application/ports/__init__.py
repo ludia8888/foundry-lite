@@ -50,6 +50,8 @@ from foundry_lite.application.ports.backup_artifact_store import (
 from foundry_lite.application.ports.compute_adapter import (
     BoundedParquetRead,
     ComputeAdapter,
+    DatasetExplorationQuery,
+    DatasetExplorationResult,
     InputFilePaths,
     ParquetFieldType,
     PythonTransformPlan,
@@ -239,6 +241,8 @@ from foundry_lite.application.ports.object_set_repository import (
     ObjectSetRecord,
     ObjectSetRepository,
     ObjectSetRow,
+    ObjectSetSummaries,
+    ObjectSetSummary,
 )
 from foundry_lite.application.ports.ontology_repository import (
     ActionMutationDefinition,
@@ -438,6 +442,7 @@ from foundry_lite.application.ports.source_registry_repository import (
     SourceConnectionUpdate,
     SourceRegistryRepository,
 )
+from foundry_lite.application.ports.sql_worksheet_repository import SqlWorksheetRepository
 from foundry_lite.application.ports.stream_adapter import (
     LateDataStatus,
     StreamAdapter,

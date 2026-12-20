@@ -1,3 +1,4 @@
+import { activeIdFor } from "../../lib/table-selection";
 import type { GenericObject } from "@foundry-lite/sdk";
 import { ChevronLeft, ChevronRight, Route, TableProperties } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -46,10 +47,10 @@ export function KanbanWidget(props: WidgetRuntimeProps) {
                 <button
                   key={object.objectId}
                   type="button"
-                  onClick={() => dispatch({ type: "selectObject", objectId: object.objectId })}
+                  onClick={() => dispatch({ type: "selectObject", objectType: object.objectType, objectId: object.objectId })}
                   className={cn(
                     "w-full rounded-lg border bg-white p-3 text-left shadow-[0_1px_2px_rgba(15,23,42,.05)] transition hover:-translate-y-px hover:border-[var(--workshop-accent)]",
-                    state.selectedObjectId === object.objectId ? "border-[var(--workshop-accent)] ring-2 ring-[var(--workshop-accent-soft)]" : "border-[var(--workshop-line)]",
+                    activeIdFor(state,objectApiName) === object.objectId ? "border-[var(--workshop-accent)] ring-2 ring-[var(--workshop-accent-soft)]" : "border-[var(--workshop-line)]",
                   )}
                 >
                   <strong className="block truncate text-[13px] text-[var(--workshop-ink)]">{businessObjectTitle(object, objectView, definition.presentation)}</strong>
@@ -137,7 +138,7 @@ export function CalendarWidget(props: WidgetRuntimeProps) {
                 <div className="text-[10px] font-semibold">{day.getDate()}</div>
                 <div className="mt-1 space-y-1">
                   {items.slice(0, 3).map((item) => (
-                    <button key={item.object.objectId} type="button" onClick={() => dispatch({ type: "selectObject", objectId: item.object.objectId })} className="block w-full truncate rounded bg-[var(--workshop-accent-soft)] px-1.5 py-1 text-left text-[9px] font-medium text-[var(--workshop-accent)] hover:ring-1 hover:ring-[var(--workshop-accent)]">
+                    <button key={item.object.objectId} type="button" onClick={() => dispatch({ type: "selectObject", objectType: item.object.objectType, objectId: item.object.objectId })} className="block w-full truncate rounded bg-[var(--workshop-accent-soft)] px-1.5 py-1 text-left text-[9px] font-medium text-[var(--workshop-accent)] hover:ring-1 hover:ring-[var(--workshop-accent)]">
                       {businessObjectTitle(item.object, objectView, definition.presentation)}
                     </button>
                   ))}
@@ -166,7 +167,7 @@ function CalendarControls({ month, onChange }: { month: Date; onChange: (value: 
 export function PivotTableWidget(props: WidgetRuntimeProps) {
   const { widget } = props;
   const objectApiName = widget.config.objectApiName ?? null;
-  const { objects, isTruncated } = useWidgetObjects(objectApiName, widget.config.variableFilters);
+  const { objects, isTruncated } = useWidgetObjects(objectApiName, widget.config.variableFilters, widget.id);
   const groupBy = widget.config.groupByProperty;
   const objectView = objectViewFor(props, objectApiName);
   const definition = useWorkshopRuntimeDefinition();
@@ -180,8 +181,8 @@ export function PivotTableWidget(props: WidgetRuntimeProps) {
   return (
     <WidgetFrame title={widget.config.title || "교차 분석표"} subtitle={`${metricLabel(metric)}${isTruncated ? " · 상한 표본" : ""}`} actions={<TableProperties className="size-4 text-[var(--workshop-accent)]" />} bodyClassName="overflow-auto">
       <table className="w-full min-w-[520px] border-collapse text-[11px]">
-        <thead><tr className="bg-[var(--workshop-subtle)] text-[#657386]"><th className="sticky left-0 bg-[var(--workshop-subtle)] px-3 py-2 text-left">{businessPropertyName(objectApiName, groupBy, objectView, definition.presentation)}</th>{data.series.map((series) => <th key={series} className="px-3 py-2 text-right">{series}</th>)}<th className="px-3 py-2 text-right">합계</th></tr></thead>
-        <tbody>{data.categories.map((category, rowIndex) => <tr key={category} className="border-t border-[var(--workshop-line)]"><th className="sticky left-0 bg-white px-3 py-2 text-left font-medium text-[var(--workshop-ink)]">{category}</th>{data.matrix[rowIndex].map((value, columnIndex) => <td key={`${category}-${data.series[columnIndex]}`} className="px-3 py-2 text-right tabular-nums text-[#465468]">{formatMetricValue(value)}</td>)}<td className="px-3 py-2 text-right font-semibold tabular-nums text-[var(--workshop-ink)]">{formatMetricValue(data.categoryTotals[rowIndex])}</td></tr>)}</tbody>
+        <thead><tr className="bg-[var(--workshop-subtle)] text-[#657386]"><th className="sticky left-0 bg-[var(--workshop-subtle)] px-3 py-2 text-left">{businessPropertyName(objectApiName, groupBy, objectView, definition.presentation)}</th>{data.series.map((series) => <th key={series} className="px-3 py-2 text-right">{series}</th>)}<th className="px-3 py-2 text-right">{metric === "sum" || metric === "count" ? "합계" : metricLabel(metric)}</th></tr></thead>
+        <tbody>{data.categories.map((category, rowIndex) => <tr key={data.categoryKeys[rowIndex]} className="border-t border-[var(--workshop-line)]"><th className="sticky left-0 bg-white px-3 py-2 text-left font-medium text-[var(--workshop-ink)]">{category}</th>{data.matrix[rowIndex].map((value, columnIndex) => <td key={data.seriesKeys[columnIndex]} className="px-3 py-2 text-right tabular-nums text-[#465468]">{data.present[rowIndex][columnIndex] ? formatMetricValue(value) : "—"}</td>)}<td className="px-3 py-2 text-right font-semibold tabular-nums text-[var(--workshop-ink)]">{formatMetricValue(data.categoryTotals[rowIndex])}</td></tr>)}</tbody>
       </table>
     </WidgetFrame>
   );

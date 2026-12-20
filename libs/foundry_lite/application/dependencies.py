@@ -118,10 +118,13 @@ from foundry_lite.application.ports import (
     RuntimeRepository,
 )
 from foundry_lite.application.ports.backup_artifact_store import BackupArtifactStore
+from foundry_lite.application.ports.code_repository import CodeRepository
 from foundry_lite.application.ports.connector_adapter import ConnectorAdapter
 from foundry_lite.application.ports.connector_registry_repository import ConnectorRegistryRepository
 from foundry_lite.application.ports.erasure_repository import ErasureRepository
+from foundry_lite.application.ports.exploration_repository import ExplorationRepository
 from foundry_lite.application.ports.insight_review_repository import InsightReviewRepository
+from foundry_lite.application.ports.ontology_discovery_repository import OntologyDiscoveryRepository
 from foundry_lite.application.ports.pipeline_dag_orchestrator import (
     PipelineDagOrchestrator,
     UnavailablePipelineDagOrchestrator,
@@ -130,9 +133,12 @@ from foundry_lite.application.ports.source_database_adapter import SourceDatabas
 from foundry_lite.application.ports.source_management_repository import SourceManagementRepository
 from foundry_lite.application.ports.source_registry_repository import SourceRegistryRepository
 from foundry_lite.application.ports.source_stream_adapter import SourceStreamAdapter
+from foundry_lite.application.ports.sql_worksheet_repository import SqlWorksheetRepository
 from foundry_lite.application.ports.stream_adapter import StreamAdapter
 from foundry_lite.application.ports.virtual_table import VirtualTableReader, VirtualTableRepository
 from foundry_lite.application.ports.workflow_adapter import WorkflowAdapter
+from foundry_lite.application.ports.workshop_repository import WorkshopRepository
+from foundry_lite.application.ports.workspace_navigation_repository import WorkspaceNavigationRepository
 from foundry_lite.application.runtime_profile import RuntimeProfile
 
 
@@ -164,6 +170,12 @@ class CoreDependencies(ActionDependencyAccessors, DataDependencyAccessors, Gover
     pipeline_repository: PipelineRepository
     pipeline_execution_repository: PipelineExecutionRepository
     transform_repository: TransformRepository
+    code_repository: CodeRepository
+    ontology_discovery_repository: OntologyDiscoveryRepository
+    exploration_repository: ExplorationRepository
+    workshop_repository: WorkshopRepository
+    workspace_navigation_repository: WorkspaceNavigationRepository
+    sql_worksheet_repository: SqlWorksheetRepository
     resource_catalog_repository: ResourceCatalogRepository
     materialization_repository: MaterializationRepository
     dataset_quality_repository: DatasetQualityRepository

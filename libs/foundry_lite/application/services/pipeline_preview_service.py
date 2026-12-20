@@ -106,7 +106,7 @@ class PipelinePreviewService(CoreService):
         self._require_write_open(ctx, branch_id)
         branch = require_pipeline_preview_branch(self.engine, self.pipeline_repository, ctx, branch_id)
         pipeline_id = str(branch["pipeline_id"])
-        _require_valid_preview_graph(graph)
+        _require_valid_preview_graph(graph, target_node_id)
         normalized_limits = normalize_preview_limits(limits)
         request_fingerprint = _preview_request_fingerprint(graph, target_node_id, normalized_limits)
         record = _preview_record(

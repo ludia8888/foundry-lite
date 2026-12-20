@@ -180,3 +180,79 @@ def test_create_all_bootstrap_stamps_head_and_stays_migration_compatible(tmp_pat
 
     # Must not raise "table already exists"; the DB is already at head.
     _upgrade_fresh_db(database_url)
+
+
+def test_dev_startup_does_not_preempt_pending_migrations(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'pending.db'}"
+    config = _migration_config(url)
+    command.upgrade(config, "b8d632ea045c")
+    engine = create_engine(url)
+    with pytest.raises(RuntimeError, match="Run Alembic migrations"):
+        db.create_database(engine)
+    assert not inspect(engine).has_table("ontology_type_groups")
+    command.upgrade(config, "head")
+    db.create_database(engine)
+    assert inspect(engine).has_table("ontology_type_groups")
+
+
+def test_exploration_upgrade_preserves_the_existing_discovery_workspace(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'saved-views.db'}"
+    config = _migration_config(url)
+    command.upgrade(config, "c9e743fb156d")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        names = set(inspect(conn).get_table_names())
+        assert "ontology_type_groups" in names and "explorations" not in names
+    with pytest.raises(RuntimeError, match="Run Alembic migrations"):
+        db.create_database(engine)
+    command.upgrade(config, "d8c549a82fe1")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "d8c549a82fe1"
+        assert set(inspect(conn).get_table_names()) - names == {
+            "explorations",
+            "exploration_versions",
+            "exploration_favorites",
+        }
+        assert conn.scalar(text("SELECT COUNT(*) FROM explorations")) == 0
+        names = set(inspect(conn).get_table_names())
+    with pytest.raises(RuntimeError, match="Run Alembic migrations"):
+        db.create_database(engine)
+    command.upgrade(config, "ea18bf729c63")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "ea18bf729c63"
+        assert set(inspect(conn).get_table_names()) - names == {"workshop_modules", "workshop_versions"}
+        assert conn.scalar(text("SELECT COUNT(*) FROM workshop_versions")) == 0
+        names = set(inspect(conn).get_table_names())
+    with pytest.raises(RuntimeError, match="Run Alembic migrations"):
+        db.create_database(engine)
+    command.upgrade(config, "7ab1936f4e21")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "7ab1936f4e21"
+        assert set(inspect(conn).get_table_names()) - names == {"workspace_navigation"}
+        assert conn.scalar(text("SELECT COUNT(*) FROM workspace_navigation")) == 0
+    db.create_database(engine)
+
+
+def test_discovery_upgrade_recognizes_matching_dev_bootstrap(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'local-discovery.db'}"
+    config = _migration_config(url)
+    command.upgrade(config, "b8d632ea045c")
+    engine = create_engine(url)
+    db.metadata.create_all(engine)  # Reproduce a development reload before the upgrade.
+    command.upgrade(config, "c9e743fb156d")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "c9e743fb156d"
+
+
+def test_discovery_upgrade_refuses_to_adopt_incompatible_local_table(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'local-drift.db'}"
+    config = _migration_config(url)
+    command.upgrade(config, "b8d632ea045c")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE ontology_type_groups (id VARCHAR PRIMARY KEY)"))
+    with pytest.raises(RuntimeError, match="Unexpected existing SQLite schema for ontology_type_groups"):
+        command.upgrade(config, "c9e743fb156d")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "b8d632ea045c"
+        assert [col["name"] for col in inspect(conn).get_columns("ontology_type_groups")] == ["id"]

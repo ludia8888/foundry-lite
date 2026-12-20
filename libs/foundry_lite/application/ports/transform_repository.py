@@ -134,8 +134,20 @@ class TransformRepository(Protocol):
         """Return a transform row by id, or None."""
         ...
 
-    def list_transforms(self, *, transaction: TransactionContext, tenant_id: str) -> list[TransformRow]:
-        """Return all transform definitions visible to a tenant."""
+    def list_transforms(
+        self, *, transaction: TransactionContext, tenant_id: str, api_names: list[str] | None = None
+    ) -> list[TransformRow]:
+        """Read a tenant's definitions, optionally limited to the requested API names."""
+        ...
+
+    def recent_transform_runs(
+        self, *, transaction: TransactionContext, tenant_id: str, transform_id: str, limit: int
+    ) -> list[TransformRunRow]:
+        """Bounded history for a single tenant and definition, newest first."""
+        ...
+
+    def lock_transform_definition(self, *, transaction: TransactionContext, tenant_id: str, api_name: str) -> None:
+        """Serialize definition writes for this tenant and name until transaction end."""
         ...
 
     def transform_run_by_id(

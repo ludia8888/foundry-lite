@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { activeIdFor } from "../../lib/table-selection";
 import type { GenericObject } from "@foundry-lite/sdk";
 import type { FoundryLiteOntologyObjectView } from "@foundry-lite/sdk/react";
 
@@ -61,6 +63,7 @@ export function MetricCardWidget(props: WidgetRuntimeProps) {
   const { objects, isTruncated } = useWidgetObjects(
     objectApiName,
     widget.config.variableFilters,
+    widget.id,
   );
 
   if (!objectApiName) return MISSING_OBJECT;
@@ -190,6 +193,14 @@ const CHART_TYPE_LABELS: Record<string, string> = {
 /** Chart XY: group-by(카테고리) × series(누적) 교차 집계를 축·범례와 함께 렌더. */
 export function BarChartWidget(props: WidgetRuntimeProps) {
   const { widget } = props;
+  const dispatch = useRuntimeDispatch();
+  const selection = useRuntimeState().chartFilters.get(widget.id);
+  const options = widget.config.chartOptions;
+  const targets = options?.filterWidgetIds ?? [];
+  useEffect(() => {
+    const sourceId = widget.id;
+    return () => dispatch({ type: "clearChart", sourceId });
+  }, [dispatch, widget.id, options, widget.config.groupByProperty, widget.config.seriesProperty, widget.config.objectApiName]);
   const objectApiName = widget.config.objectApiName ?? null;
   const { objects, isTruncated } = useWidgetObjects(
     objectApiName,
@@ -233,9 +244,17 @@ export function BarChartWidget(props: WidgetRuntimeProps) {
     metric,
     widget.config.metricProperty,
   );
-  const data = /status|state|priority|severity/i.test(groupBy)
-    ? { ...rawData, categories: rawData.categories.map((category) => businessStatus(category, definition.presentation).label) }
-    : rawData;
+  const localized = (property: string | null, labels: string[]) => {
+    if (!property || !/status|state|priority|severity/i.test(property)) return labels;
+    const visible = labels.map((label) => businessStatus(label, definition.presentation).label);
+    return visible.map((value, i) => visible.indexOf(value) === visible.lastIndexOf(value)
+      ? value : value + " (" + labels[i] + ")");
+  };
+  const data = {
+    ...rawData,
+    categories: localized(groupBy, rawData.categories),
+    series: localized(seriesProperty, rawData.series),
+  };
   const xLabel = businessPropertyName(
     objectApiName,
     groupBy,
@@ -253,6 +272,15 @@ export function BarChartWidget(props: WidgetRuntimeProps) {
       <ChartXY
         data={data}
         chartType={chartType}
+        options={options}
+        additive={metric === "sum" || metric === "count"}
+        selected={selection?.keys}
+        onToggle={targets.length ? (key) => dispatch({
+          type: "toggleChart",
+          filter: { sourceId: widget.id, objectApiName, groupBy, series: seriesProperty, targets },
+          key,
+        }) : undefined}
+        onClear={() => dispatch({ type: "clearChart", sourceId: widget.id })}
         xLabel={xLabel}
         yLabel={yLabel}
       />
@@ -267,6 +295,7 @@ export function PieChartWidget(props: WidgetRuntimeProps) {
   const { objects, isTruncated } = useWidgetObjects(
     objectApiName,
     widget.config.variableFilters,
+    widget.id,
   );
   const definition = useWorkshopRuntimeDefinition();
   const objectView = objectViewFor(props, objectApiName);
@@ -374,9 +403,9 @@ export function TimelineWidget(props: WidgetRuntimeProps) {
             object={object}
             objectView={objectView}
             dateProp={dateProp}
-            isSelected={state.selectedObjectId === object.objectId}
+            isSelected={activeIdFor(state,objectApiName) === object.objectId}
             onSelect={() =>
-              dispatch({ type: "selectObject", objectId: object.objectId })
+              dispatch({ type: "selectObject", objectType: object.objectType, objectId: object.objectId })
             }
           />
         ))}

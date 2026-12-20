@@ -108,6 +108,31 @@ class FakeObjectReadRepository:
         ]
         return sorted(rows, key=lambda row: row["object_id"])
 
+    def query_active_object_ids(
+        self,
+        *,
+        transaction: Any,
+        tenant_id: str,
+        object_type_api_name: str,
+        filter_ast: Mapping[str, object] | None,
+        selected_ids: Sequence[str] | None,
+        limit: int,
+        object_type_id: str | None = None,
+        property_object_type_id: str | None = None,
+    ) -> list[str]:
+        rows = self.active_object_rows(
+            transaction=transaction,
+            tenant_id=tenant_id,
+            object_type_api_name=object_type_api_name,
+            object_type_id=object_type_id,
+        )
+        types = self._property_data_types(object_type_api_name, property_object_type_id or object_type_id)
+        if selected_ids is not None:
+            rows = [row for row in rows if row["object_id"] in selected_ids]
+        if filter_ast:
+            rows = [row for row in rows if _matches_typed_filter(row["properties"], filter_ast, types)]
+        return [row["object_id"] for row in rows][:limit]
+
     def query_active_object_rows(
         self,
         *,
@@ -164,6 +189,30 @@ class FakeObjectReadRepository:
             rows = [row for row in rows if _matches_typed_filter(row["properties"], filter_ast, property_data_types)]
         groups = _fake_aggregated_groups(rows, group_by, metrics, property_data_types)
         return groups[:group_limit]
+
+    def active_relation_pairs(
+        self,
+        *,
+        transaction: Any,
+        tenant_id: str,
+        link_type_id: str,
+        from_ids: Sequence[str],
+        to_ids: Sequence[str],
+        limit: int,
+    ) -> list[tuple[str, str]]:
+        del transaction
+        sources, targets = set(from_ids), set(to_ids)
+        pairs = [
+            (row["from_object_id"], row["to_object_id"])
+            for row in self.object_links
+            if row["tenant_id"] == tenant_id
+            and row["link_type_id"] == link_type_id
+            and row["is_active"]
+            and not row["deleted"]
+            and row["from_object_id"] in sources
+            and row["to_object_id"] in targets
+        ]
+        return sorted(pairs)[:limit]
 
     def active_links_from(
         self,
@@ -806,6 +855,32 @@ def test_object_read_repository_contract_scopes_property_types_to_active_object_
     assert [row["object_id"] for row in rows] == ["O-10"]
 
 
+def test_object_read_repository_contract_projects_matching_identifiers_before_limit(
+    harness: ObjectReadHarness,
+) -> None:
+    harness.add_property_type(row_id="pt_amount", api_name="amount", data_type="float")
+    for index in range(5):
+        harness.add_object(row_id=f"oid_{index}", object_id=f"O-{index}", properties={"amount": index + 1.0})
+    harness.add_object(row_id="oid_deleted", object_id="O-D", properties={"amount": 8.0}, deleted=True)
+    harness.add_object(row_id="oid_other", object_id="O-X", properties={"amount": 9.0}, tenant_id="other")
+    with harness.transaction() as transaction:
+
+        def read(members: list[str] | None, limit: int) -> list[str]:
+            return harness.repository.query_active_object_ids(
+                transaction=transaction,
+                tenant_id="tenant-demo",
+                object_type_api_name="Order",
+                filter_ast={"property": "amount", "op": "gte", "value": 3.0},
+                selected_ids=members,
+                limit=limit,
+            )
+
+        assert read(None, 2) == ["O-2", "O-3"]
+        assert read(["O-4", "O-1", "O-D", "O-X"], 10) == ["O-4"]
+        assert read([], 10) == []
+        assert read(None, 10) == ["O-2", "O-3", "O-4"]
+
+
 def test_object_read_repository_contract_queries_active_rows_with_db_keyset_page(
     harness: ObjectReadHarness,
 ) -> None:
@@ -1338,6 +1413,35 @@ def test_object_read_repository_contract_timestamp_cursor_preserves_microseconds
         )
 
     assert [row["object_id"] for row in rows] == ["O-2us"]
+
+
+def test_relation_pairs_require_both_visible_endpoints_and_an_exact_link_and_tenant(
+    harness: ObjectReadHarness,
+) -> None:
+    harness.add_link(row_id="last", from_object_id="O-2", to_object_id="C-2")
+    harness.add_link(row_id="first")
+    harness.add_link(row_id="cross", tenant_id="tenant-elsewhere", to_object_id="C-2")
+    harness.add_link(row_id="stale", link_type_id="lt_previous", to_object_id="C-2")
+    harness.add_link(row_id="hidden-parent", from_object_id="O-3")
+    harness.add_link(row_id="hidden-child", to_object_id="C-3")
+    harness.add_link(row_id="shadow", is_active=False, index_version="shadow", to_object_id="C-2")
+    harness.add_link(row_id="tombstone", deleted=True, from_object_id="O-2")
+
+    def pairs(sources: list[str], targets: list[str], limit: int = 10) -> list[tuple[str, str]]:
+        with harness.transaction() as session:
+            return harness.repository.active_relation_pairs(
+                transaction=session,
+                tenant_id="tenant-demo",
+                link_type_id="lt_order_customer",
+                from_ids=sources,
+                to_ids=targets,
+                limit=limit,
+            )
+
+    left, right = ["O-1", "O-2"], ["C-1", "C-2"]
+    assert pairs(left, right) == [("O-1", "C-1"), ("O-2", "C-2")]
+    assert pairs(left, right, 1) == [("O-1", "C-1")]
+    assert not pairs([], right) and not pairs(left, [])
 
 
 def test_object_read_repository_contract_lists_active_outgoing_links(

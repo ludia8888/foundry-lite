@@ -14,10 +14,12 @@ from foundry_lite.application.ports.resource_catalog_repository import (
     PrincipalType,
     ProjectFolderRow,
     ProjectRole,
+    ProjectRow,
     ResourceCandidate,
     ResourceCatalogRepository,
     ResourceRow,
 )
+from foundry_lite.application.services.resource_browser import require_another_owner
 from foundry_lite.application.services.resource_catalog_payloads import (
     folder_payload,
     grant_payload,
@@ -31,8 +33,14 @@ from foundry_lite.application.services.resource_catalog_records import (
     project_record,
     resource_record,
 )
+from foundry_lite.application.services.resource_catalog_tree import (
+    ProjectTree,
+    public_metadata,
+    require_active,
+    require_standalone,
+)
 from foundry_lite.domain.context import RequestContext
-from foundry_lite.domain.errors import PermissionDenied, ValidationFailed
+from foundry_lite.domain.errors import ConflictDetected, PermissionDenied, ValidationFailed
 
 
 class ResourceCatalogMutationHost(Protocol):
@@ -41,7 +49,7 @@ class ResourceCatalogMutationHost(Protocol):
 
     def _require_project(
         self, conn: TransactionContext, ctx: RequestContext, project_id: str, role: ProjectRole
-    ) -> object: ...
+    ) -> ProjectRow: ...
 
     def _require_parent_folder(
         self, conn: TransactionContext, ctx: RequestContext, project_id: str, folder_id: str | None
@@ -121,6 +129,11 @@ def upsert_grant_mutation(
     key: str,
 ) -> dict[str, object]:
     svc._require_project(conn, ctx, project_id, "owner")
+    if role != "owner":
+        grants = svc.resource_catalog_repository.list_project_grants(
+            transaction=conn, tenant_id=ctx.tenant_id, project_id=project_id
+        )
+        require_another_owner(grants, principal_type, principal_id)
     row = svc.resource_catalog_repository.upsert_project_grant(
         transaction=conn,
         record=grant_record(
@@ -152,7 +165,7 @@ def create_folder_mutation(
             project_id=project_id,
             parent_folder_id=parent_folder_id,
             display_name=display_name,
-            metadata=metadata,
+            metadata=public_metadata(metadata),
             now=now,
         ),
     )
@@ -175,7 +188,9 @@ def move_folder_mutation(
     folder = svc._folder_by_id(conn, ctx, folder_id)
     if folder["project_id"] != project_id:
         raise ValidationFailed("folder does not belong to project", details={"folder_id": folder_id})
-    svc._require_parent_folder(conn, ctx, project_id, parent_folder_id)
+    ProjectTree(svc.resource_catalog_repository, conn, ctx.tenant_id, project_id).require_destination(
+        folder, parent_folder_id
+    )
     row = svc.resource_catalog_repository.update_folder(
         transaction=conn,
         tenant_id=ctx.tenant_id,
@@ -201,10 +216,21 @@ def set_folder_status_mutation(
     folder = svc._folder_by_id(conn, ctx, folder_id)
     if folder["project_id"] != project_id:
         raise ValidationFailed("folder does not belong to project", details={"folder_id": folder_id})
+    if status == "active":
+        svc._require_parent_folder(conn, ctx, project_id, folder["parent_folder_id"])
+    repo = svc.resource_catalog_repository
+    plan = ProjectTree(repo, conn, ctx.tenant_id, project_id).subtree_plan(folder, status, now)
+    for child, changes in plan.folders.items():
+        if repo.update_folder(transaction=conn, tenant_id=ctx.tenant_id, folder_id=child, values=changes) is None:
+            raise ConflictDetected("folder changed during the operation")
+    for item, changes in plan.resources.items():
+        if repo.update_resource(transaction=conn, tenant_id=ctx.tenant_id, resource_id=item, values=changes) is None:
+            raise ConflictDetected("resource changed during the operation")
     row = svc.resource_catalog_repository.update_folder(
         transaction=conn, tenant_id=ctx.tenant_id, folder_id=folder_id, values={"status": status, "updated_at": now}
     )
     payload = _payload("folder", folder_payload(svc._required_folder(row, folder_id)))
+    payload["affected"] = {"folders": len(plan.folders) + 1, "resources": len(plan.resources)}
     _record(svc, conn, ctx, f"project.folder.{status}", "folder", folder_id, status, payload, key, now)
     return payload
 
@@ -221,6 +247,13 @@ def register_resource_mutation(
     svc._require_project(conn, ctx, project_id, "editor")
     folder_id = _optional_text(request.get("folderId"))
     svc._require_parent_folder(conn, ctx, project_id, folder_id)
+    if request["sourceSurface"] == "workshop":
+        svc.resource_catalog_repository.lock_source(
+            transaction=conn, tenant_id=ctx.tenant_id, source_surface="workshop", source_ref=str(request["sourceRef"])
+        )
+        if "workshopVersioned" in _metadata(request.get("metadata")):
+            raise ValidationFailed("Workshop version metadata is reserved")
+    _check_registration(svc, conn, ctx, project_id, request)
     row = svc.resource_catalog_repository.upsert_resource(
         transaction=conn,
         record=resource_record(
@@ -232,13 +265,35 @@ def register_resource_mutation(
             source_surface=str(request["sourceSurface"]),
             source_ref=str(request["sourceRef"]),
             operations_path=_optional_text(request.get("operationsPath")),
-            metadata=_metadata(request.get("metadata")),
+            metadata=public_metadata(_metadata(request.get("metadata"))),
             now=now,
         ),
     )
     payload = _payload("resource", resource_payload(row))
     _record(svc, conn, ctx, "resource.registered", "resource", row["rid"], "register", payload, key, now)
     return payload
+
+
+def _check_registration(
+    svc: ResourceCatalogMutationHost,
+    conn: TransactionContext,
+    ctx: RequestContext,
+    project_id: str,
+    request: Mapping[str, object],
+) -> None:
+    current = svc.resource_catalog_repository.resource_by_source(
+        transaction=conn,
+        tenant_id=ctx.tenant_id,
+        source_surface=str(request["sourceSurface"]),
+        source_ref=str(request["sourceRef"]),
+    )
+    if current is None:
+        return
+    if current["project_id"] != project_id:
+        raise PermissionDenied("use an authorized move to change a resource's project")
+    require_active(current["status"])
+    if current["source_surface"] == "workshop" and current["metadata"].get("workshopVersioned"):
+        raise ConflictDetected("use Workshop versions to change this application")
 
 
 def move_resource_mutation(
@@ -252,8 +307,12 @@ def move_resource_mutation(
     key: str,
 ) -> dict[str, object]:
     before = svc._resource_by_rid(conn, ctx, rid)
-    svc._require_project(conn, ctx, before["project_id"], "editor")
+    crosses_project = before["project_id"] != project_id
+    svc._require_project(conn, ctx, before["project_id"], "owner" if crosses_project else "editor")
+    if crosses_project and before["source_surface"] == "project_reference":
+        raise ValidationFailed("add a separate reference in the destination project")
     svc._require_project(conn, ctx, project_id, "editor")
+    require_active(before["status"])
     svc._require_parent_folder(conn, ctx, project_id, folder_id)
     row = svc.resource_catalog_repository.update_resource(
         transaction=conn,
@@ -277,6 +336,9 @@ def set_resource_status_mutation(
 ) -> dict[str, object]:
     before = svc._resource_by_rid(conn, ctx, rid)
     svc._require_project(conn, ctx, before["project_id"], "editor")
+    require_standalone(before["metadata"])
+    if status == "active":
+        svc._require_parent_folder(conn, ctx, before["project_id"], before["folder_id"])
     row = svc.resource_catalog_repository.update_resource(
         transaction=conn,
         tenant_id=ctx.tenant_id,
@@ -325,6 +387,7 @@ def reconcile_mutation(
     if not ctx.has_role("admin"):
         raise PermissionDenied("admin role is required to reconcile resources", details={"operation": "reconcile"})
     target_project_id = svc._resource_project_id(conn, ctx, project_id, now)
+    svc._require_project(conn, ctx, target_project_id, "owner")
     candidates = svc.resource_catalog_repository.existing_resource_candidates(transaction=conn, tenant_id=ctx.tenant_id)
     rows = [_upsert_candidate(svc, conn, ctx, target_project_id, candidate, now) for candidate in candidates]
     payload: dict[str, object] = {
@@ -343,21 +406,43 @@ def _upsert_candidate(
     candidate: ResourceCandidate,
     now: str,
 ) -> ResourceRow:
+    before = svc.resource_catalog_repository.resource_by_source(
+        transaction=conn,
+        tenant_id=ctx.tenant_id,
+        source_surface=candidate.source_surface,
+        source_ref=candidate.source_ref,
+    )
+    if before and _keep_location(svc, conn, ctx, before, project_id):
+        project_id = before["project_id"]
+    metadata = {**(before["metadata"] if before else {}), **candidate.metadata}
     return svc.resource_catalog_repository.upsert_resource(
         transaction=conn,
         record=resource_record(
             ctx,
             resource_type=candidate.resource_type,
-            display_name=candidate.display_name,
+            display_name=before["display_name"] if before and metadata.get("customName") else candidate.display_name,
             project_id=project_id,
-            folder_id=None,
+            folder_id=before["folder_id"] if before else None,
             source_surface=candidate.source_surface,
             source_ref=candidate.source_ref,
             operations_path=candidate.operations_path,
-            metadata=candidate.metadata,
+            metadata=metadata,
             now=now,
         ),
     )
+
+
+def _keep_location(
+    svc: ResourceCatalogMutationHost, conn: TransactionContext, ctx: RequestContext, row: ResourceRow, target: str
+) -> bool:
+    if row["project_id"] == target or row["folder_id"] or row["status"] != "active":
+        return True
+    if any(k in row["metadata"] for k in ("customName", "isPinned", "description", "tags")):
+        return True
+    source = svc.resource_catalog_repository.project_by_id(
+        transaction=conn, tenant_id=ctx.tenant_id, project_id=row["project_id"]
+    )
+    return source is None or source["metadata"].get("kind") != "personal"
 
 
 def _record(

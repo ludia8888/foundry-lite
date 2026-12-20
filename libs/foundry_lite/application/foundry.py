@@ -13,10 +13,12 @@ from foundry_lite.application.facades import (
     ActionGateway,
     AipWorkspace,
     AuthGateway,
+    CodeRepositories,
     ConnectorWorkspace,
     DatasetWorkspace,
     DeveloperConsole,
     ErasureGateway,
+    Explorations,
     FdeMcpGateway,
     FunctionGateway,
     InsightReviewWorkspace,
@@ -30,9 +32,13 @@ from foundry_lite.application.facades import (
     PipelineWorkspace,
     ResourceWorkspace,
     SourceWorkspace,
+    SqlObjects,
+    SqlWorksheets,
     SupplyChainDemo,
     TransformPipeline,
     VirtualTableGateway,
+    Workshop,
+    WorkspaceNavigation,
     build_governed_release_workspace,
 )
 from foundry_lite.application.foundry_lifecycle import FoundryRuntimeLifecycle
@@ -200,9 +206,19 @@ class FoundryLite:
 
     def _attach_data_facades(self, services: CoreServices) -> None:
         self.datasets = DatasetWorkspace(services.dataset)
-        self.transforms = TransformPipeline(services.transform.entrypoint)
+        self.code = CodeRepositories(
+            services.transform.code.reader, services.transform.code.command, services.transform.code.build
+        )
+        self.transforms = TransformPipeline(
+            services.transform.entrypoint, services.transform.workspace, services.transform.studio
+        )
+        self.sql_objects = SqlObjects(services.sql_objects)
+        self.explorations = Explorations(services.explorations)
+        self.workshop = Workshop(services.workshop)
+        self.workspace_navigation = WorkspaceNavigation(services.workspace_navigation)
+        self.worksheets = SqlWorksheets(services.sql_worksheets)
         self.pipelines = PipelineWorkspace(services.pipelines.entrypoint)
-        self.resources = ResourceWorkspace(services.resources)
+        self.resources = ResourceWorkspace(services.resources, services.quicksearch)
         self.ontology = _ontology_registry(services)
         self.objects = ObjectStore(
             services.object_store,
@@ -278,6 +294,8 @@ class FoundryLite:
             services.workflow,
             services.prompt_artifact,
             services.outbox_publisher,
+            services.dataset_lineage,
+            services.lineage_files,
         )
 
     def _bind_local_workflow_drivers(self, dependencies: CoreDependencies, services: CoreServices) -> None:
@@ -437,6 +455,7 @@ def _ontology_registry(services: CoreServices) -> OntologyRegistry:
         services.ontology.insights,
         services.ontology.proposals,
         services.ontology.branches,
+        services.ontology_discovery,
     )
 
 

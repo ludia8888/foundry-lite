@@ -35,6 +35,7 @@ const INSERTABLE_TYPES: readonly PipelineNodeType[] = [
   "python",
   "join",
   "union",
+  "filter",
   "select_cast",
 ];
 
@@ -135,13 +136,13 @@ function EdgeArtifactPassport({
         passport.producerPin,
         `security=${passport.securityClassification}`,
       ].join("\n")}
-      className="max-w-36 border border-[#AEB6C1] bg-white/95 px-1.5 py-1 text-center shadow-sm"
+      className="max-w-[108px] rounded-sm border border-slate-300 bg-white/95 px-1.5 py-0.5 text-center shadow-sm"
     >
-      <div className="truncate font-mono text-[8px] font-semibold text-[#334155]">
-        {passport.artifactKind}
-      </div>
-      <div className="mt-0.5 truncate font-mono text-[7px] text-[#738091]">
-        {passport.sourcePortId} → {passport.targetPortId}
+      <div className="truncate text-[10px] font-medium text-slate-600">
+        {passport.artifactKind === "dataset_version"
+          ? ({ true: "참", false: "거짓" } as Record<string, string>)[passport.sourcePortId] ??
+            ({ left: "왼쪽 입력", right: "오른쪽 입력" } as Record<string, string>)[passport.targetPortId] ?? "데이터셋"
+          : passport.artifactKind}
       </div>
     </div>
   );

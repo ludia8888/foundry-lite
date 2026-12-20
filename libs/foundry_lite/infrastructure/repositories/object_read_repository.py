@@ -132,6 +132,32 @@ class SqlAlchemyObjectReadRepository:
         )
         return [cast(ObjectRecordRow, dict(row)) for row in rows]
 
+    def query_active_object_ids(
+        self,
+        *,
+        transaction: Any,
+        tenant_id: str,
+        object_type_api_name: str,
+        filter_ast: Mapping[str, object] | None,
+        selected_ids: Sequence[str] | None,
+        limit: int,
+        object_type_id: str | None = None,
+        property_object_type_id: str | None = None,
+    ) -> list[str]:
+        conditions = _active_object_conditions(tenant_id, object_type_api_name, object_type_id)
+        column = db.object_records.c.object_id
+        if selected_ids is not None:
+            conditions.append(column.in_(selected_ids))
+        if filter_ast:
+            version = property_object_type_id or object_type_id
+            types = self._property_data_types(transaction, tenant_id, object_type_api_name, version)
+            derived = self._derived_properties(transaction, tenant_id, object_type_api_name, version)
+            dialect = self.engine.dialect.name
+            _ensure_sqlite_timestamp_function(transaction, dialect)
+            conditions.append(_filter_condition(filter_ast, types, dialect, derived))
+        statement = select(column).where(and_(*conditions)).order_by(column).limit(limit)
+        return list(transaction.execute(statement).scalars())
+
     def query_active_object_rows(
         self,
         *,
@@ -227,6 +253,34 @@ class SqlAlchemyObjectReadRepository:
             query = query.group_by(*key_columns)
         rows = transaction.execute(query).all()
         return [_aggregation_group(tuple(row), group_by, metrics, property_data_types, derived) for row in rows]
+
+    def active_relation_pairs(
+        self,
+        *,
+        transaction: Any,
+        tenant_id: str,
+        link_type_id: str,
+        from_ids: Sequence[str],
+        to_ids: Sequence[str],
+        limit: int,
+    ) -> list[tuple[str, str]]:
+        if not from_ids or not to_ids:
+            return []
+        links = db.object_links.c
+        pairs = (
+            select(links.from_object_id, links.to_object_id)
+            .where(
+                links.tenant_id == tenant_id,
+                links.link_type_id == link_type_id,
+                links.is_active.is_(True),
+                links.deleted.is_(False),
+                links.from_object_id.in_(from_ids),
+                links.to_object_id.in_(to_ids),
+            )
+            .order_by(links.from_object_id, links.to_object_id)
+            .limit(limit)
+        )
+        return [(source, target) for source, target in transaction.execute(pairs)]
 
     def active_links_from(
         self,

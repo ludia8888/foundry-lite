@@ -14,6 +14,7 @@ import { formatTimestamp } from "./dataset-schema";
 interface LineagePanelProps {
   lineage: readonly LineageEdge[];
   datasetRef: string;
+  versionId?: string;
 }
 
 const LINEAGE_COLUMNS: readonly DataTableColumn<LineageEdge>[] = [
@@ -68,8 +69,17 @@ const LINEAGE_COLUMNS: readonly DataTableColumn<LineageEdge>[] = [
 ];
 
 /** 리니지 evidence 테이블 + Data Lineage 화면 이동 링크. */
-export function LineagePanel({ lineage, datasetRef }: LineagePanelProps) {
-  const lineageHref = `/lineage?ref=${encodeURIComponent(datasetRef)}`;
+export function LineagePanel({
+  lineage,
+  datasetRef,
+  versionId,
+}: LineagePanelProps) {
+  const lineageHref =
+    "/lineage?" +
+    new URLSearchParams({
+      ref: datasetRef,
+      ...(versionId ? { versionId } : {}),
+    });
 
   if (lineage.length === 0) {
     return (

@@ -23,6 +23,7 @@ semantics through ``S3ExternalWritebackConfig`` — no new env var.
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from importlib import import_module
@@ -46,6 +47,7 @@ from testcontainers.core.container import DockerContainer
 
 from tests.conftest import prepare_indexed_demo
 
+MINIO_RELEASE = "RELEASE.2025-09-07T16-13-09Z"
 MINIO_ACCESS_KEY = "foundry_lite"
 MINIO_SECRET_KEY = "foundry_lite_password"
 
@@ -57,8 +59,11 @@ class MinioServer:
 
 @pytest.fixture(scope="session")
 def minio_server() -> Iterator[MinioServer]:
+    # The upstream registry may retire a tag. Permit a local build of the
+    # same official release, keeping the live server and both assertions.
+    local_image = os.environ.get("FOUNDRY_LITE_TEST_MINIO_IMAGE")
     container = (
-        DockerContainer("quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z")
+        DockerContainer(local_image or f"quay.io/minio/minio:{MINIO_RELEASE}")
         .with_env("MINIO_ROOT_USER", MINIO_ACCESS_KEY)
         .with_env("MINIO_ROOT_PASSWORD", MINIO_SECRET_KEY)
         .with_command("server /data --address :9000")
@@ -66,6 +71,9 @@ def minio_server() -> Iterator[MinioServer]:
     )
     container.start()
     try:
+        if local_image:
+            version = container.exec(["minio", "--version"])
+            assert version.exit_code == 0 and MINIO_RELEASE.encode() in version.output
         endpoint = f"http://{container.get_container_host_ip()}:{container.get_exposed_port(9000)}"
         _wait_until(lambda: _minio_ready(endpoint))
         yield MinioServer(endpoint_url=endpoint)

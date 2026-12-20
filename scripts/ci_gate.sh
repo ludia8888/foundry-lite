@@ -3,6 +3,13 @@ set -euo pipefail
 
 export PYTHONPATH=".:libs:apps/cli:apps/api:apps/worker"
 
+# Hadoop's Subject.getSubject is unsupported on JDK 24+. Use the same
+# preinstalled Java 17 as the release job for Spark tests on GitHub runners.
+if [[ "${GITHUB_ACTIONS:-}" == "true" && -n "${JAVA_HOME_17_X64:-}" ]]; then
+  export JAVA_HOME="$JAVA_HOME_17_X64"
+  export PATH="$JAVA_HOME/bin:$PATH"
+fi
+
 # Docker Desktop keeps its credential helper inside the application bundle on
 # macOS. The Docker CLI can still reach the daemon when that directory is not
 # on PATH, but the Python Docker SDK fails only when Testcontainers later needs
@@ -223,7 +230,19 @@ run_impact_gate() {
   # Local feedback should answer "did this change break its reachable tests?"
   # without replaying the full coverage, flaky, runtime, and browser lanes.
   # The full suite remains protected by parallel CI lanes and ci:gate:all.
-  uv run pytest tests --tach --no-header -q
+  # Single-branch checkouts can use the same immutable base SHA as the PR gate.
+  # Scope this argument to impact selection only. Static suites must run in full.
+  if [[ -n "${FOUNDRY_LITE_PR_BASE_SHA:-}" ]]; then
+    local impact_base
+    if [[ ! "$FOUNDRY_LITE_PR_BASE_SHA" =~ ^[0-9a-fA-F]{40}$ ]] ||
+      ! impact_base="$(git merge-base "$FOUNDRY_LITE_PR_BASE_SHA" HEAD)"; then
+      echo "ERROR: impact selection requires an available PR base commit with shared history" >&2
+      return 1
+    fi
+    uv run pytest tests --tach --no-header -q --tach-base "$impact_base"
+  else
+    uv run pytest tests --tach --no-header -q
+  fi
 }
 
 run_local_gate() {

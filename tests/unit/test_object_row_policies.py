@@ -15,8 +15,14 @@ from typing import cast
 import pytest
 import yaml
 from foundry_lite.application.foundry import FoundryLite
+from foundry_lite.application.services.exploration_documents import (
+    ExplorationChange,
+    ExplorationInput,
+    ExplorationTarget,
+)
+from foundry_lite.application.services.quicksearch_results import SearchOptions
 from foundry_lite.domain.context import RequestContext, demo_admin_context
-from foundry_lite.domain.errors import NotFound, ValidationFailed
+from foundry_lite.domain.errors import NotFound, PermissionDenied, ValidationFailed
 from foundry_lite.infrastructure.adapters import LocalEmbeddingAdapter
 from foundry_lite.infrastructure.local_runtime import create_local_core_dependencies
 
@@ -103,9 +109,11 @@ def _prepare_row_policy_demo(
     foundry: FoundryLite,
     tmp_path: Path,
     row_policies: list[dict[str, object]] | None = NA_POLICY,
+    *,
+    orders_csv: str = ORDERS_CSV,
 ) -> RequestContext:
     admin = demo_admin_context()
-    (tmp_path / "rp_orders.csv").write_text(ORDERS_CSV, encoding="utf-8")
+    (tmp_path / "rp_orders.csv").write_text(orders_csv, encoding="utf-8")
     (tmp_path / "rp_customers.csv").write_text(CUSTOMERS_CSV, encoding="utf-8")
     foundry.datasets.ensure("clean.rp_orders", ctx=admin, primary_key=["order_id"])
     foundry.datasets.upload_csv("clean.rp_orders", str(tmp_path / "rp_orders.csv"), ctx=admin)
@@ -120,6 +128,25 @@ def _prepare_row_policy_demo(
 def _order_ids(foundry: FoundryLite, ctx: RequestContext, **query: object) -> list[str]:
     result = foundry.objects.query("Order", ctx=ctx, **query)  # type: ignore[arg-type]
     return sorted(item["objectId"] for item in result["items"])
+
+
+def test_search_around_does_not_cross_hidden_intermediate_orders(foundry: FoundryLite, tmp_path: Path) -> None:
+    _prepare_row_policy_demo(foundry, tmp_path)
+    links = ["RpOrderCustomer", "RpOrderCustomer"]
+    hidden = foundry.objects.search_around("Customer", links, ctx=_viewer_ctx(), include_items=False)
+    assert hidden["objectIds"] == []
+    allowed = foundry.objects.search_around("Customer", links, ctx=_ops_ctx(), include_items=False)
+    assert isinstance(allowed["objectIds"], list)
+    assert set(allowed["objectIds"]) == {"C-100", "C-101"}
+
+
+def test_quicksearch_cannot_reveal_hidden_rows(foundry: FoundryLite, tmp_path: Path) -> None:
+    _prepare_row_policy_demo(foundry, tmp_path)
+    options = SearchOptions(query="O-", mode="full")
+    restricted = foundry.resources.quicksearch(options, ctx=_ops_ctx())
+    assert sorted(hit["objectId"] for hit in restricted["items"] if "objectId" in hit) == ["O-1", "O-3"]
+    hidden = foundry.resources.quicksearch(options, ctx=_viewer_ctx())
+    assert not any("objectId" in hit for hit in hidden["items"])
 
 
 def test_query_scopes_rows_to_matching_policy_roles(foundry: FoundryLite, tmp_path: Path) -> None:
@@ -153,10 +180,8 @@ def test_multiple_matching_policies_union_their_filters(foundry: FoundryLite, tm
 def test_keyword_search_respects_row_policies(tmp_path: Path) -> None:
     # Keyword-only deployment: the composed runtime would wire real fastembed,
     # which needs a model download this test must not depend on.
-    dependencies = replace(
-        create_local_core_dependencies(storage_root=tmp_path / "flite"),
-        embedding_model_adapter=LocalEmbeddingAdapter(),
-    )
+    base = create_local_core_dependencies(storage_root=tmp_path / "flite")
+    dependencies = replace(base, aip=replace(base.aip, embedding_model_adapter=LocalEmbeddingAdapter()))
     foundry = FoundryLite(dependencies=dependencies)
     admin = _prepare_row_policy_demo(foundry, tmp_path)
     foundry.objects.rebuild_search("Order", ctx=admin)
@@ -201,7 +226,7 @@ def test_timestamp_row_policy_matches_query_and_single_object_visibility(
     foundry: FoundryLite,
     tmp_path: Path,
 ) -> None:
-    policy = [
+    policy: list[dict[str, object]] = [
         {
             "role": "ops_manager",
             "filter": {
@@ -242,7 +267,9 @@ def test_link_fanout_limit_applies_before_row_policy_filter(
 ) -> None:
     from foundry_lite.application.services.object_store import links as links_module
 
-    eu_policy = [{"role": "ops_manager", "filter": {"property": "region", "op": "eq", "value": "EU"}}]
+    eu_policy: list[dict[str, object]] = [
+        {"role": "ops_manager", "filter": {"property": "region", "op": "eq", "value": "EU"}}
+    ]
     _prepare_row_policy_demo(foundry, tmp_path, row_policies=eu_policy)
     monkeypatch.setattr(links_module, "MAX_LINK_FANOUT", 1)
 
@@ -329,6 +356,88 @@ def test_action_batch_apply_rejects_hidden_target_as_not_found(foundry: FoundryL
     assert foundry.objects.get("Order", "O-1", ctx=admin)["properties"]["status"] == "PENDING"
 
 
+def test_group_review_includes_1000_visible_orders_across_cursors_and_no_hidden_row(
+    foundry: FoundryLite, tmp_path: Path
+) -> None:
+    header = ORDERS_CSV.splitlines()[0] + "\n"
+    rows = "".join(
+        f"R-{i:04d},C-100,{'EU' if i == 500 else 'NA'},PENDING,100,2026-01-01T00:00:00Z\n" for i in range(1001)
+    )
+    _prepare_row_policy_demo(foundry, tmp_path, orders_csv=header + rows)
+    ops = _ops_ctx()
+    first = foundry.objects.query("Order", ctx=ops, limit=500)
+    assert len(first["items"]) == 500 and first["nextCursor"]
+    last = foundry.objects.query("Order", ctx=ops, limit=500, cursor=first["nextCursor"])
+    assert len(last["items"]) == 500 and not last["nextCursor"]
+    targets = [
+        {"object_id": row["objectId"], "expected_object_version": row["objectVersion"]}
+        for row in [*first["items"], *last["items"]]
+    ]
+    plan = foundry.actions.preview_batch(
+        "ApproveRpOrder", object_type="Order", targets=targets, params={"reason": "Visible orders"}, ctx=ops
+    )
+    assert plan["result"] == "VALID" and plan["planHash"]
+    assert [target["objectId"] for target in plan["targets"]] == [f"R-{i:04d}" for i in range(1001) if i != 500]
+    assert foundry.objects.get("Order", "R-1000", ctx=ops)["properties"]["status"] == "PENDING"
+    with pytest.raises(ValidationFailed):
+        foundry.actions.preview_batch(
+            "ApproveRpOrder",
+            object_type="Order",
+            targets=[*targets, {"object_id": "R-0500", "expected_object_version": 1}],
+            params={"reason": "One too many"},
+            ctx=ops,
+        )
+
+
+def test_group_preview_does_not_disclose_hidden_records_and_replay_rechecks_access(
+    foundry: FoundryLite, tmp_path: Path
+) -> None:
+    admin = _prepare_row_policy_demo(foundry, tmp_path)
+    limited = replace(_ops_ctx(), actor_user_id=admin.actor_user_id)
+    target = {
+        "object_id": "O-2",
+        "expected_object_version": foundry.objects.get("Order", "O-2", ctx=admin)["objectVersion"],
+    }
+    params = {"reason": "confirm review"}
+    for object_id in ("O-2", "O-missing"):
+        hidden = foundry.actions.preview_batch(
+            "ApproveRpOrder",
+            object_type="Order",
+            targets=[{**target, "object_id": object_id}],
+            params=params,
+            ctx=limited,
+        )
+        assert hidden["planHash"] is None
+        assert hidden["changedProperties"] == []
+        assert hidden["targets"] == [
+            {"objectId": object_id, "expectedObjectVersion": target["expected_object_version"], "code": "NOT_FOUND"}
+        ]
+    plan = foundry.actions.preview_batch(
+        "ApproveRpOrder", object_type="Order", targets=[target], params=params, ctx=admin
+    )
+    assert plan["planHash"]
+    receipt = foundry.actions.apply_batch(
+        "ApproveRpOrder",
+        object_type="Order",
+        targets=[target],
+        params=params,
+        expected_plan_hash=plan["planHash"],
+        idempotency_key="group-confirm",
+        ctx=admin,
+    )
+    assert receipt["status"] == "succeeded"
+    with pytest.raises(PermissionDenied, match="receipt is no longer available"):
+        foundry.actions.apply_batch(
+            "ApproveRpOrder",
+            object_type="Order",
+            targets=[target],
+            params=params,
+            expected_plan_hash=plan["planHash"],
+            idempotency_key="group-confirm",
+            ctx=limited,
+        )
+
+
 def test_subscription_snapshot_respects_row_policies(foundry: FoundryLite, tmp_path: Path) -> None:
     _prepare_row_policy_demo(foundry, tmp_path)
 
@@ -368,6 +477,90 @@ def test_object_sets_materialize_only_visible_rows(foundry: FoundryLite, tmp_pat
     assert [item["objectId"] for item in ops_static["items"]] == ["O-1"]
     assert ops_dynamic["objectIds"] == ["O-1"]
     assert admin_static["objectIds"] == ["O-1", "O-2"]
+    assert admin_static["definition"] == {"ids": ["O-1", "O-2"]}
+    for ctx, expected in [(_ops_ctx(), ["O-1"]), (_viewer_ctx(), [])]:
+        item = foundry.objects.get_set(static_set["id"], ctx=ctx)
+        assert item["definition"] == {"ids": expected}
+        assert "O-2" not in str(item)
+        summaries = foundry.objects.query_sets(ctx=ctx, object_type_api_name="Order")["items"]
+        snapshot = next(row for row in summaries if row["id"] == static_set["id"])
+        assert snapshot["definition"] == {"ids": expected}
+        assert snapshot["objectIds"] == expected
+        assert "O-2" not in str(snapshot)
+    assert foundry.objects.get_set(static_set["id"], ctx=admin)["definition"] == admin_static["definition"]
+
+
+def test_saved_explorations_scope_each_list_version_without_rewriting_hidden_identifiers(
+    foundry: FoundryLite, tmp_path: Path
+) -> None:
+    admin = _prepare_row_policy_demo(foundry, tmp_path)
+    ops = replace(_ops_ctx(), actor_user_id=admin.actor_user_id)
+    viewer = replace(_viewer_ctx(), actor_user_id=admin.actor_user_id)
+    target = ExplorationTarget("All pending", "list", "Order")
+    source = ExplorationInput(mode="matching", filter_ast={"property": "status", "op": "eq", "value": "PENDING"})
+    saved = foundry.explorations.create_exploration(target, source, ctx=admin, idempotency_key="save")
+
+    def members(actor: RequestContext) -> list[str] | None:
+        opened = foundry.explorations.get_exploration(saved["explorationId"], ctx=actor, version=1)
+        return opened["document"]["objectIds"]
+
+    assert members(ops) == ["O-1"]
+    assert members(viewer) == []
+    assert members(admin) == ["O-1", "O-2"]
+    assert foundry.explorations.create_exploration(target, source, ctx=ops, idempotency_key="save") == saved
+    limited = foundry.explorations.create_exploration(target, source, ctx=ops, idempotency_key="restricted")
+    opened = foundry.explorations.get_exploration(limited["explorationId"], ctx=admin)
+    assert opened["document"]["objectIds"] == ["O-1"]
+    for order in ["O-2", "missing"]:
+        selected = ExplorationInput(mode="selected", object_ids=["O-1", order])
+        with pytest.raises(ValidationFailed, match="unavailable objects") as denied:
+            foundry.explorations.create_exploration(target, selected, ctx=ops, idempotency_key="unavailable")
+        assert order not in str(denied.value.details)
+    assert members(admin) == ["O-1", "O-2"]
+    # An editor whose role changed must not erase a row that the current policy hides.
+    edit = ExplorationInput(mode="selected", object_ids=["O-1"], description="visible selection")
+    change = ExplorationChange(saved["explorationId"], 1, edit)
+    result = foundry.explorations.save_exploration(change, ctx=ops, idempotency_key="adjust")
+    assert foundry.explorations.save_exploration(change, ctx=ops, idempotency_key="adjust") == result
+    assert "O-2" not in str(result)
+    now = foundry.explorations.get_exploration(saved["explorationId"], ctx=admin)
+    assert now["version"] == 2
+    assert now["document"]["objectIds"] == ["O-1", "O-2"]
+    assert foundry.explorations.get_exploration(saved["explorationId"], ctx=ops)["document"]["objectIds"] == ["O-1"]
+
+
+def test_static_lists_cannot_pin_a_hidden_order_or_distinguish_it_from_a_missing_one(
+    foundry: FoundryLite, tmp_path: Path
+) -> None:
+    _prepare_row_policy_demo(foundry, tmp_path)
+    for order in ["O-2", "missing"]:
+        with pytest.raises(ValidationFailed, match="missing objects") as denied:
+            foundry.objects.create_set(
+                "Invalid selection", "Order", set_type="static", object_ids=["O-1", order], ctx=_ops_ctx()
+            )
+        assert denied.value.details == {"objectIds": [order]}
+    assert foundry.objects.query_sets(ctx=_ops_ctx())["items"] == []
+    visible = foundry.objects.create_set("My selection", "Order", set_type="static", object_ids=["O-1"], ctx=_ops_ctx())
+    assert visible["definition"] == {"ids": ["O-1"]}
+
+
+def test_static_list_identifiers_require_the_current_application_read_grant(
+    foundry: FoundryLite, tmp_path: Path
+) -> None:
+    admin = _prepare_row_policy_demo(foundry, tmp_path)
+    shared = foundry.objects.create_set(
+        "Shared selection", "Order", set_type="static", object_ids=["O-1"], access_scope="public", ctx=admin
+    )
+    restricted = replace(_ops_ctx(), application_id="unavailable-app", client_id="inactive-client")
+    with pytest.raises(PermissionDenied):
+        foundry.objects.get_set(shared["id"], ctx=restricted, include_items=False)
+    with pytest.raises(PermissionDenied):
+        foundry.objects.query_sets(ctx=restricted)
+    with pytest.raises(PermissionDenied):
+        foundry.objects.create_set(
+            "Invalid", "Order", set_type="static", object_ids=["O-1"], ctx=restricted, idempotency_key="unauthorized"
+        )
+    assert [x["id"] for x in foundry.objects.query_sets(ctx=admin)["items"]] == [shared["id"]]
 
 
 def test_apply_time_validation_rejects_bad_row_policy_declarations(foundry: FoundryLite, tmp_path: Path) -> None:

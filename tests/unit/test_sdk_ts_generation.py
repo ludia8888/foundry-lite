@@ -208,9 +208,18 @@ def test_sdk_generator_emits_typed_order_and_action_contract() -> None:
     assert "media_derivative_id?: string | null;" in generated
     assert "mediaDerivativeId?: string | null;" in generated
     assert "sourceLocator?: Record<string, unknown> | null;" in generated
+    branch_contract = generated.split("export type PipelineBranch =", 1)[1].split("export type PipelineProposal =", 1)[
+        0
+    ]
+    assert "  name: string;" in branch_contract
+    assert "  status: string;" in branch_contract
     assert "pipelines: {" in generated
     assert "nodeTypes(): Promise<{ schemaVersion: 2; items: PipelineNodeDescriptorPayload[] }>;" in generated
-    assert "updateGraph(branchId: string, payload: PipelineGraphUpdateRequest): Promise<PipelineBranch>;" in generated
+    assert (
+        "updateGraph(branchId: string, payload: PipelineGraphUpdateRequest, "
+        "options: { idempotencyKey: string }): Promise<PipelineBranch>;"
+    ) in generated
+    assert 'requireIdempotencyKey(options?.idempotencyKey, "pipelines.branches.updateGraph")' in generated
     assert "suggestCasts(branchId: string, nodeId: string): Promise<Record<string, unknown>>;" in generated
     assert "create(branchId: string, payload: PipelinePreviewRunCreateRequest" in generated
     assert "options: { idempotencyKey: string }): Promise<PipelinePreviewRun>;" in generated
@@ -252,8 +261,10 @@ def test_sdk_generator_emits_typed_order_and_action_contract() -> None:
     assert "contentUnits(mediaDerivativeId: string, filters?: MediaContentUnitFilters):" in generated
     assert "upload(mediaSetId: string, mediaTransactionId: string, payload: MediaUploadRequest):" in generated
     assert "function mediaUploadFormData(payload: MediaUploadRequest): FormData" in generated
-    assert "registerSql(payload: TransformSqlRegisterRequest): Promise<TransformRow>;" in generated
-    assert "run(apiName: string): Promise<TransformRunResult>;" in generated
+    assert "registerSql(payload: TransformSqlRegisterRequest): Promise<TransformRow & {revision: string}>;" in generated
+    assert "run(apiName: string, expectedRevision?: string): Promise<TransformRunResult>;" in generated
+    assert "getSqlFile(apiName: string, runId?: string): Promise<TransformSqlFile>;" in generated
+    assert "previewSql(payload: TransformSqlPreviewRequest): Promise<TransformSqlPreview>;" in generated
     assert "sdkClient().aip.builder.validate" not in generated
     assert "insights: {" in generated
     assert "export type InsightReviewPayload = {" in generated
@@ -263,6 +274,7 @@ def test_sdk_generator_emits_typed_order_and_action_contract() -> None:
     assert "generic: {" in generated
     assert "links(objectType: string, id: string, linkType: string): Promise<ObjectLinkPayload[]>;" in generated
     assert "objectSets: {" in generated
+    assert 'requireIdempotencyKey(options?.idempotencyKey, "objectSets.create")' in generated
     assert "materializations: {" in generated
     assert "backupRestore: {" in generated
     assert "export class FoundryLiteApiError extends Error" in generated
@@ -444,7 +456,7 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
     assert ts_surface == expected_surface
     assert ts_surface["system"] == ["health"]
     assert ts_surface["datasets"] == {
-        "_self": ["list", "versions", "preview", "inspect", "aggregate"],
+        "_self": ["list", "versions", "preview", "inspect", "aggregate", "explore"],
         "qualityContracts": ["list", "create", "get", "activate"],
         "qualityChecks": ["list", "create", "update"],
         "qualityResults": ["list", "summary"],
@@ -454,15 +466,24 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
         "resources": ["upsert", "test", "startSync"],
     }
     assert ts_surface["resources"] == {
-        "projects": ["list", "create", "get", "listGrants", "upsertGrant"],
+        "projects": ["list", "create", "get", "listGrants", "upsertGrant", "revokeGrant", "editEntry", "addReference"],
         "folders": ["list", "create", "move", "trash", "restore"],
-        "items": ["search", "get", "register", "move", "trash", "restore"],
+        "items": ["search", "quicksearch", "browse", "getReference", "get", "register", "move", "trash", "restore"],
         "favorites": ["set", "delete"],
         "trash": ["list", "restore"],
         "admin": ["reconcile"],
     }
     assert ts_surface["ontology"] == {
-        "_self": ["catalog", "validate", "apply", "rollback"],
+        "_self": [
+            "catalog",
+            "validate",
+            "apply",
+            "rollback",
+            "discover",
+            "saveDiscovery",
+            "createTypeGroup",
+            "updateTypeGroup",
+        ],
         "branches": {
             "_self": ["create", "list", "get", "update", "diff", "rebase", "propose", "abandon"],
             "actionTypes": ["list", "get", "create", "update", "delete"],
@@ -529,7 +550,7 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
             "artifactByDownloadToken",
         ],
     }
-    assert ts_surface["objectSets"] == ["list", "create", "get"]
+    assert ts_surface["objectSets"] == ["list", "create", "get", "searchAround", "summaries"]
     assert ts_surface["actions"] == {
         "_self": [
             "list",
@@ -539,6 +560,8 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
             "apply",
             "plan",
             "dryRun",
+            "previewBatch",
+            "applyBatch",
             "logs",
             "uploadParameter",
         ],
@@ -549,7 +572,42 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
         "ApproveOrder": ["apply", "validate", "plan", "dryRun", "applyBatch", "uploadParameter"],
     }
     assert ts_surface["materializations"] == ["run", "list"]
-    assert ts_surface["transforms"] == ["registerSql", "run", "previewDue", "tick"]
+    assert ts_surface["code"] == [
+        "workspace",
+        "getBranch",
+        "getFile",
+        "getPullRequest",
+        "impact",
+        "build",
+        "getBuild",
+        "compareRows",
+        "exploreOutput",
+        "createBranch",
+        "commit",
+        "check",
+        "tag",
+        "archive",
+        "propose",
+        "review",
+        "merge",
+    ]
+    assert ts_surface["explorations"] == ["list", "get", "create", "save", "favorite"]
+    assert ts_surface["shortcuts"] == ["get", "save"]
+    assert ts_surface["workshop"] == ["get", "save", "publish", "restore", "describe", "configure"]
+    assert ts_surface["worksheets"] == ["list", "get", "create", "save", "updateDraft"]
+    assert ts_surface["transforms"] == [
+        "registerSql",
+        "run",
+        "previewDue",
+        "tick",
+        "getSqlFile",
+        "previewSql",
+        "queryDatasets",
+        "objectSqlCatalog",
+        "queryObjectsSql",
+        "sqlPermissions",
+        "downloadSqlPreview",
+    ]
     assert ts_surface["pipelines"] == {
         "_self": ["deploy", "nodeTypes", "trainedModels"],
         "branches": ["create", "list", "get", "updateGraph", "diff", "rebase", "propose", "abandon"],
@@ -578,7 +636,7 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
         "deadLetterRecords": ["list", "get", "retry", "retryTransform", "bulkRetry", "discard"],
         "icebergMaintenance": ["planReadOnly", "plan", "run"],
         "index": ["replayObjectType", "replayFailedRun", "replayOntologyReindex"],
-        "lineage": ["get"],
+        "lineage": ["get", "graph", "logic", "createFile", "getFile", "updateFile"],
         "observability": ["detect", "detectAndRecord", "listIncidents", "acknowledgeIncident", "resolveIncident"],
         "outbox": ["publishPending"],
         "reconciliation": ["list", "resolve", "approveRecovery"],
@@ -625,7 +683,16 @@ def test_sdk_generator_emits_pending_route_client_methods() -> None:
     surface = json.loads(sdk.render_client_surface_json(sdk.client_surface(ontology)))
 
     # SDK_CLIENT_SURFACE registry carries every new method.
-    assert surface["ontology"]["_self"] == ["catalog", "validate", "apply", "rollback"]
+    assert surface["ontology"]["_self"] == [
+        "catalog",
+        "validate",
+        "apply",
+        "rollback",
+        "discover",
+        "saveDiscovery",
+        "createTypeGroup",
+        "updateTypeGroup",
+    ]
     assert surface["ontology"]["proposals"] == [
         "submit",
         "list",
@@ -642,9 +709,9 @@ def test_sdk_generator_emits_pending_route_client_methods() -> None:
     }
     assert surface["ontology"]["resources"] == ["usage", "dependents"]
     assert surface["resources"] == {
-        "projects": ["list", "create", "get", "listGrants", "upsertGrant"],
+        "projects": ["list", "create", "get", "listGrants", "upsertGrant", "revokeGrant", "editEntry", "addReference"],
         "folders": ["list", "create", "move", "trash", "restore"],
-        "items": ["search", "get", "register", "move", "trash", "restore"],
+        "items": ["search", "quicksearch", "browse", "getReference", "get", "register", "move", "trash", "restore"],
         "favorites": ["set", "delete"],
         "trash": ["list", "restore"],
         "admin": ["reconcile"],
@@ -660,6 +727,8 @@ def test_sdk_generator_emits_pending_route_client_methods() -> None:
             "apply",
             "plan",
             "dryRun",
+            "previewBatch",
+            "applyBatch",
             "logs",
             "uploadParameter",
         ],
@@ -713,6 +782,9 @@ def test_sdk_generator_emits_pending_route_client_methods() -> None:
         "applyBatch(payload: ApproveOrderApplyBatchRequest, options: { idempotencyKey: string })",
         "export type ApproveOrderApplyBatchRequest = {",
         "export type ActionBatchApplyResponse = {",
+        "export type ActionBatchPreview = {",
+        "previewBatch(actionApiName: string, payload: ActionBatchSelection)",
+        "applyBatch(actionApiName: string, payload: ReviewedBatchRequest,",
         "export type ActionCatalogItem = {",
         "export type ActionLogListResult = {",
         "logs(options?: { cursor?: string; limit?: number }): Promise<ActionLogListResult>;",
@@ -1012,7 +1084,7 @@ def test_generated_sdk_exports_every_declared_frontend_foundation_helper() -> No
     assert "export function useFoundryLiteSqlTransformSubmit" in react_helpers
     assert "export function useFoundryLiteProvidedSqlTransformSubmit" in react_helpers
     assert "client.transforms.registerSql(payload.definition)" in react_helpers
-    assert "client.transforms.run(payload.definition.apiName)" in react_helpers
+    assert "client.transforms.run(payload.definition.apiName, nextTransform.revision)" in react_helpers
     assert "outputDatasetVersionId" in react_helpers
     assert "outputDatasetRowCount" in react_helpers
     assert "outputManifestUri" in react_helpers

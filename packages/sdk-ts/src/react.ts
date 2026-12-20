@@ -912,7 +912,7 @@ export function foundryLiteDatasetExplorerView(
         (dataset) => dataset.namespace === selection.namespace && dataset.name === selection.name,
       ) ?? null
     : null;
-  const latestVersion = screenData.versions[0] ?? null;
+  const latestVersion = readFoundryLiteLatestDatasetVersion(screenData.versions);
   const selectedVersion = readFoundryLiteSelectedDatasetVersion(screenData.versions, selection.version);
   const inspectedVersion = screenData.inspection?.version ?? selectedVersion ?? latestVersion;
   const manifest = screenData.inspection?.manifest ?? null;
@@ -4091,7 +4091,7 @@ export function useFoundryLiteSqlTransformSubmit(
       let nextRun: TransformRunResult | null = null;
       if (payload.run) {
         setPhase("running");
-        nextRun = await client.transforms.run(payload.definition.apiName);
+        nextRun = await client.transforms.run(payload.definition.apiName, nextTransform.revision);
         setRun(nextRun);
       }
       return { transform: nextTransform, run: nextRun };
@@ -4111,8 +4111,8 @@ export function useFoundryLiteSqlTransformSubmit(
     },
   });
   const view = useMemo(
-    () => foundryLiteSqlTransformSubmitView(mutation.result, transform, run),
-    [mutation.result, run, transform],
+    () => foundryLiteSqlTransformSubmitView(phase === "succeeded" ? mutation.result : null, transform, run),
+    [phase, mutation.result, run, transform],
   );
 
   return {
@@ -6635,14 +6635,15 @@ async function loadFoundryLiteDatasetExplorerData(
   if (!selectedExists) {
     return { ...EMPTY_DATASET_EXPLORER_DATA, datasets };
   }
-  const inspectOptions = selection.version
-    ? { version: selection.version }
-    : undefined;
-  const lineageResourceId = foundryLiteDatasetExplorerResourceId(selection);
+  const versions = await client.datasets.versions(selection.namespace, selection.name);
+  if (!versions.length) return { ...EMPTY_DATASET_EXPLORER_DATA, datasets, versions };
+  const selected = readFoundryLiteSelectedDatasetVersion(versions, selection.version);
+  const inspectOptions = { version: selected?.id ?? selection.version ?? "latest" };
+  const lineageResourceId = selection.lineageResourceId ?? inspectOptions.version;
   const selectedDatasetPromise = Promise.all([
-    client.datasets.versions(selection.namespace, selection.name),
     client.datasets.inspect(selection.namespace, selection.name, inspectOptions),
     client.datasets.preview(selection.namespace, selection.name, {
+      ...inspectOptions,
       limit: selection.previewLimit ?? 100,
     }),
     client.datasets.qualityResults.summary(selection.namespace, selection.name),
@@ -6651,7 +6652,7 @@ async function loadFoundryLiteDatasetExplorerData(
       : Promise.resolve([]),
   ]);
   try {
-    const [versions, inspection, previewRows, qualitySummary, lineage] =
+    const [inspection, previewRows, qualitySummary, lineage] =
       await selectedDatasetPromise;
     return {
       datasets,
@@ -6673,7 +6674,7 @@ function readFoundryLiteSelectedDatasetVersion(
   versions: DatasetVersion[],
   selectedVersion: string | null | undefined,
 ): DatasetVersion | null {
-  if (!selectedVersion) return readFoundryLiteLatestDatasetVersion(versions);
+  if (!selectedVersion || selectedVersion === "latest") return readFoundryLiteLatestDatasetVersion(versions);
   return (
     versions.find(
       (version) =>

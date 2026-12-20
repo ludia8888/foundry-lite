@@ -1,3 +1,6 @@
+import { UnionSourceIssue } from "./UnionInputs";
+import { ConditionBuilder } from "./ConditionBuilder";
+import { readPredicate, predicateIssue, predicatePatch, type PredicateDraft } from "../row-conditions";
 import type { PipelineSchemaColumn } from "@foundry-lite/sdk";
 import { FlaskConical, LockKeyhole, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -169,7 +172,11 @@ function NodeConfigForm({
       mappingRef: asText(data.mappingRef) ?? "",
     },
     selectCastColumns: selectCastColumnsOf(node),
+    predicate: readPredicate(data, node.schema),
   });
+  const conditional = node.type === "filter" || node.type === "split";
+  const [predicate, setPredicate] = useState(() => readPredicate(data, node.schema));
+  const issue = conditional ? predicateIssue(predicate, node.schema) : null;
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [selectCastColumns, setSelectCastColumns] = useState<
     SelectCastColumn[]
@@ -179,9 +186,11 @@ function NodeConfigForm({
     const next = JSON.parse(editorStateSignature) as {
       draft: Record<string, string>;
       selectCastColumns: SelectCastColumn[];
+      predicate: PredicateDraft;
     };
     setDraft(next.draft);
     setSelectCastColumns(next.selectCastColumns);
+    setPredicate(next.predicate);
   }, [editorStateSignature]);
 
   const updateDraft = (key: string, value: string) =>
@@ -201,6 +210,7 @@ function NodeConfigForm({
       patch.rightKey = draft.rightKey;
       patch.joinType = normalizeJoinType(draft.joinType);
     }
+    if (conditional) Object.assign(patch, predicatePatch(predicate));
     if (node.type === "select_cast") patch.columns = selectCastColumns;
     if (node.type === "source_media_set") {
       patch.mediaSetRef = draft.mediaSetRef;
@@ -226,7 +236,7 @@ function NodeConfigForm({
     draft,
     selectCastColumns,
   );
-  const isApplyEnabled = isOutputRefValid && isOperationValid;
+  const isApplyEnabled = isOutputRefValid && isOperationValid && !issue;
 
   return (
     <div className="space-y-2 border-b p-3">
@@ -257,6 +267,12 @@ function NodeConfigForm({
           />
         </Field>
       ) : null}
+      {conditional && (
+        <div className="-mx-3">
+          <ConditionBuilder value={predicate} columns={node.schema} change={setPredicate} split={node.type === "split"} />
+          {issue && <p className="px-3 text-xs text-amber-800" role="alert">{issue}</p>}
+        </div>
+      )}
       <NodeOperationEditor
         node={node}
         draft={draft}
@@ -356,6 +372,8 @@ function hasOutputDatasetRef(node: PipelineCanvasNode): boolean {
     "python",
     "join",
     "union",
+    "filter",
+    "split",
     "select_cast",
     "output_dataset",
   ].includes(node.type);
@@ -443,12 +461,19 @@ function NodeIssuesSection({
               key={`${issue.code}-${index}`}
               className="rounded border border-destructive/30 bg-destructive/5 px-2 py-1"
             >
-              <div className="font-mono text-[11px] text-destructive">
-                {issue.code}
-              </div>
-              <div className="break-all font-mono text-[10px] text-muted-foreground">
-                {JSON.stringify({ ...issue, code: undefined })}
-              </div>
+              {issue.code === "union_schema_mismatch" &&
+              Array.isArray(issue.columnDifferences) ? (
+                <UnionSourceIssue issue={issue} />
+              ) : (
+                <>
+                  <div className="font-mono text-[11px] text-destructive">
+                    {issue.code}
+                  </div>
+                  <div className="break-all font-mono text-[10px] text-muted-foreground">
+                    {JSON.stringify({ ...issue, code: undefined })}
+                  </div>
+                </>
+              )}
             </div>
           ))}
         </div>

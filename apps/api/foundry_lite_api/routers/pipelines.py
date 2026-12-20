@@ -97,12 +97,18 @@ def get_pipeline_branch(request: Request, branch_id: str) -> JsonObject:
 
 
 @router.post("/api/pipelines/branches/{branch_id}/graph")
-def update_pipeline_graph(request: Request, branch_id: str, payload: PipelineGraphUpdateRequest) -> JsonObject:
+def update_pipeline_graph(
+    request: Request,
+    branch_id: str,
+    payload: PipelineGraphUpdateRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+) -> JsonObject:
     try:
         return runtime.foundry.pipelines.update_graph(
             branch_id,
             graph=payload.graph,
             expected_fingerprint=payload.expected_fingerprint,
+            idempotency_key=idempotency_key,
             ctx=_ctx(request),
         )
     except FoundryLiteError as exc:

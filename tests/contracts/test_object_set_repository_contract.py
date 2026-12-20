@@ -40,6 +40,9 @@ class FakeObjectSetRepository:
     property_types: list[dict[str, Any]] = field(default_factory=list)
     object_records: list[ObjectRecordRow] = field(default_factory=list)
 
+    def lock_create(self, *, transaction: Any, tenant_id: str, key: str) -> None:
+        del transaction, tenant_id, key
+
     def create_object_set(self, *, transaction: Any, record: ObjectSetRecord) -> None:
         del transaction
         self.object_sets_store.append(_object_set_row(record))
@@ -295,6 +298,7 @@ def test_object_set_repository_contract_creates_lists_gets_and_deletes_sets(
     harness: ObjectSetHarness,
 ) -> None:
     with harness.transaction() as transaction:
+        harness.repository.lock_create(transaction=transaction, tenant_id="tenant-demo", key="create-test")
         harness.repository.create_object_set(transaction=transaction, record=_object_set_record("oset_1"))
         harness.repository.create_object_set(
             transaction=transaction,

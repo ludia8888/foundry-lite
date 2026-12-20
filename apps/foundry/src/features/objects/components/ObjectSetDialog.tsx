@@ -2,17 +2,18 @@ import type {
   GenericObject,
   ObjectFilter,
   ObjectSetCreateRequest,
-  ObjectSetPayload,
+  ObjectSetSummary,
 } from "@foundry-lite/sdk";
 import {
   useFoundryLiteClient,
   useFoundryLiteMutation,
-  useFoundryLiteQuery,
   type FoundryLiteOntologyObjectView,
 } from "@foundry-lite/sdk/react";
 import { Layers } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useCreateObjectSet } from "../hooks/use-create-object-set";
+import { useScreenQuery } from "@/lib/use-screen-query";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
@@ -32,6 +33,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   parseObjectFilterToPills,
   type FilterPill,
+  type SavedScope,
 } from "../lib/explorer-model";
 
 type SetKind = "dynamic" | "static";
@@ -44,45 +46,80 @@ interface ObjectSetDialogProps {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   onApplyPills: (pills: FilterPill[]) => void;
+  onOpenScope: (scope: SavedScope) => void;
 }
 
 function SavedSetRow({
   set,
   onApplyPills,
+  onOpenScope,
 }: {
-  set: ObjectSetPayload;
+  set: ObjectSetSummary;
   onApplyPills: (pills: FilterPill[]) => void;
+  onOpenScope: (scope: SavedScope) => void;
 }) {
   const isDynamic = set.setType === "dynamic";
-  const parsedPills = isDynamic
-    ? parseObjectFilterToPills(
-        (set.definition as { filter?: unknown }).filter ?? null,
-      )
-    : null;
+  const client = useFoundryLiteClient();
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const load = useFoundryLiteMutation(
+    async (id: string) => {
+      const detail = await client.objectSets.get(id);
+      if (detail.objectType !== set.objectType || detail.setType !== "dynamic")
+        return [];
+      return (
+        parseObjectFilterToPills(
+          (detail.definition as { filter?: unknown }).filter ?? null,
+        ) ?? []
+      );
+    },
+    {
+      lockKey: (id) => id,
+      onSuccess: (filters) => {
+        if (active.current && filters.length) onApplyPills(filters);
+      },
+    },
+  );
   return (
     <div className="flex items-center gap-2 border-b px-3 py-2 text-xs last:border-b-0">
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium">{set.name}</div>
         <div className="truncate font-mono text-[10px] text-muted-foreground">
-          {set.id} · 객체 {set.objectIds.length}개
+          {set.id} · {set.accessScope === "private" ? "비공개" : "공유"}
         </div>
+        {load.error || load.result?.length === 0 ? (
+          <p role="status" className="text-muted-foreground">
+            {load.error
+              ? "필터를 불러오지 못했습니다. 다시 시도해 주세요."
+              : "적용할 단일 필터가 없습니다. 목록 열기로 확인해 주세요."}
+          </p>
+        ) : null}
       </div>
       <StatusPill intent={isDynamic ? "info" : "neutral"}>
-        {isDynamic ? "동적" : "정적"}
+        {isDynamic ? "동적" : set.setType === "static" ? "정적" : "연결"}
       </StatusPill>
       {isDynamic ? (
-        parsedPills ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => onApplyPills(parsedPills)}
-          >
-            필터 적용
-          </Button>
-        ) : (
-          <StatusPill intent="warning">복합 필터 · future</StatusPill>
-        )
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={load.isRunning}
+          onClick={() => void load.execute(set.id)}
+        >
+          필터 적용
+        </Button>
       ) : null}
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => onOpenScope({ id: set.id, name: set.name })}
+      >
+        목록 열기
+      </Button>
     </div>
   );
 }
@@ -96,6 +133,7 @@ export function ObjectSetDialog({
   isOpen,
   onOpenChange,
   onApplyPills,
+  onOpenScope,
 }: ObjectSetDialogProps) {
   const client = useFoundryLiteClient();
   const apiName = objectView?.apiName ?? null;
@@ -103,15 +141,17 @@ export function ObjectSetDialog({
   const [setKind, setSetKind] = useState<SetKind>("dynamic");
 
   const loadSets = useCallback(() => {
-    return client.objectSets.list(apiName ? { objectType: apiName } : {});
+    return client.objectSets.summaries(apiName ? { objectType: apiName } : {});
   }, [apiName, client]);
-  const listQuery = useFoundryLiteQuery(["object-sets", apiName], loadSets, {
+  const listQuery = useScreenQuery(["object-sets", apiName], loadSets, {
     enabled: isOpen,
   });
 
+  const createSet = useCreateObjectSet();
   const createMutation = useFoundryLiteMutation(
-    (payload: ObjectSetCreateRequest) => client.objectSets.create(payload),
+    async (payload: ObjectSetCreateRequest) => (await createSet(payload)).item,
     {
+      lockKey: () => "object-sets.create",
       onSuccess: () => {
         setName("");
         void listQuery.reload();
@@ -119,7 +159,7 @@ export function ObjectSetDialog({
     },
   );
 
-  const canSaveDynamic = pills.length > 0;
+  const canSaveDynamic = !!where;
   const canSaveStatic = objects.length > 0;
   const canSubmit =
     apiName !== null &&
@@ -156,7 +196,8 @@ export function ObjectSetDialog({
             ObjectSet
           </DialogTitle>
           <DialogDescription className="text-xs">
-            현재 탐색 조건을 저장해 두고 나중에 다시 불러올 수 있습니다.
+            선택한 쪽의 결과를 저장합니다. 연결된 객체나 불러온 목록은 저장
+            시점의 식별자로 고정됩니다.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -176,10 +217,11 @@ export function ObjectSetDialog({
               <Label className="flex items-start gap-2 text-xs font-normal">
                 <RadioGroupItem value="dynamic" disabled={!canSaveDynamic} />
                 <span>
-                  동적 — 현재 필터 조건 저장 (필터 {pills.length}개)
+                  동적 · 선택한 결과의 검색 조건 저장{" "}
+                  {pills.length ? `(필터 ${pills.length}개)` : ""}
                   {!canSaveDynamic ? (
                     <span className="block text-[10px] text-muted-foreground">
-                      필터 칩이 1개 이상 있어야 저장할 수 있습니다.
+                      조건이나 검색어를 먼저 지정해 주세요.
                     </span>
                   ) : null}
                 </span>
@@ -187,7 +229,7 @@ export function ObjectSetDialog({
               <Label className="flex items-start gap-2 text-xs font-normal">
                 <RadioGroupItem value="static" disabled={!canSaveStatic} />
                 <span>
-                  정적 — 현재 결과 객체 ID 고정 (객체 {objects.length}개)
+                  정적 · 현재 페이지에 표시된 {objects.length}개만 고정
                 </span>
               </Label>
             </RadioGroup>
@@ -240,6 +282,10 @@ export function ObjectSetDialog({
                   <SavedSetRow
                     key={set.id}
                     set={set}
+                    onOpenScope={(scope) => {
+                      onOpenScope(scope);
+                      onOpenChange(false);
+                    }}
                     onApplyPills={(nextPills) => {
                       onApplyPills(nextPills);
                       onOpenChange(false);

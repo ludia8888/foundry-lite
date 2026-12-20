@@ -11,13 +11,15 @@ interface SchemaPanelProps {
   columns: readonly SchemaColumn[];
   primaryKey: readonly string[];
   manifest: DatasetManifest | null;
+  onChooseColumn?: (name: string) => void;
 }
 
-/** 우측 스키마 패널: 컬럼 목록 + PK/nullable 배지 + manifest evidence (항상 프리뷰와 함께 표시). */
+/** 선택한 버전의 스키마와 파일 정보를 표시한다. */
 export function SchemaPanel({
   columns,
   primaryKey,
   manifest,
+  onChooseColumn,
 }: SchemaPanelProps) {
   return (
     <div className="flex min-h-0 flex-col rounded border bg-card">
@@ -38,6 +40,7 @@ export function SchemaPanel({
             <SchemaColumnRow
               key={column.name}
               column={column}
+              onChooseColumn={onChooseColumn}
               isPrimaryKey={primaryKey.includes(column.name)}
             />
           ))
@@ -52,11 +55,22 @@ export function SchemaPanel({
 interface SchemaColumnRowProps {
   column: SchemaColumn;
   isPrimaryKey: boolean;
+  onChooseColumn?: (name: string) => void;
 }
 
-function SchemaColumnRow({ column, isPrimaryKey }: SchemaColumnRowProps) {
+function SchemaColumnRow({
+  column,
+  isPrimaryKey,
+  onChooseColumn,
+}: SchemaColumnRowProps) {
   return (
-    <div className="flex h-8 items-center gap-2 border-b px-3 last:border-b-0">
+    <button
+      type="button"
+      className="flex h-8 w-full items-center gap-2 border-b px-3 text-left last:border-b-0 enabled:hover:bg-accent"
+      disabled={!onChooseColumn}
+      onClick={() => onChooseColumn?.(column.name)}
+      title={onChooseColumn ? column.name + " 통계 보기" : column.name}
+    >
       <span className="min-w-0 flex-1 truncate font-mono text-[11px] font-medium">
         {column.name}
       </span>
@@ -72,11 +86,11 @@ function SchemaColumnRow({ column, isPrimaryKey }: SchemaColumnRowProps) {
       <span className="shrink-0 font-mono text-[10px] text-muted-foreground lowercase">
         {column.type}
       </span>
-    </div>
+    </button>
   );
 }
 
-function ManifestEvidence({ manifest }: { manifest: DatasetManifest }) {
+export function ManifestEvidence({ manifest }: { manifest: DatasetManifest }) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (

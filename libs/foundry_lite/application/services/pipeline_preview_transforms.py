@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from itertools import islice
 
 from foundry_lite.application.primitives import _json_hash
+from foundry_lite.application.services.pipeline_conditions import row_predicate
 from foundry_lite.application.services.pipeline_graph_contracts import (
     MAX_PIPELINE_LLM_PREVIEW_ROWS,
     PipelineV2Node,
 )
+from foundry_lite.application.services.pipeline_join_options import join_options
 from foundry_lite.application.services.pipeline_media_reference import (
     required_source_media_reference,
 )
@@ -57,6 +60,28 @@ def source_media(
     )
 
 
+def filter_rows(
+    node: PipelineV2Node,
+    inputs: PreviewInputs,
+    limits: Mapping[str, object],
+    runtime: PipelinePreviewRuntime,
+) -> list[JsonObject]:
+    del runtime
+    predicate = row_predicate(node["config"])
+    rows = (row for row in single_input(inputs, node) if predicate.matches(row))
+    return list(islice(rows, limit_value(limits, "tableRows")))
+
+
+def split_rows(
+    node: PipelineV2Node, inputs: PreviewInputs, limits: Mapping[str, object]
+) -> dict[str, list[JsonObject]]:
+    predicate = row_predicate(node["config"])
+    grouped: dict[str, list[JsonObject]] = {"true": [], "false": []}
+    for row in single_input(inputs, node)[: limit_value(limits, "tableRows")]:
+        grouped["true" if predicate.matches(row) else "false"].append(row)
+    return grouped
+
+
 def select_cast(
     node: PipelineV2Node,
     inputs: PreviewInputs,
@@ -78,8 +103,8 @@ def union(
     runtime: PipelinePreviewRuntime,
 ) -> list[JsonObject]:
     del node, runtime
-    rows = [dict(row) for group in inputs.values() for row in group]
-    return rows[: limit_value(limits, "tableRows")]
+    rows = (dict(row) for group in inputs.values() for row in group)
+    return list(islice(rows, limit_value(limits, "tableRows")))
 
 
 def join(
@@ -91,11 +116,9 @@ def join(
     del runtime
     left = list(inputs.get("left", ()))
     right = list(inputs.get("right", ()))
-    left_key = required_text(node["config"], "leftKey", node)
-    right_key = required_text(node["config"], "rightKey", node)
+    options = join_options(node["config"])
     join_type = str(node["config"].get("joinType") or "inner")
-    rows = _join_rows(left, right, left_key, right_key, join_type)
-    return rows[: limit_value(limits, "tableRows")]
+    return _join_rows(left, right, options, join_type, limit=limit_value(limits, "tableRows"))
 
 
 def process_media(
@@ -215,6 +238,7 @@ NODE_HANDLERS: dict[str, NodeHandler] = {
     "source.media_set": source_media,
     "source.stream": source_stream,
     "source.geospatial": source_geospatial,
+    "transform.filter": filter_rows,
     "transform.select_cast": select_cast,
     "transform.union": union,
     "transform.join": join,

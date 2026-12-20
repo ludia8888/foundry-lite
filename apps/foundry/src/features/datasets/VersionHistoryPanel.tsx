@@ -23,7 +23,11 @@ const VERSION_COLUMNS: readonly DataTableColumn<DatasetVersion>[] = [
     key: "version",
     header: "버전",
     isMono: true,
-    render: (version) => `v${version.version_number}`,
+    render: (version) => (
+      <button type="button" className="text-primary hover:underline">
+        v{version.version_number}
+      </button>
+    ),
   },
   {
     key: "branch",
@@ -101,7 +105,7 @@ export function VersionHistoryPanel({
         selectedKey={inspectedVersionId}
       />
       <p className="text-xs text-muted-foreground">
-        행을 클릭하면 해당 버전 기준으로 스키마/manifest를 다시 검사합니다.
+        버전을 선택하면 그때 저장한 데이터와 스키마를 함께 엽니다.
       </p>
     </div>
   );

@@ -1,23 +1,22 @@
 import type {
-  FoundryLiteApiError,
+  CatalogEditRequest,
   ProjectFolder,
+  ResourceBrowserSnapshot,
   ResourceProject,
 } from "@foundry-lite/sdk";
 import {
-  createFoundryLiteClient,
   idempotencyKey,
   normalizeFoundryLiteError,
+  retryWithBackoff,
 } from "@foundry-lite/sdk";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-
-import { API_BASE_URL, DEMO_CONTEXT } from "@/lib/api";
+import { useBrowserSession } from "@/features/auth/BrowserAuthGate";
+import { notifyFavorites } from "@/components/shell/use-shell-resources";
 import { isActiveOntologyMissingError } from "@/lib/errors";
-
+import { useScreenQuery } from "@/lib/use-screen-query";
 import { useProjectsQuery } from "./use-projects-query";
-
-import type { FolderNode, ResourceRow } from "./resource-model";
 import {
   buildFolderTree,
   catalogSurfaceKey,
@@ -28,533 +27,418 @@ import {
   toOsdkAppRows,
   toPipelineBranchRows,
   toSourceRows,
+  type ResourceRow,
 } from "./resource-model";
 
-export interface ResourceSourceStatus {
-  id: string;
-  label: string;
-  isLoading: boolean;
-  error: FoundryLiteApiError | null;
-  reload: () => Promise<unknown>;
-}
-
-export interface ResourceBrowserState {
-  projects: ResourceProject[];
-  activeProject: ResourceProject | null;
-  selectProject: (projectId: string) => void;
-  folders: ProjectFolder[];
-  rows: ResourceRow[];
-  trashedRows: ResourceRow[];
-  tree: FolderNode[];
-  sourceStatuses: ResourceSourceStatus[];
-  failedSourceStatuses: ResourceSourceStatus[];
-  isInitialLoading: boolean;
-  isRefreshing: boolean;
-  isCatalogEmpty: boolean;
-  isSyncing: boolean;
-  pendingRids: ReadonlySet<string>;
-  toggleFavorite: (rid: string) => Promise<void>;
-  moveToTrash: (rid: string) => Promise<void>;
-  restoreFromTrash: (rid: string) => Promise<void>;
-  moveToFolder: (rid: string, folderId: string | null) => Promise<void>;
-  syncCatalog: () => Promise<void>;
-  reloadAll: () => Promise<void>;
-}
-
-function withoutKey(
-  record: Readonly<Record<string, boolean | string>>,
-  key: string,
-): Record<string, never> {
-  const { [key]: _removed, ...rest } = record;
-  return rest as Record<string, never>;
-}
-
-/**
- * Compass형 리소스 브라우저 데이터 훅.
- * 프로젝트/폴더/리소스는 실제 카탈로그 API(/api/projects, /api/resources)를 쓰고,
- * 카탈로그가 커버하지 못하는 surface(객체 타입·객체 세트·OSDK 앱 등)는
- * 기존 6-surface 합성 목록으로 보충해 하나의 테이블로 합친다.
- * 즐겨찾기·휴지통은 서버 API(favorites.set/delete, items.trash/restore)에
- * optimistic update로 연동한다.
- */
-export function useResourceBrowser(): ResourceBrowserState {
-  const client = useFoundryLiteClient();
-  /** resources.admin.reconcile은 admin role이 필요해 데모 컨텍스트에 admin을 더한 전용 클라이언트를 쓴다. */
-  const adminClient = useMemo(
-    () =>
-      createFoundryLiteClient({
-        baseUrl: API_BASE_URL,
-        context: {
-          ...DEMO_CONTEXT,
-          roles: [...(DEMO_CONTEXT.roles ?? []), "admin"],
-        },
-      }),
-    [],
-  );
-
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
-    null,
-  );
-  const [pendingRids, setPendingRids] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const [favoriteOverridesByRid, setFavoriteOverridesByRid] = useState<
-    Readonly<Record<string, boolean>>
-  >({});
-  const [statusOverridesByRid, setStatusOverridesByRid] = useState<
-    Readonly<Record<string, string>>
-  >({});
-  const [isSyncing, setIsSyncing] = useState(false);
-
-  const loadProjects = useCallback(
-    () => client.resources.projects.list(),
-    [client],
-  );
-  const projectsQuery = useProjectsQuery(
-    ["projects", "catalog-projects"],
-    loadProjects,
-  );
-
-  const projects = useMemo(
-    () => projectsQuery.data ?? [],
-    [projectsQuery.data],
-  );
-  const activeProject = useMemo(
-    () =>
-      projects.find((project) => project.id === selectedProjectId) ??
-      projects[0] ??
-      null,
-    [projects, selectedProjectId],
-  );
-  const activeProjectId = activeProject?.id ?? null;
-
-  const loadFolders = useCallback(
-    () =>
-      activeProjectId === null
-        ? Promise.resolve([] as ProjectFolder[])
-        : client.resources.folders.list(activeProjectId),
-    [client, activeProjectId],
-  );
-  const foldersQuery = useProjectsQuery(
-    ["projects", "catalog-folders", activeProjectId],
-    loadFolders,
-  );
-
-  const loadItems = useCallback(
-    () =>
-      activeProjectId === null
-        ? Promise.resolve({ items: [], nextCursor: null })
-        : client.resources.items.search({
-            projectId: activeProjectId,
-            includeTrashed: true,
-          }),
-    [client, activeProjectId],
-  );
-  const itemsQuery = useProjectsQuery(
-    ["projects", "catalog-items", activeProjectId],
-    loadItems,
-  );
-
-  const loadDatasets = useCallback(() => client.datasets.list(), [client]);
-  const loadSources = useCallback(() => client.sources.list(), [client]);
-  const loadPipelineBranches = useCallback(
-    () => client.pipelines.branches.list({ limit: 100 }),
-    [client],
-  );
-  const loadCatalog = useCallback(() => client.ontology.catalog(), [client]);
-  const loadObjectSets = useCallback(() => client.objectSets.list(), [client]);
-  const loadOsdkApps = useCallback(
-    () => client.developerConsole.osdkApplications.list(),
-    [client],
-  );
-
-  const datasetsQuery = useProjectsQuery(
-    ["projects", "datasets"],
-    loadDatasets,
-  );
-  const sourcesQuery = useProjectsQuery(["projects", "sources"], loadSources);
-  const branchesQuery = useProjectsQuery(
-    ["projects", "pipeline-branches"],
-    loadPipelineBranches,
-  );
-  const catalogQuery = useProjectsQuery(
-    ["projects", "ontology-catalog"],
-    loadCatalog,
-  );
-  const objectSetsQuery = useProjectsQuery(
-    ["projects", "object-sets"],
-    loadObjectSets,
-  );
-  const osdkAppsQuery = useProjectsQuery(
-    ["projects", "osdk-apps"],
-    loadOsdkApps,
-  );
-
-  const folders = useMemo(() => foldersQuery.data ?? [], [foldersQuery.data]);
-  const foldersById = useMemo(
-    () => new Map(folders.map((folder) => [folder.id, folder])),
-    [folders],
-  );
-
-  const catalogRows = useMemo<ResourceRow[]>(() => {
-    const baseRows = toCatalogRows(itemsQuery.data?.items ?? [], foldersById);
-    return baseRows.map((row) => {
-      const favoriteOverride = favoriteOverridesByRid[row.rid];
-      const statusOverride = statusOverridesByRid[row.rid];
-      if (favoriteOverride === undefined && statusOverride === undefined) {
-        return row;
-      }
-      const nextStatus = statusOverride ?? row.status;
-      return {
-        ...row,
-        isFavorite: favoriteOverride ?? row.isFavorite,
-        status: nextStatus,
-        isTrashed: nextStatus === "trashed",
-      };
-    });
-  }, [
-    itemsQuery.data,
-    foldersById,
-    favoriteOverridesByRid,
-    statusOverridesByRid,
-  ]);
-
-  const coveredSurfaceKeys = useMemo(
-    () => new Set((itemsQuery.data?.items ?? []).map(catalogSurfaceKey)),
-    [itemsQuery.data],
-  );
-
-  const surfaceRows = useMemo<ResourceRow[]>(
-    () =>
-      [
-        ...toDatasetRows(datasetsQuery.data ?? []),
-        ...toSourceRows(sourcesQuery.data ?? []),
-        ...toPipelineBranchRows(branchesQuery.data?.items ?? []),
-        ...(catalogQuery.data ? toOntologyRows(catalogQuery.data) : []),
-        ...toObjectSetRows(objectSetsQuery.data?.items ?? []),
-        ...toOsdkAppRows(osdkAppsQuery.data ?? []),
-      ].filter(
-        (row) =>
-          row.surfaceKey === undefined ||
-          !coveredSurfaceKeys.has(row.surfaceKey),
-      ),
-    [
-      datasetsQuery.data,
-      sourcesQuery.data,
-      branchesQuery.data,
-      catalogQuery.data,
-      objectSetsQuery.data,
-      osdkAppsQuery.data,
-      coveredSurfaceKeys,
-    ],
-  );
-
-  const rows = useMemo<ResourceRow[]>(
-    () => [...catalogRows.filter((row) => !row.isTrashed), ...surfaceRows],
-    [catalogRows, surfaceRows],
-  );
-  const trashedRows = useMemo(
-    () => catalogRows.filter((row) => row.isTrashed),
-    [catalogRows],
-  );
-  const tree = useMemo(() => buildFolderTree(folders, rows), [folders, rows]);
-
-  const ontologyCatalogError = isActiveOntologyMissingError(catalogQuery.error)
-    ? null
-    : catalogQuery.error;
-  const sourceStatuses = useMemo<ResourceSourceStatus[]>(
-    () => [
-      {
-        id: "catalog-projects",
-        label: "프로젝트",
-        isLoading: projectsQuery.isLoading,
-        error: projectsQuery.error,
-        reload: projectsQuery.reload,
-      },
-      {
-        id: "catalog-folders",
-        label: "폴더",
-        isLoading: foldersQuery.isLoading,
-        error: foldersQuery.error,
-        reload: foldersQuery.reload,
-      },
-      {
-        id: "catalog-items",
-        label: "리소스 카탈로그",
-        isLoading: itemsQuery.isLoading,
-        error: itemsQuery.error,
-        reload: itemsQuery.reload,
-      },
-      {
-        id: "datasets",
-        label: "데이터셋",
-        isLoading: datasetsQuery.isLoading,
-        error: datasetsQuery.error,
-        reload: datasetsQuery.reload,
-      },
-      {
-        id: "sources",
-        label: "소스 연결",
-        isLoading: sourcesQuery.isLoading,
-        error: sourcesQuery.error,
-        reload: sourcesQuery.reload,
-      },
-      {
-        id: "pipelines",
-        label: "파이프라인 브랜치",
-        isLoading: branchesQuery.isLoading,
-        error: branchesQuery.error,
-        reload: branchesQuery.reload,
-      },
-      {
-        id: "ontology",
-        label: "온톨로지 카탈로그",
-        isLoading: catalogQuery.isLoading,
-        error: ontologyCatalogError,
-        reload: catalogQuery.reload,
-      },
-      {
-        id: "object-sets",
-        label: "객체 세트",
-        isLoading: objectSetsQuery.isLoading,
-        error: objectSetsQuery.error,
-        reload: objectSetsQuery.reload,
-      },
-      {
-        id: "osdk-apps",
-        label: "OSDK 앱",
-        isLoading: osdkAppsQuery.isLoading,
-        error: osdkAppsQuery.error,
-        reload: osdkAppsQuery.reload,
-      },
-    ],
-    [
-      projectsQuery.isLoading,
-      projectsQuery.error,
-      projectsQuery.reload,
-      foldersQuery.isLoading,
-      foldersQuery.error,
-      foldersQuery.reload,
-      itemsQuery.isLoading,
-      itemsQuery.error,
-      itemsQuery.reload,
-      datasetsQuery.isLoading,
-      datasetsQuery.error,
-      datasetsQuery.reload,
-      sourcesQuery.isLoading,
-      sourcesQuery.error,
-      sourcesQuery.reload,
-      branchesQuery.isLoading,
-      branchesQuery.error,
-      branchesQuery.reload,
-      catalogQuery.isLoading,
-      ontologyCatalogError,
-      catalogQuery.reload,
-      objectSetsQuery.isLoading,
-      objectSetsQuery.error,
-      objectSetsQuery.reload,
-      osdkAppsQuery.isLoading,
-      osdkAppsQuery.error,
-      osdkAppsQuery.reload,
-    ],
-  );
-
-  const reloadAll = useCallback(async () => {
-    await Promise.all(sourceStatuses.map((status) => status.reload()));
-  }, [sourceStatuses]);
-
-  const markPending = useCallback((rid: string, isPending: boolean) => {
-    setPendingRids((previous) => {
-      const next = new Set(previous);
-      if (isPending) next.add(rid);
-      else next.delete(rid);
-      return next;
-    });
-  }, []);
-
-  const toggleFavorite = useCallback(
-    async (rid: string) => {
-      const row = catalogRows.find((candidate) => candidate.rid === rid);
-      if (!row) return;
-      const nextFavorite = !row.isFavorite;
-      markPending(rid, true);
-      setFavoriteOverridesByRid((previous) => ({
-        ...previous,
-        [rid]: nextFavorite,
-      }));
-      try {
-        if (nextFavorite) {
-          await client.resources.favorites.set(rid, {
-            idempotencyKey: idempotencyKey("resources.favorites.set", rid),
-          });
-        } else {
-          await client.resources.favorites.delete(rid, {
-            idempotencyKey: idempotencyKey("resources.favorites.delete", rid),
-          });
-        }
-        await itemsQuery.reload();
-      } catch (caught) {
-        const error = normalizeFoundryLiteError(caught);
-        toast.error(`즐겨찾기 변경 실패 — code=${error.code}`);
-      } finally {
-        setFavoriteOverridesByRid((previous) => withoutKey(previous, rid));
-        markPending(rid, false);
-      }
-    },
-    [catalogRows, client, itemsQuery.reload, markPending],
-  );
-
-  const setResourceStatus = useCallback(
-    async (
-      rid: string,
-      nextStatus: "active" | "trashed",
-      mutate: () => Promise<unknown>,
-      failureMessage: string,
-    ) => {
-      markPending(rid, true);
-      setStatusOverridesByRid((previous) => ({
-        ...previous,
-        [rid]: nextStatus,
-      }));
-      try {
-        await mutate();
-        await itemsQuery.reload();
-      } catch (caught) {
-        const error = normalizeFoundryLiteError(caught);
-        toast.error(`${failureMessage} — code=${error.code}`);
-      } finally {
-        setStatusOverridesByRid((previous) => withoutKey(previous, rid));
-        markPending(rid, false);
-      }
-    },
-    [itemsQuery.reload, markPending],
-  );
-
-  const moveToTrash = useCallback(
-    (rid: string) =>
-      setResourceStatus(
-        rid,
-        "trashed",
-        () =>
-          client.resources.items.trash(rid, {
-            idempotencyKey: idempotencyKey("resources.items.trash", rid),
-          }),
-        "휴지통 이동 실패",
-      ),
-    [client, setResourceStatus],
-  );
-
-  const restoreFromTrash = useCallback(
-    (rid: string) =>
-      setResourceStatus(
-        rid,
-        "active",
-        () =>
-          client.resources.items.restore(rid, {
-            idempotencyKey: idempotencyKey("resources.items.restore", rid),
-          }),
-        "복원 실패",
-      ),
-    [client, setResourceStatus],
-  );
-
-  const moveToFolder = useCallback(
-    async (rid: string, folderId: string | null) => {
-      const row = catalogRows.find((candidate) => candidate.rid === rid);
-      const projectId = row?.projectId ?? activeProjectId;
-      if (projectId === null) return;
-      markPending(rid, true);
-      try {
-        await client.resources.items.move(
-          rid,
-          { projectId, folderId },
-          {
-            idempotencyKey: idempotencyKey("resources.items.move", rid),
-          },
-        );
-        await itemsQuery.reload();
-        const folderName =
-          folderId === null
-            ? "최상위"
-            : (foldersById.get(folderId)?.displayName ?? folderId);
-        toast.success(`리소스를 ${folderName} 폴더로 이동했습니다.`);
-      } catch (caught) {
-        const error = normalizeFoundryLiteError(caught);
-        toast.error(`폴더 이동 실패 — code=${error.code}`);
-      } finally {
-        markPending(rid, false);
-      }
-    },
-    [
-      activeProjectId,
-      catalogRows,
-      client,
-      foldersById,
-      itemsQuery.reload,
-      markPending,
-    ],
-  );
-
-  const syncCatalog = useCallback(async () => {
-    setIsSyncing(true);
-    try {
-      const result = await adminClient.resources.admin.reconcile(
-        { projectId: activeProjectId },
-        {
-          idempotencyKey: idempotencyKey(
-            "resources.admin.reconcile",
-            activeProjectId ?? "personal",
-          ),
-        },
-      );
-      toast.success(
-        `카탈로그 동기화 완료 — ${result.createdOrUpdated}건 등록/갱신`,
-      );
-      await Promise.all([
-        projectsQuery.reload(),
-        foldersQuery.reload(),
-        itemsQuery.reload(),
-      ]);
-    } catch (caught) {
-      const error = normalizeFoundryLiteError(caught);
-      toast.error(`카탈로그 동기화 실패 — code=${error.code}`);
-    } finally {
-      setIsSyncing(false);
-    }
-  }, [
-    adminClient,
-    activeProjectId,
-    projectsQuery.reload,
-    foldersQuery.reload,
-    itemsQuery.reload,
-  ]);
-
+export type WorkspaceNav =
+  "files" | "catalog" | "references" | "trash" | "cover" | "usage" | "access";
+export type FilesScope = "all" | "projects" | "your" | "shared" | "data";
+export type Entry = {
+  rid: string;
+  projectId: string;
+  displayName: string;
+  updatedAt: string;
+  entryType: CatalogEditRequest["entryType"];
+  metadata: Record<string, unknown>;
+  description?: string | null;
+};
+export const canEdit = (project?: ResourceProject | null) =>
+  project?.role === "owner" || project?.role === "editor";
+export const isPersonal = (project: ResourceProject, user: string) =>
+  project.metadata.kind === "personal" && project.createdByUserId === user;
+export const trashRoot = (meta?: Record<string, unknown>) =>
+  typeof meta?.trashedWithFolderId === "string"
+    ? meta.trashedWithFolderId
+    : null;
+export const isPinned = (entry: { metadata?: Record<string, unknown> }) =>
+  entry.metadata?.isPinned === true;
+export const tagsOf = (entry: { metadata?: Record<string, unknown> }) =>
+  Array.isArray(entry.metadata?.tags)
+    ? entry.metadata.tags.filter((v): v is string => typeof v === "string")
+    : [];
+export const coverText = (
+  entry?: { metadata: Record<string, unknown> } | null,
+) =>
+  typeof entry?.metadata.coverMarkdown === "string"
+    ? entry.metadata.coverMarkdown
+    : "";
+export function folderEntry(f: ProjectFolder): Entry {
   return {
-    projects,
-    activeProject,
-    selectProject: setSelectedProjectId,
-    folders,
-    rows,
-    trashedRows,
-    tree,
-    sourceStatuses,
-    failedSourceStatuses: sourceStatuses.filter(
-      (status) => status.error !== null,
-    ),
-    isInitialLoading:
-      rows.length === 0 && sourceStatuses.some((status) => status.isLoading),
-    isRefreshing: sourceStatuses.some((status) => status.isLoading),
-    isCatalogEmpty:
-      activeProject !== null &&
-      itemsQuery.data !== null &&
-      itemsQuery.data.items.length === 0,
-    isSyncing,
-    pendingRids,
-    toggleFavorite,
-    moveToTrash,
-    restoreFromTrash,
-    moveToFolder,
-    syncCatalog,
-    reloadAll,
+    ...f,
+    entryType: "folder",
+    description:
+      typeof f.metadata.description === "string"
+        ? f.metadata.description
+        : null,
   };
 }
+export function projectEntry(p: ResourceProject): Entry {
+  return { ...p, projectId: p.id, entryType: "project" };
+}
+export function fileEntry(r: ResourceRow): Entry | null {
+  if (!r.projectId || !r.updatedAt || r.origin !== "catalog") return null;
+  return {
+    rid: r.rid,
+    projectId: r.projectId,
+    displayName: r.name,
+    updatedAt: r.updatedAt,
+    entryType: "resource",
+    metadata: r.metadata ?? {},
+    description: r.description,
+  };
+}
+export function projectHref(
+  projectId: string,
+  folderId?: string | null,
+  rid?: string | null,
+  nav: WorkspaceNav = "files",
+) {
+  const params = new URLSearchParams({ projectId });
+  if (folderId) params.set("folderId", folderId);
+  if (rid) params.set("rid", rid);
+  if (nav !== "files") params.set("view", nav);
+  return "/projects?" + params;
+}
+export function openTarget(row: ResourceRow) {
+  if (row.sourceSurface === "project_reference")
+    return "/projects?reference=" + encodeURIComponent(row.rid);
+  const ref = encodeURIComponent(row.sourceRef ?? row.rid);
+  if (row.kind === "dataset" && row.datasetNamespace && row.datasetName)
+    return (
+      "/datasets?ref=" +
+      encodeURIComponent(row.datasetNamespace + "." + row.datasetName)
+    );
+  if (row.kind === "source") return "/data/connections?source=" + ref;
+  if (row.kind === "pipeline_branch") return "/pipelines?branchId=" + ref;
+  if (row.kind === "object_type" && row.ontologyApiName)
+    return "/objects?objectType=" + encodeURIComponent(row.ontologyApiName);
+  if (row.kind === "object_set") return "/objects?objectSet=" + ref;
+  if (
+    row.kind === "object_exploration" &&
+    row.sourceSurface === "object_exploration" &&
+    row.sourceRef
+  )
+    return "/objects?exploration=" + ref;
+  if (row.kind === "ontology" || row.kind === "link_type") return "/ontology";
+  if (row.kind === "osdk_app") return "/developer";
+  if (row.kind === "sql_worksheet" && row.sourceSurface === "sql_worksheet" && row.sourceRef)
+    return "/sql-studio?worksheetId=" + ref;
+  if (row.sourceSurface === "data_lineage" && row.kind === "data_lineage")
+    return "/lineage?graphRid=" + encodeURIComponent(row.rid);
+  return null;
+}
+export { folderPath } from "@/lib/project-folder-path";
+
+const EMPTY: ResourceBrowserSnapshot = { projects: [], folders: [], items: [] };
+
+function useWorkspaceRows(
+  enable: boolean,
+  snapshot: ResourceBrowserSnapshot,
+  scopeKey: string,
+) {
+  const client = useFoundryLiteClient();
+  const opts = { enabled: enable };
+  const datasets = useScreenQuery(
+    ["files", scopeKey, "datasets"],
+    () => client.datasets.list(),
+    opts,
+  );
+  const sources = useScreenQuery(
+    ["files", scopeKey, "sources"],
+    () => client.sources.list(),
+    opts,
+  );
+  const branches = useScreenQuery(
+    ["files", scopeKey, "pipelines"],
+    () => client.pipelines.branches.list({ limit: 100 }),
+    opts,
+  );
+  const catalog = useScreenQuery(
+    ["files", scopeKey, "ontology"],
+    () => client.ontology.catalog(),
+    opts,
+  );
+  const sets = useScreenQuery(
+    ["files", scopeKey, "object-sets"],
+    () => client.objectSets.summaries(),
+    opts,
+  );
+  const apps = useScreenQuery(
+    ["files", scopeKey, "developer"],
+    () => client.developerConsole.osdkApplications.list(),
+    opts,
+  );
+  const all = [datasets, sources, branches, catalog, sets, apps];
+  const names = [
+    "데이터셋",
+    "소스",
+    "파이프라인",
+    "온톨로지",
+    "객체 세트",
+    "개발자 앱",
+  ];
+  const errors = all.flatMap((r, i) =>
+    r.error && !isActiveOntologyMissingError(r.error) ? [names[i]] : [],
+  );
+  const rows = useMemo(() => {
+    if (!enable) return [];
+    const seen = new Set(snapshot.items.map(catalogSurfaceKey));
+    return [
+      ...toDatasetRows(datasets.data ?? []),
+      ...toSourceRows(sources.data ?? []),
+      ...toPipelineBranchRows(branches.data?.items ?? []),
+      ...(catalog.data ? toOntologyRows(catalog.data) : []),
+      ...toObjectSetRows(sets.data?.items ?? []),
+      ...toOsdkAppRows(apps.data ?? []),
+    ].filter((row) => !row.surfaceKey || !seen.has(row.surfaceKey));
+  }, [
+    enable,
+    snapshot,
+    datasets.data,
+    sources.data,
+    branches.data,
+    catalog.data,
+    sets.data,
+    apps.data,
+  ]);
+  return {
+    rows,
+    errors,
+    reload: () =>
+      enable ? Promise.all(all.map((s) => s.reload())) : Promise.resolve(),
+    busy: all.some((q) => q.isLoading || q.isRefreshing),
+  };
+}
+
+function useCatalogActions(
+  snapshot: ResourceBrowserSnapshot,
+  reload: () => Promise<void>,
+  user: string,
+) {
+  const client = useFoundryLiteClient();
+  const running = useRef(new Set<string>());
+  const [pendingRids, setPending] = useState<ReadonlySet<string>>(new Set());
+  async function run(
+    rid: string,
+    action: string,
+    write: (options: { idempotencyKey: string }) => Promise<unknown>,
+    done: string | null,
+  ) {
+    if (running.current.has(rid)) return false;
+    running.current.add(rid);
+    setPending(new Set(running.current));
+    const options = {
+      idempotencyKey: idempotencyKey(
+        "resources." + action,
+        encodeURIComponent(rid),
+      ),
+    };
+    try {
+      await retryWithBackoff(() => write(options));
+      await reload();
+      notifyFavorites();
+      if (done) toast.success(done, { position: "bottom-center" });
+      return true;
+    } catch (caught) {
+      const error = normalizeFoundryLiteError(caught);
+      if (error.status === 409 || error.status === 403) await reload();
+      toast.error(
+        error.status === 409
+          ? "다른 변경이 반영됐습니다. 최신 내용을 확인해 주세요."
+          : error.status === 403
+            ? "이 작업을 수행할 권한이 없습니다."
+            : error.message,
+        { description: error.requestId ?? undefined },
+      );
+      return false;
+    } finally {
+      running.current.delete(rid);
+      setPending(new Set(running.current));
+    }
+  }
+  function toggleFavorite(rid: string) {
+    const was = snapshot.items.find((row) => row.rid === rid)?.isFavorite;
+    return run(
+      rid,
+      "favorite",
+      (opts) =>
+        was
+          ? client.resources.favorites.delete(rid, opts)
+          : client.resources.favorites.set(rid, opts),
+      null,
+    );
+  }
+  function changeStatus(rid: string, restore: boolean) {
+    return run(
+      rid,
+      restore ? "restore" : "trash",
+      (opts) =>
+        restore
+          ? client.resources.items.restore(rid, opts)
+          : client.resources.items.trash(rid, opts),
+      restore
+        ? "파일을 원래 위치에 복원했습니다."
+        : "파일을 휴지통으로 옮겼습니다.",
+    );
+  }
+  function folderStatus(folder: ProjectFolder, restore: boolean) {
+    return run(
+      folder.rid,
+      restore ? "restore-folder" : "trash-folder",
+      (opts) =>
+        restore
+          ? client.resources.folders.restore(folder.projectId, folder.id, opts)
+          : client.resources.folders.trash(folder.projectId, folder.id, opts),
+      restore
+        ? "폴더와 함께 이동한 파일을 복원했습니다."
+        : "폴더와 내용을 휴지통으로 옮겼습니다.",
+    );
+  }
+  function moveFolder(folder: ProjectFolder, parentFolderId: string | null) {
+    return run(
+      folder.rid,
+      "move-folder",
+      (opts) =>
+        client.resources.folders.move(
+          folder.projectId,
+          folder.id,
+          { parentFolderId },
+          opts,
+        ),
+      "폴더를 이동했습니다.",
+    );
+  }
+  function moveFile(rid: string, folderId: string | null, projectId?: string) {
+    const destination =
+      projectId ?? snapshot.items.find((row) => row.rid === rid)?.projectId;
+    if (!destination) return Promise.resolve(false);
+    return run(
+      rid,
+      "move",
+      (opts) =>
+        client.resources.items.move(
+          rid,
+          { projectId: destination, folderId },
+          opts,
+        ),
+      "파일을 이동했습니다.",
+    );
+  }
+  function edit(entry: Entry, patch: Partial<CatalogEditRequest>) {
+    const payload = {
+      ...patch,
+      expectedUpdatedAt: entry.updatedAt,
+      entryType: entry.entryType,
+    };
+    return run(
+      entry.rid,
+      "edit",
+      (opts) =>
+        client.resources.projects.editEntry(
+          entry.projectId,
+          entry.rid,
+          payload,
+          opts,
+        ),
+      "변경 사항을 저장했습니다.",
+    );
+  }
+  function syncCatalog(projectId: string) {
+    return run(
+      projectId,
+      "reconcile",
+      (opts) => client.resources.admin.reconcile({ projectId }, opts),
+      "프로젝트 카탈로그를 동기화했습니다.",
+    );
+  }
+  async function createPersonal() {
+    const existing = snapshot.projects.find(
+      (p) => p.metadata.kind === "personal" && p.createdByUserId === user,
+    );
+    if (existing) return existing.id;
+    let id: string | null = null;
+    const success = await run(
+      "personal",
+      "personal",
+      async (opts) => {
+        const created = await client.resources.projects.create(
+          { displayName: "내 파일", metadata: { kind: "personal" } },
+          opts,
+        );
+        id = created.id;
+      },
+      "개인 파일 공간을 만들었습니다.",
+    );
+    return success ? id : null;
+  }
+  return {
+    pendingRids,
+    toggleFavorite,
+    createPersonal,
+    moveToTrash: (rid: string) => changeStatus(rid, false),
+    restoreFromTrash: (rid: string) => changeStatus(rid, true),
+    folderStatus,
+    moveFolder,
+    moveFile,
+    edit,
+    syncCatalog,
+  };
+}
+
+export function useResourceBrowser(
+  projectId: string | null,
+  scope: FilesScope,
+) {
+  const client = useFoundryLiteClient();
+  const { context } = useBrowserSession();
+  const user = context.userId ?? "";
+  const key = JSON.stringify([context.tenantId, user, context.roles]);
+  const query = useProjectsQuery(["files", "browser", key], () =>
+    client.resources.items.browse({ includeTrashed: true }),
+  );
+  const snapshot = query.data ?? EMPTY;
+  const workspace = useWorkspaceRows(
+    !projectId && (scope === "all" || scope === "data"),
+    snapshot,
+    key,
+  );
+  const activeProject =
+    snapshot.projects.find((p) => p.id === projectId) ?? null;
+  const roles = new Map(snapshot.projects.map((p) => [p.id, p]));
+  const folders = snapshot.folders.filter((f) => f.projectId === projectId);
+  const allRows = useMemo(
+    () =>
+      toCatalogRows(
+        snapshot.items,
+        new Map(snapshot.folders.map((f) => [f.id, f])),
+      ),
+    [snapshot],
+  );
+  const rows = allRows.filter((r) => r.projectId === projectId && !r.isTrashed);
+  const trashedRows = allRows.filter(
+    (r) => r.projectId === projectId && r.isTrashed,
+  );
+  const actions = useCatalogActions(snapshot, query.reload, user);
+  const canSyncCatalog = context.roles?.includes("admin") ?? false;
+  const reloadAll = async () => {
+    await Promise.all([query.reload(), workspace.reload()]);
+  };
+  return {
+    snapshot,
+    query,
+    user,
+    roles,
+    activeProject,
+    projects: snapshot.projects,
+    folders,
+    allRows,
+    rows,
+    trashedRows,
+    tree: buildFolderTree(folders, rows),
+    workspace,
+    canSyncCatalog,
+    reloadAll,
+    ...actions,
+  };
+}
+export type ResourceBrowserState = ReturnType<typeof useResourceBrowser>;

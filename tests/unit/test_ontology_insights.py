@@ -74,6 +74,15 @@ def test_object_type_usage_reports_index_runs_and_targeting_actions(foundry: Fou
 
     assert usage["resourceType"] == "object_type"
     assert usage["windowDays"] == 7
+    series = usage["daily"]
+    assert len(series) == 8  # Both edge dates are partial in a rolling window.
+    assert series[0]["day"] == usage["since"][:10]
+    assert sorted({d["day"] for d in series}) == [d["day"] for d in series]
+    assert sum(d["actionRuns"] for d in series) == usage["actionRuns"]["totalRuns"]
+    assert sum(d["indexRuns"] for d in series) == usage["indexRuns"]["totalRuns"]
+    assert any(d["distinctActors"] > 0 for d in series)
+    assert all(d["distinctActors"] <= d["actionRuns"] for d in series)
+    assert ctx.actor_user_id not in str(series)
     assert usage["indexRuns"]["statusCounts"].get("succeeded", 0) >= 1
     assert usage["indexRuns"]["lastRunAt"] is not None
     assert usage["indexRuns"]["lastSucceededAt"] is not None

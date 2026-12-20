@@ -95,6 +95,9 @@ class FakeObjectIndexRepository:
         ]
         return {
             "status_counts": status_counts,
+            "daily_runs": {
+                day: sum(r["created_at"][:10] == day for r in rows) for day in {r["created_at"][:10] for r in rows}
+            },
             "total_runs": len(rows),
             "last_run_at": max((row["created_at"] for row in rows), default=None),
             "last_succeeded_at": max(succeeded_at, default=None),
@@ -886,12 +889,14 @@ def test_object_index_repository_contract_aggregates_index_run_usage(
 
     assert usage == {
         "status_counts": {"succeeded": 1, "failed": 1},
+        "daily_runs": {"2026-06-10": 1, "2026-06-11": 1},
         "total_runs": 2,
         "last_run_at": "2026-06-11T00:00:00Z",
         "last_succeeded_at": "2026-06-10T00:02:00Z",
     }
     assert empty == {
         "status_counts": {},
+        "daily_runs": {},
         "total_runs": 0,
         "last_run_at": None,
         "last_succeeded_at": None,

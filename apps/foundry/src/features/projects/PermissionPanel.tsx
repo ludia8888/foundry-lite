@@ -2,255 +2,320 @@ import type {
   ProjectGrant,
   ProjectRole,
   ResourceProject,
+  ProjectPrincipalType,
 } from "@foundry-lite/sdk";
-import { idempotencyKey } from "@foundry-lite/sdk";
+import {
+  idempotencyKey,
+  normalizeFoundryLiteError,
+  retryWithBackoff,
+} from "@foundry-lite/sdk";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
-import { ShieldCheck, UserPlus, Users } from "lucide-react";
-import { useCallback, useState } from "react";
+import { Link2, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
-
+import { useBrowserSession } from "@/features/auth/BrowserAuthGate";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
-import { StatusPill } from "@/components/shared/StatusPill";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { DEMO_CONTEXT } from "@/lib/api";
+import { useScreenQuery } from "@/lib/use-screen-query";
+import { projectHref } from "./use-resource-browser";
 
-import { useProjectsQuery } from "./use-projects-query";
-
-const ROLE_OPTIONS: readonly { value: ProjectRole; label: string }[] = [
-  { value: "owner", label: "Owner" },
-  { value: "editor", label: "Editor" },
-  { value: "viewer", label: "Viewer" },
-  { value: "discoverer", label: "Discoverer" },
-];
-
-const ROLE_LABEL: Record<ProjectRole, string> = {
-  owner: "Owner",
-  editor: "Editor",
-  viewer: "Viewer",
-  discoverer: "Discoverer",
+const roles: Record<ProjectRole, string> = {
+  owner: "소유자",
+  editor: "편집자",
+  viewer: "뷰어",
+  discoverer: "목록만 보기",
 };
-
-interface PermissionPanelProps {
-  project: ResourceProject | null;
+const principalLabels: Record<ProjectPrincipalType, string> = {
+  user: "사용자",
+  role: "역할",
+  group: "그룹 (적용 대기)",
+};
+function RoleOptions() {
+  return (
+    <>
+      {Object.entries(roles).map(([role, label]) => (
+        <option key={role} value={role}>
+          {label}
+        </option>
+      ))}
+    </>
+  );
 }
 
-/**
- * 역할(Roles) 패널: 기본 역할 안내 + projects.listGrants 실데이터 + upsertGrant로
- * principal별 역할을 직접 변경한다. 리소스 단위 직접 grant override는 future.
- */
-export function PermissionPanel({ project }: PermissionPanelProps) {
-  const client = useFoundryLiteClient();
-  const projectId = project?.id ?? null;
-
-  const loadGrants = useCallback(
-    () =>
-      projectId === null
-        ? Promise.resolve([] as ProjectGrant[])
-        : client.resources.projects.listGrants(projectId),
-    [client, projectId],
-  );
-  const grantsQuery = useProjectsQuery(
-    ["projects", "grants", projectId],
-    loadGrants,
-  );
-  const grants = grantsQuery.data ?? [];
-
-  const [pendingPrincipal, setPendingPrincipal] = useState<string | null>(null);
-  const [newPrincipalId, setNewPrincipalId] = useState("");
-  const [newRole, setNewRole] = useState<ProjectRole>("viewer");
-
-  const upsertGrant = useCallback(
-    async (principalId: string, role: ProjectRole) => {
-      if (projectId === null) return;
-      setPendingPrincipal(principalId);
-      try {
-        await client.resources.projects.upsertGrant(
-          projectId,
-          "user",
-          principalId,
-          { role },
-          {
-            idempotencyKey: idempotencyKey(
-              "project-grant",
-              `${projectId}:${principalId}:${role}:${crypto.randomUUID()}`,
-            ),
-          },
-        );
-        toast.success(
-          `${principalId} → ${ROLE_LABEL[role]} 역할로 저장했습니다.`,
-        );
-        await grantsQuery.reload();
-      } catch (caught) {
-        toast.error("역할 저장에 실패했습니다.");
-        throw caught;
-      } finally {
-        setPendingPrincipal(null);
-      }
-    },
-    [client, projectId, grantsQuery],
-  );
-
-  const handleAddGrant = () => {
-    const principalId = newPrincipalId.trim();
-    if (principalId.length === 0) return;
-    void upsertGrant(principalId, newRole).then(() => setNewPrincipalId(""));
-  };
-
-  if (project === null) {
-    return (
-      <div className="rounded border border-dashed p-2.5 text-[11px] text-muted-foreground">
-        프로젝트에 등록되지 않은 리소스입니다. 카탈로그 동기화 후 프로젝트
-        역할이 적용됩니다.
-      </div>
+export async function copyFilesLink(path: string) {
+  try {
+    await navigator.clipboard.writeText(
+      new URL(path, window.location.origin).href,
     );
+    toast.success(
+      "링크를 복사했습니다. 기존 권한이 있는 사람만 열 수 있습니다.",
+    );
+  } catch {
+    toast.error("클립보드 사용을 허용해 주세요.");
   }
-
-  return (
-    <div className="space-y-4">
-      <section className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="text-[13px] font-semibold">기본 역할</span>
-          <StatusPill intent="neutral">Discoverer</StatusPill>
-        </div>
-        <p className="text-[11px] text-muted-foreground">
-          <span className="font-medium text-foreground">
-            {project.displayName}
-          </span>{" "}
-          멤버는 이 프로젝트의 존재를 볼 수 있으며 Discoverer 역할이 부여됩니다.
-          리소스 권한은 이 프로젝트 역할에서 상속됩니다.
-        </p>
-      </section>
-
-      <section className="space-y-2">
-        <span className="text-[13px] font-semibold">역할</span>
-        <div className="flex items-center gap-1.5">
-          <div className="relative min-w-0 flex-1">
-            <UserPlus className="absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={newPrincipalId}
-              onChange={(event) => setNewPrincipalId(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") handleAddGrant();
-              }}
-              placeholder="사용자 또는 그룹 추가..."
-              className="h-7 pl-7 text-[12px]"
-            />
-          </div>
-          <Select
-            value={newRole}
-            onValueChange={(value) => setNewRole(value as ProjectRole)}
-          >
-            <SelectTrigger size="sm" className="h-7 w-24 text-[12px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {ROLE_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            size="sm"
-            className="h-7 px-2.5 text-[12px]"
-            disabled={
-              newPrincipalId.trim().length === 0 || pendingPrincipal !== null
-            }
-            onClick={handleAddGrant}
-          >
-            추가
-          </Button>
-        </div>
-
-        {grantsQuery.isLoading ? (
-          <LoadingState rowCount={2} />
-        ) : grantsQuery.error ? (
-          <ErrorState
-            error={grantsQuery.error}
-            onRetry={() => void grantsQuery.reload()}
-          />
-        ) : grants.length === 0 ? (
-          <p className="text-[11px] text-muted-foreground">
-            아직 부여된 역할이 없습니다. 위에서 사용자나 그룹을 추가하세요.
-          </p>
-        ) : (
-          <div className="space-y-1">
-            {grants.map((grant) => (
-              <GrantRow
-                key={grant.id}
-                grant={grant}
-                isPending={pendingPrincipal === grant.principalId}
-                isSelf={grant.principalId === DEMO_CONTEXT.userId}
-                onChangeRole={(role) =>
-                  void upsertGrant(grant.principalId, role)
-                }
-              />
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="section-label">직접 GRANT (리소스 단위)</span>
-          <StatusPill intent="neutral">future</StatusPill>
-        </div>
-        <div className="flex items-start gap-2 rounded border border-dashed p-2.5">
-          <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-          <p className="text-[11px] text-muted-foreground">
-            폴더/리소스 단위 직접 grant override와 접근 요청 워크플로는 아직
-            지원되지 않습니다. 현재는 프로젝트 역할 중심 권한만 가능합니다.
-          </p>
-        </div>
-      </section>
-    </div>
-  );
 }
-
-function GrantRow({
-  grant,
-  isPending,
-  isSelf,
-  onChangeRole,
+export function PermissionPanel({
+  project,
+  onChanged,
 }: {
-  grant: ProjectGrant;
-  isPending: boolean;
-  isSelf: boolean;
-  onChangeRole: (role: ProjectRole) => void;
+  project: ResourceProject | null;
+  onChanged?: () => void;
 }) {
+  const { context } = useBrowserSession();
+  const client = useFoundryLiteClient();
+  const owner = project?.role === "owner";
+  const query = useScreenQuery(
+    ["files", "grants", context.tenantId, context.userId, project?.id],
+    () => client.resources.projects.listGrants(project!.id),
+    { enabled: owner },
+  );
+  const [kind, setKind] = useState<ProjectPrincipalType>("user");
+  const [principal, setPrincipal] = useState("");
+  const [nextRole, change] = useState<ProjectRole>("viewer");
+  const [pending, setPending] = useState(false);
+  const [remove, confirm] = useState<ProjectGrant | null>(null);
+  const lock = useRef(false);
+  const list = query.data ?? [];
+  if (!project)
+    return (
+      <p className="text-xs text-muted-foreground">
+        이 항목의 권한은 원래 앱에서 관리합니다.
+      </p>
+    );
+  const pid = project.id;
+  async function update(
+    principalType: ProjectPrincipalType,
+    id: string,
+    role: ProjectRole | null,
+  ) {
+    if (!owner || lock.current || !id.trim()) return;
+    lock.current = true;
+    setPending(true);
+    const opts = { idempotencyKey: idempotencyKey("projects.members", pid) };
+    try {
+      await retryWithBackoff(() =>
+        role
+          ? client.resources.projects.upsertGrant(
+              pid,
+              principalType,
+              id.trim(),
+              { role },
+              opts,
+            )
+          : client.resources.projects.revokeGrant(
+              pid,
+              principalType,
+              id.trim(),
+              opts,
+            ),
+      );
+      setPrincipal("");
+      confirm(null);
+      await query.reload();
+      onChanged?.();
+      toast.success(
+        role
+          ? "프로젝트 권한을 저장했습니다."
+          : "프로젝트에서 해당 권한을 회수했습니다.",
+      );
+    } catch (caught) {
+      const error = normalizeFoundryLiteError(caught);
+      toast.error(
+        error.status === 409
+          ? "프로젝트에는 최소 한 명의 소유자가 필요합니다."
+          : error.message,
+        { description: error.requestId ?? undefined },
+      );
+    } finally {
+      lock.current = false;
+      setPending(false);
+    }
+  }
   return (
-    <div className="flex items-center gap-2 rounded border px-2 py-1.5">
-      <Users className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
-        {grant.principalType}:{grant.principalId}
-      </span>
-      {isSelf ? <StatusPill intent="info">나</StatusPill> : null}
-      <Select
-        value={grant.role}
-        onValueChange={(value) => onChangeRole(value as ProjectRole)}
-        disabled={isPending}
+    <section className="space-y-3 text-xs">
+      <div className="flex items-center gap-1.5">
+        <ShieldCheck className="size-4 text-blue-600" />
+        <h3 className="min-w-0 flex-1 truncate font-semibold">
+          {project.displayName}
+        </h3>
+        <span className="rounded-sm bg-slate-100 px-1.5 py-1 text-[11px]">
+          내 권한 · {project.role ? roles[project.role] : "없음"}
+        </span>
+      </div>
+      <p className="leading-relaxed text-muted-foreground">
+        이 프로젝트의 폴더와 파일에 공통으로 적용됩니다. 원본 데이터는 각 앱의
+        열람 권한도 필요합니다.
+      </p>
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-7 gap-1.5 text-xs"
+        onClick={() => void copyFilesLink(projectHref(pid))}
       >
-        <SelectTrigger size="sm" className="h-6 w-24 text-[11px]">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {ROLE_OPTIONS.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+        <Link2 className="size-3.5" />
+        프로젝트 링크 복사
+      </Button>
+      {owner ? (
+        <>
+          <form
+            className="space-y-2 rounded-sm border bg-slate-50 p-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void update(kind, principal, nextRole);
+            }}
+          >
+            <label className="flex items-center gap-1.5 font-semibold">
+              <UserPlus className="size-3.5" />
+              액세스 권한 부여
+            </label>
+            <div className="flex gap-1">
+              <select
+                className="h-7 rounded-sm border bg-white px-1"
+                aria-label="공유 대상 유형"
+                value={kind}
+                onChange={(e) =>
+                  setKind(e.target.value as ProjectPrincipalType)
+                }
+              >
+                <option value="user">사용자</option>
+                <option value="role">역할</option>
+              </select>
+              <input
+                className="h-7 min-w-0 flex-1 rounded-sm border bg-white px-2"
+                maxLength={200}
+                value={principal}
+                required
+                aria-label="공유 대상 ID"
+                placeholder={kind === "user" ? "사용자 ID" : "역할 이름"}
+                onChange={(e) => setPrincipal(e.target.value)}
+              />
+            </div>
+            <div className="flex gap-1.5">
+              <select
+                aria-label="부여할 권한"
+                className="min-w-0 flex-1 rounded-sm border bg-white px-2"
+                value={nextRole}
+                onChange={(e) => change(e.target.value as ProjectRole)}
+              >
+                <RoleOptions />
+              </select>
+              <Button
+                type="submit"
+                size="sm"
+                className="h-7 text-xs"
+                disabled={
+                  pending || !principal.trim() || principal.includes("/")
+                }
+              >
+                권한 부여
+              </Button>
+            </div>
+            {kind === "role" && (
+              <p className="text-[11px] text-amber-800">
+                이 역할을 가진 모든 사용자에게 적용됩니다.
+              </p>
+            )}
+          </form>
+          <div className="flex items-center gap-1.5 font-semibold">
+            <Users className="size-3.5" />
+            프로젝트 멤버 ({list.length})
+          </div>
+          {query.isLoading ? (
+            <LoadingState rowCount={2} />
+          ) : query.error ? (
+            <ErrorState
+              error={query.error}
+              onRetry={() => void query.reload()}
+            />
+          ) : null}
+          <div className="divide-y">
+            {list.map((g) => {
+              const self =
+                g.principalType === "user" && g.principalId === context.userId;
+              const last =
+                g.role === "owner" &&
+                list.filter(
+                  (member) =>
+                    member.role === "owner" && member.principalType !== "group",
+                ).length <= 1;
+              return (
+                <div key={g.id} className="py-2">
+                  <div className="flex items-center gap-1.5">
+                    <div className="min-w-0 flex-1">
+                      <p title={g.principalId} className="truncate font-medium">
+                        {g.principalId}
+                        {self ? " (나)" : ""}
+                      </p>
+                      <span className="text-[10px] text-muted-foreground">
+                        {principalLabels[g.principalType]}
+                      </span>
+                    </div>
+                    <select
+                      className="min-w-0 rounded-sm border px-1 py-1 text-[11px]"
+                      aria-label={g.principalId + "의 프로젝트 권한"}
+                      disabled={
+                        pending || self || last || g.principalType === "group"
+                      }
+                      value={g.role}
+                      onChange={(e) =>
+                        void update(
+                          g.principalType,
+                          g.principalId,
+                          e.target.value as ProjectRole,
+                        )
+                      }
+                    >
+                      <RoleOptions />
+                    </select>
+                    <button
+                      type="button"
+                      aria-label={g.principalId + " 권한 회수"}
+                      className="rounded-sm p-1 text-muted-foreground hover:text-red-700 disabled:opacity-35"
+                      disabled={pending || self || last}
+                      onClick={() => confirm(g)}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                  {remove?.id === g.id && (
+                    <div className="mt-2 space-y-2 rounded-sm bg-amber-50 p-2">
+                      <p className="break-all">
+                        {g.principalId}의 직접 권한을 회수할까요? 다른 역할을
+                        통한 접근은 유지됩니다.
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        className="h-6 text-xs"
+                        disabled={pending}
+                        onClick={() =>
+                          void update(g.principalType, g.principalId, null)
+                        }
+                      >
+                        회수 확인
+                      </Button>{" "}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 text-xs"
+                        disabled={pending}
+                        onClick={() => confirm(null)}
+                      >
+                        취소
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <p className="rounded-sm border p-2 text-muted-foreground">
+          전체 멤버 목록 조회와 권한 변경은 프로젝트 소유자가 할 수 있습니다.
+        </p>
+      )}
+    </section>
   );
 }

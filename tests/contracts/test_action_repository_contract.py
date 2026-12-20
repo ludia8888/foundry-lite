@@ -219,6 +219,13 @@ class FakeActionRepository:
             status_counts[row["status"]] = status_counts.get(row["status"], 0) + 1
         return {
             "status_counts": status_counts,
+            "daily_runs": {
+                day: sum(r["created_at"][:10] == day for r in rows) for day in {r["created_at"][:10] for r in rows}
+            },
+            "daily_actors": {
+                day: len({r["actor_user_id"] for r in rows if r["created_at"][:10] == day})
+                for day in {r["created_at"][:10] for r in rows}
+            },
             "total_runs": len(rows),
             "distinct_actor_count": len({row["actor_user_id"] for row in rows}),
             "last_run_at": max((row["created_at"] for row in rows), default=None),
@@ -1633,6 +1640,17 @@ def test_action_repository_contract_aggregates_action_run_usage(harness: ActionH
                 created_at="2026-06-11T00:00:02Z",
             ),
         )
+        for i, date in enumerate(("2026-06-10T00:01:00Z", "2026-06-11T01:00:00Z")):
+            harness.repository.insert_action_run(
+                transaction=transaction,
+                record=_action_run_record(
+                    f"arun_repeat_{i}",
+                    actor_user_id="actor-a",
+                    status="succeeded",
+                    idempotency_key=f"usage-repeat-{i}",
+                    created_at=date,
+                ),
+            )
         by_action_type = harness.repository.action_run_usage(
             transaction=transaction,
             tenant_id="tenant-demo",
@@ -1653,14 +1671,18 @@ def test_action_repository_contract_aggregates_action_run_usage(harness: ActionH
         )
 
     assert by_action_type == {
-        "status_counts": {"succeeded": 1, "failed": 1},
-        "total_runs": 2,
+        "status_counts": {"succeeded": 3, "failed": 1},
+        "daily_runs": {"2026-06-10": 2, "2026-06-11": 2},
+        "daily_actors": {"2026-06-10": 1, "2026-06-11": 2},
+        "total_runs": 4,
         "distinct_actor_count": 2,
-        "last_run_at": "2026-06-11T00:00:00Z",
+        "last_run_at": "2026-06-11T01:00:00Z",
     }
     assert by_target == by_action_type
     assert empty == {
         "status_counts": {},
+        "daily_runs": {},
+        "daily_actors": {},
         "total_runs": 0,
         "distinct_actor_count": 0,
         "last_run_at": None,

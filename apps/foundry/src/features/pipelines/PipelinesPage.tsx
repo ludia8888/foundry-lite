@@ -1,6 +1,7 @@
+import { TrainedModelLibrary } from "./components/TrainedModelLibrary";
 import type { PipelineRun } from "@foundry-lite/sdk";
 import { GitBranch } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -11,9 +12,11 @@ import { cn } from "@/lib/utils";
 import { BottomDock } from "./components/BottomDock";
 import { BranchCreateDialog } from "./components/BranchCreateDialog";
 import { BuilderToolbar, type BuilderView } from "./components/BuilderToolbar";
+import { datasetPort, type StepRequest } from "./connected-step";
+import { ConnectedStepDialog } from "./components/ConnectedStepDialog";
 import { CanvasToolbar } from "./components/CanvasToolbar";
 import { NodeInspector } from "./components/NodeInspector";
-import { PipelineCapabilityCatalog } from "./components/PipelineCapabilityCatalog";
+import { PipelineCapabilityCatalog, useCatalogNavigation } from "./components/PipelineCapabilityCatalog";
 import { PipelineNodeConfigurationBoard } from "./components/PipelineNodeConfigurationBoard";
 import {
   PipelineFlowCanvas,
@@ -35,14 +38,25 @@ import {
 } from "./pipeline-model";
 import { usePipelineActions } from "./use-pipeline-actions";
 import { usePipelineWorkbench } from "./use-pipeline-workbench";
+import { useSearchParams } from "react-router";
 
 /** Pipeline Builder: 편집(그래프) / 제안(리뷰+diff) / 히스토리(버전·배포·run) 문서 탭 구조. */
 export default function PipelinesPage() {
-  const workbench = usePipelineWorkbench();
+  const [params] = useSearchParams();
+  const target = params.get("branchId") || null;
+  return <PipelineWorkspace key={target} initialBranchId={target} />;
+}
+
+function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null }) {
+  const workbench = usePipelineWorkbench(initialBranchId);
   const [activeView, setActiveView] = useState<BuilderView>("edit");
   const [interactionMode, setInteractionMode] =
     useState<CanvasInteractionMode>("pan");
+  const catalogNavigation = useCatalogNavigation();
+  const [modelLibraryOpen, setModelLibraryOpen] = useState(false);
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
+  const [step, setStep] = useState<StepRequest | null>(null);
+  const stepSource = workbench.doc?.nodes.find((node) => node.id === step?.sourceId);
   const [isBranchDialogOpen, setIsBranchDialogOpen] = useState(false);
   const [isProposeDialogOpen, setIsProposeDialogOpen] = useState(false);
   const [lastRun, setLastRun] = useState<PipelineRun | null>(null);
@@ -52,8 +66,7 @@ export default function PipelinesPage() {
 
   const actions = usePipelineActions({
     onGraphSaved: (branch) => {
-      workbench.handleGraphSaved(branch);
-      void workbench.graphQuery.reload();
+      if (workbench.handleGraphSaved(branch)) void workbench.graphQuery.reload();
     },
     onBranchCreated: (branch) => {
       void workbench.builder.reload();
@@ -70,10 +83,20 @@ export default function PipelinesPage() {
     },
   });
 
+  const [saveTarget, setSaveTarget] = useState<string | null>(null);
+  const activeSaveError = saveTarget === workbench.branchId && workbench.isDirty
+    ? actions.saveGraph.error
+    : null;
+  const refreshGraph = workbench.graphQuery.reload;
+  useEffect(() => {
+    if (activeSaveError?.status === 409) void refreshGraph();
+  }, [activeSaveError, refreshGraph]);
+
   const handleSave = useCallback(() => {
     const graph = workbench.buildGraphForSave();
-    const expectedFingerprint = asText(workbench.branch?.graphFingerprint);
-    if (!graph || !workbench.branchId || !expectedFingerprint) return;
+    const expectedFingerprint = workbench.syncedFingerprint;
+    if (!graph || !workbench.branchId || !expectedFingerprint || workbench.hasNewerGraph) return;
+    setSaveTarget(workbench.branchId);
     void actions.saveGraph.execute({
       branchId: workbench.branchId,
       graph,
@@ -183,6 +206,32 @@ export default function PipelinesPage() {
 
   return (
     <div className="pipeline-builder-workspace flex h-full flex-col overflow-hidden">
+      {modelLibraryOpen && workbench.branch && workbench.doc ? (
+        <TrainedModelLibrary
+          key={workbench.branch.id}
+          branchName={workbench.branch.name}
+          imported={importedTrainedModelRefs(workbench.doc)}
+          usage={trainedModelUsageByRef}
+          onImport={workbench.handleImportTrainedModel}
+          onRemove={workbench.handleRemoveTrainedModel}
+          add={workbench.addImportedModel}
+          close={() => setModelLibraryOpen(false)}
+        />
+      ) : null}
+      {step && stepSource && workbench.doc && workbench.branch ? (
+        <ConnectedStepDialog
+          key={workbench.branch.id + ":" + step.sourceId + ":" + step.kind}
+          request={step}
+          branchId={workbench.branch.id}
+          pipelineId={workbench.branch.pipelineId}
+          graph={workbench.doc}
+          source={stepSource}
+          descriptors={workbench.nodeDescriptors}
+          positions={workbench.positions}
+          apply={workbench.applyConnectedStep}
+          cancel={() => setStep(null)}
+        />
+      ) : null}
       <BuilderToolbar
         branches={workbench.branches}
         branchId={workbench.branchId}
@@ -193,6 +242,7 @@ export default function PipelinesPage() {
         activeView={activeView}
         isDirty={workbench.isDirty}
         isSaving={actions.saveGraph.isRunning}
+        isSaveStale={workbench.hasNewerGraph}
         isProposing={actions.propose.isRunning}
         isTesting={actions.runBranchTests.isRunning}
         testState={testState}
@@ -243,9 +293,18 @@ export default function PipelinesPage() {
         </div>
       ) : null}
 
-      {actions.saveGraph.error ? (
+      {workbench.hasNewerGraph ? (
+        <div role="alert" className="flex items-center gap-3 border-b border-amber-300 bg-amber-50 px-3 py-2 text-xs">
+          <span>서버에 다른 변경이 있습니다. 이 창의 초안은 보관되어 있으며 이전 내용으로 덮어쓸 수 없습니다.</span>
+          <a className="ml-auto underline" href={"/pipelines?branchId=" + encodeURIComponent(workbench.branchId ?? "")} target="_blank" rel="noopener noreferrer">최신 버전 보기</a>
+          <Button type="button" size="sm" variant="outline" onClick={() => {
+            if (window.confirm("이 창의 미저장 변경을 버리고 서버의 그래프를 열까요?")) workbench.discardDraft();
+          }}>초안 버리고 최신 버전 열기</Button>
+        </div>
+      ) : null}
+      {activeSaveError && !workbench.hasNewerGraph ? (
         <div className="border-b px-3 py-2">
-          <ErrorState error={actions.saveGraph.error} onRetry={handleSave} />
+          <ErrorState error={activeSaveError} onRetry={handleSave} />
         </div>
       ) : null}
       {actions.rebaseBranch.error ? (
@@ -278,17 +337,18 @@ export default function PipelinesPage() {
         <>
           {activeView === "edit" ? (
             <>
-              {workbench.graphQuery.isLoading || !workbench.doc ? (
-                <LoadingState rowCount={5} className="p-4" />
-              ) : workbench.graphQuery.error ? (
+              {workbench.graphQuery.error ? (
                 <div className="p-4">
                   <ErrorState
                     error={workbench.graphQuery.error}
                     onRetry={() => void workbench.graphQuery.reload()}
                   />
                 </div>
+              ) : workbench.graphQuery.isLoading || !workbench.doc ? (
+                <LoadingState rowCount={5} className="p-4" />
               ) : isCatalogOpen ? (
                 <PipelineCapabilityCatalog
+                  view={catalogNavigation}
                   hasOutputNode={workbench.doc.nodes.some(
                     (node) => isOutputNode(node),
                   )}
@@ -335,8 +395,10 @@ export default function PipelinesPage() {
               ) : (
                 <>
                   <CanvasToolbar
+                    key={workbench.branch?.id}
                     datasets={workbench.datasetsQuery.data ?? []}
                     isDatasetsLoading={workbench.datasetsQuery.isLoading}
+                    canApplyConditions={Boolean(workbench.selectedNodeIds.length === 1 && workbench.selectedNode && datasetPort(workbench.selectedNode))}
                     hasSelection={workbench.selectedNodeIds.length > 0}
                     interactionMode={interactionMode}
                     onChangeInteractionMode={setInteractionMode}
@@ -344,12 +406,18 @@ export default function PipelinesPage() {
                     onRemoveSelection={() =>
                       workbench.handleDeleteNodes(workbench.selectedNodeIds)
                     }
-                    onAddDataset={(dataset) =>
-                      void workbench.handleAddDatasetNode(dataset)
-                    }
-                    onAddTransform={workbench.handleAddTransformNode}
+                    datasetError={workbench.datasetsQuery.error}
+                    reloadDatasets={() => void workbench.datasetsQuery.reload()}
+                    onAddDatasets={workbench.handleAddDatasetNodes}
+                    onAddTransform={(type) => {
+                      const source = workbench.selectedNode;
+                      if ((type === "filter" || type === "split") && source && datasetPort(source)) {
+                        setStep({kind: type, sourceId: source.id});
+                      } else workbench.handleAddTransformNode(type);
+                    }}
                     onAutoLayout={workbench.handleAutoLayout}
                     onOpenCatalog={() => setIsCatalogOpen(true)}
+                    onOpenModels={() => setModelLibraryOpen(true)}
                   />
                   <div className="flex min-h-0 flex-1">
                     <div className="relative min-w-0 flex-1">
@@ -370,6 +438,7 @@ export default function PipelinesPage() {
                         </div>
                       ) : null}
                       <PipelineFlowCanvas
+                        onChooseStep={setStep}
                         graph={workbench.doc}
                         positions={workbench.positions}
                         selectedNodeIds={workbench.selectedNodeIds}
@@ -395,6 +464,8 @@ export default function PipelinesPage() {
                       />
                     ) : null}
                     <PipelineOutputsTab
+                      key={workbench.branchId}
+                      graphNodes={workbench.doc.nodes}
                       outputNodes={outputNodes}
                       selectedNodeIds={workbench.selectedNodeIds}
                       onFocusNode={handleFocusOutputNode}

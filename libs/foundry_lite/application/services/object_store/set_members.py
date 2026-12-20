@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 
 from foundry_lite.application.ports import ObjectRecordRow, TransactionContext
 from foundry_lite.application.services.object_store.links import MAX_LINK_FANOUT
@@ -86,6 +86,7 @@ def resolve_search_around_object_ids(
     from_object_ids: Sequence[str],
     hops: Sequence[Mapping[str, object]],
     link_types_by_api: Mapping[str, Mapping[str, object]],
+    visible_intermediate_ids: Callable[[str, list[str]], list[str]],
 ) -> tuple[str, list[str]]:
     """Walk a link chain from a starting set and return (result object type, distinct ids).
 
@@ -95,7 +96,8 @@ def resolve_search_around_object_ids(
     """
     current_type = from_object_type_api_name
     current_ids = list(dict.fromkeys(from_object_ids))
-    for link_api, link_type in _validated_search_around_hops(hops, link_types_by_api):
+    validated = _validated_search_around_hops(hops, link_types_by_api)
+    for index, (link_api, link_type) in enumerate(validated):
         current_type, current_ids = _search_around_hop(
             link_reader,
             transaction=transaction,
@@ -105,6 +107,9 @@ def resolve_search_around_object_ids(
             link_api=link_api,
             link_type=link_type,
         )
+        # A hidden intermediate object cannot be a bridge to a visible endpoint.
+        if index + 1 < len(validated):
+            current_ids = visible_intermediate_ids(current_type, current_ids)
     return current_type, current_ids
 
 

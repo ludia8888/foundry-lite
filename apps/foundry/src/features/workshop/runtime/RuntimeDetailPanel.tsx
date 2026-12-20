@@ -11,7 +11,7 @@ import {
   objectTitleOf,
   statusIntentOf,
 } from "../lib/app-model";
-import { RuntimeActionForm } from "./RuntimeActionForm";
+import { RuntimeActionForm } from "./action-form-loader";
 
 type DetailTab = "overview" | "properties";
 
@@ -114,6 +114,7 @@ export function RuntimeDetailPanel({
             <RuntimeActionForm
               actionView={activeAction}
               targetObject={object}
+              targetView={objectView}
               onApplied={onApplied}
               onCancel={() => setActiveActionApiName(null)}
             />

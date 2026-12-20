@@ -457,6 +457,23 @@ await expectSdkCall("datasets.list", () => client.datasets.list(), {
 await expectSdkCall("datasets.preview", () => client.datasets.preview("clean space", "orders/daily", { limit: 25 }), {
   path: "/api/datasets/clean%20space/orders%2Fdaily/preview?limit=25",
 });
+await expectSdkCall("datasets.preview", () => client.datasets.preview("clean", "orders", { version: "v/1" }), {
+  path: "/api/datasets/clean/orders/preview?version=v%2F1",
+});
+const datasetExploration = {
+  version: "v/1",
+  filters: [{ column: "amount", operator: "gte", value: 3 }],
+  sort: { column: "amount", direction: "desc" },
+  profile: "amount",
+  limit: 100,
+  offset: 2,
+};
+await expectSdkCall("datasets.explore", () => client.datasets.explore("clean space", "orders/daily", datasetExploration), {
+  path: "/api/datasets/clean%20space/orders%2Fdaily/explore",
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: datasetExploration,
+});
 await expectSdkCall("datasets.versions", () => client.datasets.versions("clean", "orders"), {
   path: "/api/datasets/clean/orders/versions",
 });
@@ -571,6 +588,33 @@ await expectSdkCall(
 await expectSdkCall("ontology.catalog", () => client.ontology.catalog(), {
   path: "/api/ontology/catalog",
 });
+await expectSdkCall("ontology.discover", () => client.ontology.discover(), {
+  path: "/api/ontology/discover",
+});
+const discoveryChoice = { operation: "favoriteObject", objectType: "Order", isFavorite: true };
+const groupCreate = { projectId: "project", displayName: "Orders", expectedVersion: 0, objectTypes: ["Order"] };
+const groupUpdate = { ...groupCreate, expectedVersion: 1, objectTypes: ["Order", "Customer"] };
+await expectSdkCall("ontology.saveDiscovery", () =>
+  client.ontology.saveDiscovery(discoveryChoice, { idempotencyKey: "discover-1" }), {
+    path: "/api/ontology/discover", method: "PUT", body: discoveryChoice,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "discover-1" },
+  });
+assertMissingIdempotencyFailFast("ontology.saveDiscovery", () =>
+  client.ontology.saveDiscovery(discoveryChoice), "ontology.saveDiscovery");
+await expectSdkCall("ontology.createTypeGroup", () =>
+  client.ontology.createTypeGroup(groupCreate, { idempotencyKey: "discover-2" }), {
+    path: "/api/ontology/type-groups", method: "POST", body: groupCreate,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "discover-2" },
+  });
+assertMissingIdempotencyFailFast("ontology.createTypeGroup", () =>
+  client.ontology.createTypeGroup(groupCreate), "ontology.createTypeGroup");
+await expectSdkCall("ontology.updateTypeGroup", () =>
+  client.ontology.updateTypeGroup("group/1", groupUpdate, { idempotencyKey: "discover-3" }), {
+    path: "/api/ontology/type-groups/group%2F1", method: "PUT", body: groupUpdate,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "discover-3" },
+  });
+assertMissingIdempotencyFailFast("ontology.updateTypeGroup", () =>
+  client.ontology.updateTypeGroup("group/1", groupUpdate), "ontology.updateTypeGroup");
 await expectSdkCall("ontology.validate", () => client.ontology.validate({ yaml: "objectTypes: []" }), {
   path: "/api/ontology/validate",
   method: "POST",
@@ -2388,9 +2432,27 @@ await expectSdkCall("virtual-tables.delete", () => client.virtualTables.delete("
   path: "/api/virtual-tables/vt%2F1",
   method: "DELETE",
 });
+const traversal = {fromObjectType:"Customer",linkTypes:["OrderCustomer"],filter:{property:"region",op:"eq",value:"EU"}};
+await expectSdkCall("object-sets.search-around", () => client.objectSets.searchAround(traversal), {
+  path: "/api/object-sets/search-around",
+  method:"POST",
+  headers: {"Content-Type":"application/json"},
+  body:traversal,
+});
 await expectSdkCall("object-sets.list", () => client.objectSets.list({ objectType: "Order Item" }), {
   path: "/api/object-sets?objectType=Order%20Item",
 });
+await expectSdkCall("object-sets.list", () => client.objectSets.summaries({ objectType: "Order Item" }), {
+  path: "/api/object-sets?view=summary&objectType=Order%20Item",
+});
+await expectSdkCall("object-sets.list", () => client.objectSets.summaries(), {
+  path: "/api/object-sets?view=summary",
+});
+assertMissingIdempotencyFailFast(
+  "object-sets.create",
+  () => client.objectSets.create({ name: "Urgent orders", objectType: "Order", setType: "static", ids: ["order-1"] }),
+  "objectSets.create",
+);
 await expectSdkCall(
   "object-sets.create",
   () =>
@@ -2402,11 +2464,11 @@ await expectSdkCall(
       visibility: "private",
       ttlSeconds: 3600,
       filter: { eq: ["status", "OPEN"] },
-    }),
+    }, { idempotencyKey: "list-create-1" }),
   {
     path: "/api/object-sets",
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "list-create-1" },
     body: {
       name: "Urgent orders",
       objectType: "Order",
@@ -2420,6 +2482,273 @@ await expectSdkCall(
 );
 await expectSdkCall("object-sets.get", () => client.objectSets.get("set/1"), {
   path: "/api/object-sets/set%2F1",
+});
+await expectSdkCall("code.impact",()=>client.code.impact("b/1","v 1"),{
+  path:"/api/code/branches/b%2F1/impact?commitId=v%201",
+});
+const buildChoice={expectedCommit:"c1",targets:["rollup"]};
+await expectSdkCall("code.build",()=>client.code.build("b/1",buildChoice,{idempotencyKey:"k1"}),{
+  path:"/api/code/branches/b%2F1/builds", method:"POST",body:buildChoice,
+  headers:{"Content-Type":"application/json","Idempotency-Key":"k1"},
+});
+assertMissingIdempotencyFailFast("code.build",()=>client.code.build("b/1",buildChoice),"code.build");
+await expectSdkCall("code.getBuild",()=>client.code.getBuild("b/1","i/2"),{
+  path:"/api/code/branches/b%2F1/builds/i%2F2",
+});
+await expectSdkCall("code.compareRows",()=>client.code.compareRows("b/1","i/2",{source:"input",name:"raw.orders",key:"order id"}),{
+  path:"/api/code/branches/b%2F1/builds/i%2F2/compare?source=input&name=raw.orders&key=order+id",
+});
+await expectSdkCall("code.compareRows",()=>client.code.compareRows("b/1","i/2",{
+  source:"input",name:"raw.orders",key:"customer",additionalKeys:["order,id","a&b"],inputVersion:"v+1",
+}),{
+  path:"/api/code/branches/b%2F1/builds/i%2F2/compare?source=input&name=raw.orders&key=customer&additionalKey=order%2Cid&additionalKey=a%26b&inputVersion=v%2B1",
+});
+await expectSdkCall("code.exploreOutput",()=>client.code.exploreOutput("b/1","i/2",{version:"v1",offset:50}),{
+  path:"/api/code/branches/b%2F1/builds/i%2F2/explore",method:"POST",body:{version:"v1",offset:50},
+  headers:{"Content-Type":"application/json"},
+});
+await expectSdkCall("code.workspace", () =>
+  client.code.workspace(), {
+  path: "/api/code/branches",
+});
+await expectSdkCall("code.getBranch", () =>
+  client.code.getBranch("branchId 1", "commit/1"), {
+  path: "/api/code/branches/branchId%201?commitId=commit%2F1",
+});
+await expectSdkCall("code.getBranch", () =>
+  client.code.getBranch("branchId 1", "commit/1", true), {
+  path: "/api/code/branches/branchId%201?commitId=commit%2F1&includeSync=true",
+});
+await expectSdkCall("code.getFile", () =>
+  client.code.getFile("branchId 1", "apiName 1", "commit/1"), {
+  path: "/api/code/branches/branchId%201/files/apiName%201?commitId=commit%2F1",
+});
+await expectSdkCall("code.getPullRequest", () =>
+  client.code.getPullRequest("pullId 1"), {
+  path: "/api/code/pull-requests/pullId%201",
+});
+await expectSdkCall("code.createBranch", () =>
+  client.code.createBranch({"name":"pricing"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/branches",
+  method: "POST", body: {"name":"pricing"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.createBranch", () =>
+  client.code.createBranch({"name":"pricing"}), "code.createBranch");
+await expectSdkCall("code.commit", () =>
+  client.code.commit("branchId 1", {"expectedCommit":"c1","apiName":"price","sql":"SELECT 1","inputs":{},"outputDatasetRef":"sales.output","message":"price changes"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/branches/branchId%201/commits",
+  method: "POST", body: {"expectedCommit":"c1","apiName":"price","sql":"SELECT 1","inputs":{},"outputDatasetRef":"sales.output","message":"price changes"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.commit", () =>
+  client.code.commit("branchId 1", {"expectedCommit":"c1","apiName":"price","sql":"SELECT 1","inputs":{},"outputDatasetRef":"sales.output","message":"price changes"}), "code.commit");
+await expectSdkCall("code.check", () =>
+  client.code.check("branchId 1", {"expectedCommit":"c1"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/branches/branchId%201/checks",
+  method: "POST", body: {"expectedCommit":"c1"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.check", () =>
+  client.code.check("branchId 1", {"expectedCommit":"c1"}), "code.check");
+await expectSdkCall("code.tag", () =>
+  client.code.tag("branchId 1", {"expectedCommit":"c1","name":"v2"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/branches/branchId%201/tags",
+  method: "POST", body: {"expectedCommit":"c1","name":"v2"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.tag", () =>
+  client.code.tag("branchId 1", {"expectedCommit":"c1","name":"v2"}), "code.tag");
+await expectSdkCall("code.archive", () =>
+  client.code.archive("branchId 1", {"expectedCommit":"c1"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/branches/branchId%201/archive",
+  method: "POST", body: {"expectedCommit":"c1"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.archive", () =>
+  client.code.archive("branchId 1", {"expectedCommit":"c1"}), "code.archive");
+await expectSdkCall("code.propose", () =>
+  client.code.propose("branchId 1", {"expectedCommit":"c1","title":"Review pricing"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/branches/branchId%201/pull-requests",
+  method: "POST", body: {"expectedCommit":"c1","title":"Review pricing"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.propose", () =>
+  client.code.propose("branchId 1", {"expectedCommit":"c1","title":"Review pricing"}), "code.propose");
+await expectSdkCall("code.review", () =>
+  client.code.review("pullId 1", {"expectedCommit":"c1","kind":"comment","message":"Question","apiName":"price","lineNumber":1}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/pull-requests/pullId%201/reviews",
+  method: "POST", body: {"expectedCommit":"c1","kind":"comment","message":"Question","apiName":"price","lineNumber":1},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.review", () =>
+  client.code.review("pullId 1", {"expectedCommit":"c1","kind":"comment","message":"Question","apiName":"price","lineNumber":1}), "code.review");
+await expectSdkCall("code.merge", () =>
+  client.code.merge("pullId 1", {"expectedCommit":"c1"}, {idempotencyKey:"code-key"}), {
+  path: "/api/code/pull-requests/pullId%201/merge",
+  method: "POST", body: {"expectedCommit":"c1"},
+  headers: {"Content-Type":"application/json", "Idempotency-Key":"code-key"},
+});
+assertMissingIdempotencyFailFast("code.merge", () =>
+  client.code.merge("pullId 1", {"expectedCommit":"c1"}), "code.merge");
+await expectSdkCall("transforms.getSqlFile", () => client.transforms.getSqlFile("clean orders","run/1"), {
+  path: "/api/transforms/clean%20orders/source?runId=run%2F1"
+});
+const datasetQuery = {
+  sql: "select order_id from clean.orders", versions: {"clean.orders": "v3"}, sampleRows: 8, limit: 4,
+};
+const worksheetDoc = { sql: "SELECT 1", sampleRows: 50, limit: 25, versions: {} };
+const worksheetCreate = { name: "Orders", document: worksheetDoc };
+const worksheetRestore = { expectedVersion: 3, expectedDraftRevision: "mine", document: null, restoreVersion: 1 };
+const worksheetDraft = { expectedVersion: 4, expectedDraftRevision: null, document: worksheetDoc };
+const viewCreate = {
+  kind: "list", name: "Selected customers", objectType: "Customer",
+  document: { mode: "selected", objectIds: ["C-100"] },
+};
+const viewRestore = { expectedVersion: 3, restoreVersion: 1 };
+const viewFavorite = { active: true };
+await expectSdkCall("explorations.list", () => client.explorations.list(), { path: "/api/explorations" });
+await expectSdkCall("explorations.get", () =>
+  client.explorations.get("my/view", { version: 1, before: 3 }), {
+    path: "/api/explorations/my%2Fview?version=1&before=3",
+  });
+await expectSdkCall("explorations.create", () =>
+  client.explorations.create(viewCreate, { idempotencyKey: "view-create" }), {
+    path: "/api/explorations", method: "POST", body: viewCreate,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "view-create" },
+  });
+assertMissingIdempotencyFailFast("explorations.create", () =>
+  client.explorations.create(viewCreate), "explorations.create");
+await expectSdkCall("explorations.save", () =>
+  client.explorations.save("my/view", viewRestore, { idempotencyKey: "view-save" }), {
+    path: "/api/explorations/my%2Fview/versions", method: "POST", body: viewRestore,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "view-save" },
+  });
+assertMissingIdempotencyFailFast("explorations.save", () =>
+  client.explorations.save("my/view", viewRestore), "explorations.save");
+await expectSdkCall("explorations.favorite", () =>
+  client.explorations.favorite("my/view", viewFavorite, { idempotencyKey: "view-favorite" }), {
+    path: "/api/explorations/my%2Fview/favorite", method: "PUT", body: viewFavorite,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "view-favorite" },
+  });
+assertMissingIdempotencyFailFast("explorations.favorite", () =>
+  client.explorations.favorite("my/view", viewFavorite), "explorations.favorite");
+const shortcut = { operation: "favorite", expectedVersion: 3, objectType: "Order", objectId: "O-7" };
+await expectSdkCall("shortcuts.get", () => client.shortcuts.get(), {
+  path: "/api/workspace/shortcuts",
+});
+await expectSdkCall("shortcuts.save", () =>
+  client.shortcuts.save(shortcut, { idempotencyKey: "shortcut-1" }), {
+    path: "/api/workspace/shortcuts", method: "PUT", body: shortcut,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "shortcut-1" },
+  });
+assertMissingIdempotencyFailFast("shortcuts.save", () =>
+  client.shortcuts.save(shortcut), "shortcuts.save");
+
+const workshopEdit = { expectedRevision: 4 };
+const workshopSave = { ...workshopEdit, definition: { name: "Team", pages: [] }, description: "Review" };
+const workshopNote = { ...workshopEdit, description: "Ready" };
+const workshopPreferences = { ...workshopEdit, autoPublish: false, promptDescription: true };
+await expectSdkCall("workshop.get", () =>
+  client.workshop.get("my/view", { version: 2, before: 3, published: false }), {
+    path: "/api/workshop/modules/my%2Fview?version=2&before=3&published=false",
+  });
+await expectSdkCall("workshop.save", () =>
+  client.workshop.save("my/view", workshopSave, { idempotencyKey: "workshop-save" }), {
+    path: "/api/workshop/modules/my%2Fview/versions", method: "POST", body: workshopSave,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "workshop-save" },
+  });
+assertMissingIdempotencyFailFast("workshop.save", () =>
+  client.workshop.save("my/view", workshopSave), "workshop.save");
+await expectSdkCall("workshop.publish", () =>
+  client.workshop.publish("my/view", 2, workshopEdit, { idempotencyKey: "workshop-publish" }), {
+    path: "/api/workshop/modules/my%2Fview/versions/2/publish", method: "POST", body: workshopEdit,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "workshop-publish" },
+  });
+assertMissingIdempotencyFailFast("workshop.publish", () =>
+  client.workshop.publish("my/view", 2, workshopEdit), "workshop.publish");
+await expectSdkCall("workshop.restore", () =>
+  client.workshop.restore("my/view", 2, workshopEdit, { idempotencyKey: "workshop-restore" }), {
+    path: "/api/workshop/modules/my%2Fview/versions/2/restore", method: "POST", body: workshopEdit,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "workshop-restore" },
+  });
+assertMissingIdempotencyFailFast("workshop.restore", () =>
+  client.workshop.restore("my/view", 2, workshopEdit), "workshop.restore");
+await expectSdkCall("workshop.describe", () =>
+  client.workshop.describe("my/view", 2, workshopNote, { idempotencyKey: "workshop-describe" }), {
+    path: "/api/workshop/modules/my%2Fview/versions/2/description", method: "POST", body: workshopNote,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "workshop-describe" },
+  });
+assertMissingIdempotencyFailFast("workshop.describe", () =>
+  client.workshop.describe("my/view", 2, workshopNote), "workshop.describe");
+await expectSdkCall("workshop.configure", () =>
+  client.workshop.configure("my/view", workshopPreferences, { idempotencyKey: "workshop-configure" }), {
+    path: "/api/workshop/modules/my%2Fview/settings", method: "POST", body: workshopPreferences,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "workshop-configure" },
+  });
+assertMissingIdempotencyFailFast("workshop.configure", () =>
+  client.workshop.configure("my/view", workshopPreferences), "workshop.configure");
+
+await expectSdkCall("worksheets.list", () => client.worksheets.list(), { path: "/api/sql/worksheets" });
+await expectSdkCall("worksheets.get", () =>
+  client.worksheets.get("my/sheet", { version: 1, before: 3 }), {
+    path: "/api/sql/worksheets/my%2Fsheet?version=1&before=3",
+  });
+await expectSdkCall("worksheets.create", () =>
+  client.worksheets.create(worksheetCreate, { idempotencyKey: "sheet-create" }), {
+    path: "/api/sql/worksheets", method: "POST", body: worksheetCreate,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "sheet-create" },
+  });
+assertMissingIdempotencyFailFast("worksheets.create", () =>
+  client.worksheets.create(worksheetCreate), "worksheets.create");
+await expectSdkCall("worksheets.save", () =>
+  client.worksheets.save("my/sheet", worksheetRestore, { idempotencyKey: "sheet-save" }), {
+    path: "/api/sql/worksheets/my%2Fsheet", method: "PUT", body: worksheetRestore,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "sheet-save" },
+  });
+assertMissingIdempotencyFailFast("worksheets.save", () =>
+  client.worksheets.save("my/sheet", worksheetRestore), "worksheets.save");
+await expectSdkCall("worksheets.updateDraft", () =>
+  client.worksheets.updateDraft("my/sheet", worksheetDraft, { idempotencyKey: "sheet-updateDraft" }), {
+    path: "/api/sql/worksheets/my%2Fsheet/draft", method: "PUT", body: worksheetDraft,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "sheet-updateDraft" },
+  });
+assertMissingIdempotencyFailFast("worksheets.updateDraft", () =>
+  client.worksheets.updateDraft("my/sheet", worksheetDraft), "worksheets.updateDraft");
+await expectSdkCall("transforms.objectSqlCatalog", () => client.transforms.objectSqlCatalog(), {
+  path: "/api/sql/objects",
+});
+const objectSqlRequest = {
+  sql: "SELECT orderId FROM `ri.ontology.main.object-type.otyp_test`",
+  ontologyVersionId: "ov_active",
+  limit: 250,
+};
+await expectSdkCall("transforms.queryObjectsSql", () => client.transforms.queryObjectsSql(objectSqlRequest), {
+  path: "/api/sql/objects/query", method: "POST", headers: { "Content-Type": "application/json" },
+  body: objectSqlRequest,
+});
+await expectSdkCall("transforms.sqlPermissions", () => client.transforms.sqlPermissions(), {
+  path: "/api/sql/permissions",
+});
+const sqlDownload = { ...datasetQuery, expectedChecksum: "7".repeat(64) };
+await expectSdkCall("transforms.downloadSqlPreview", () =>
+  client.transforms.downloadSqlPreview(sqlDownload, {idempotencyKey: "download-preview"}), {
+    path: "/api/sql/download", method: "POST", body: sqlDownload,
+    headers: {"Content-Type": "application/json", "Idempotency-Key": "download-preview"},
+  });
+assertMissingIdempotencyFailFast("transforms.downloadSqlPreview", () =>
+  client.transforms.downloadSqlPreview(sqlDownload), "transforms.downloadSqlPreview");
+await expectSdkCall("transforms.queryDatasets", () => client.transforms.queryDatasets(datasetQuery), {
+  path: "/api/sql/query", method: "POST", headers: { "Content-Type": "application/json" },
+  body: datasetQuery,
+});
+const previewSqlPayload = {
+  sql: "select * from {{ input('clean.orders') }}", inputs: { orders: "clean.orders" },
+  versions: {"clean.orders":"v3"}, sampleRows: 20, limit: 10
+};
+await expectSdkCall("transforms.previewSql", () => client.transforms.previewSql(previewSqlPayload), {
+  path: "/api/transforms/sql/preview", method: "POST", headers: { "Content-Type": "application/json" },
+  body: previewSqlPayload,
 });
 await expectSdkCall(
   "transforms.register-sql",
@@ -2542,13 +2871,18 @@ await expectSdkCall("pipelines.branches.list", () => client.pipelines.branches.l
 await expectSdkCall("pipelines.branches.get", () => client.pipelines.branches.get("branch/1"), {
   path: "/api/pipelines/branches/branch%2F1",
 });
-await expectSdkCall(
+assertMissingIdempotencyFailFast(
   "pipelines.branches.updateGraph",
   () => client.pipelines.branches.updateGraph("branch/1", { graph: pipelineGraph, expectedFingerprint: "fp-a" }),
+  "pipelines.branches.updateGraph",
+);
+await expectSdkCall(
+  "pipelines.branches.updateGraph",
+  () => client.pipelines.branches.updateGraph("branch/1", { graph: pipelineGraph, expectedFingerprint: "fp-a" }, { idempotencyKey: "save-graph" }),
   {
     path: "/api/pipelines/branches/branch%2F1/graph",
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "save-graph" },
     body: { graph: pipelineGraph, expectedFingerprint: "fp-a" },
   },
 );
@@ -3057,6 +3391,33 @@ await expectSdkCall(
     path: "/api/operations/runs/ai/ai%2Frun-1/prompt-artifacts/ai%2Frun-1-compiled-prompt",
   },
 );
+const graphDoc = {schemaVersion:1,branch:"main",pinnedVersionId:null,tab:"logic",state:{
+  ids:["dataset:clean.orders"],selected:[],layout:"flow",mode:"build",colors:{},positions:{},
+}};
+const graphCreate = {projectId:"project_1",displayName:"Orders",document:graphDoc};
+const graphUpdate = {expectedUpdatedAt:"2026-12-01",document:graphDoc};
+await expectSdkCall("operations.lineage.createFile", () =>
+  client.operations.lineage.createFile(graphCreate,{idempotencyKey:"new-graph"}), {
+    path:"/api/operations/lineage/files",method:"POST",body:graphCreate,
+    headers:{"Content-Type":"application/json","Idempotency-Key":"new-graph"},
+  });
+await expectSdkCall("operations.lineage.getFile", () =>
+  client.operations.lineage.getFile("graph 1"),{path:"/api/operations/lineage/files/graph%201"});
+await expectSdkCall("operations.lineage.updateFile", () =>
+  client.operations.lineage.updateFile("graph 1",graphUpdate,{idempotencyKey:"edit-graph"}),{
+    path:"/api/operations/lineage/files/graph%201",method:"PUT",body:graphUpdate,
+    headers:{"Content-Type":"application/json","Idempotency-Key":"edit-graph"},
+  });
+assertMissingIdempotencyFailFast("operations.lineage.createFile", () =>
+  client.operations.lineage.createFile(graphCreate),"operations.lineage.createFile");
+assertMissingIdempotencyFailFast("operations.lineage.updateFile", () =>
+  client.operations.lineage.updateFile("graph 1",graphUpdate),"operations.lineage.updateFile");
+await expectSdkCall("operations.lineage.graph", () => client.operations.lineage.graph({
+  branch: "review/b", versionId: "test version",
+}), { path: "/api/operations/lineage/graph?branch=review%2Fb&versionId=test+version" });
+await expectSdkCall("operations.lineage.logic", () => client.operations.lineage.logic("v/1"), {
+  path: "/api/operations/lineage/logic?versionId=v%2F1",
+});
 await expectSdkCall("operations.lineage.get", () => client.operations.lineage.get("dataset-version/1"), {
   path: "/api/operations/lineage?resourceId=dataset-version%2F1",
 });
@@ -4057,6 +4418,32 @@ await expectSdkCall(
     body: { role: "viewer" },
   },
 );
+await expectSdkCall("resources.projects.revokeGrant", () =>
+  client.resources.projects.revokeGrant("project_1", "user", "a test", {idempotencyKey:"revoke-member"}), {
+  path: "/api/projects/project_1/grants/user/a%20test",
+  method: "DELETE",
+  headers: { "Idempotency-Key": "revoke-member" },
+});
+const catalogEdit = {entryType:"resource", expectedUpdatedAt:"initial", displayName:"Reports",isPinned:true};
+await expectSdkCall("resources.projects.editEntry", () =>
+  client.resources.projects.editEntry("project_1", "item 1", catalogEdit, {idempotencyKey:"edit-entry"}), {
+  path: "/api/projects/project_1/entries/item%201",
+  method: "PATCH",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": "edit-entry" },
+  body: catalogEdit,
+});
+await expectSdkCall("resources.items.browse", () =>
+  client.resources.items.browse({includeTrashed:true}), {path:"/api/resources/browser?includeTrashed=true"});
+const projectRef = {kind: "file", target:"ri.file.1", displayName:"Source"};
+await expectSdkCall("resources.projects.addReference", () =>
+  client.resources.projects.addReference("project 1", projectRef, {idempotencyKey:"add-reference"}), {
+  path: "/api/projects/project%201/references",
+  method: "POST",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": "add-reference" },
+  body: projectRef,
+});
+await expectSdkCall("resources.items.getReference", () =>
+  client.resources.items.getReference("ref 1"), {path:"/api/resources/ref%201/reference"});
 await expectSdkCall(
   "resources.folders.list",
   () => client.resources.folders.list("project_1", { includeTrashed: true }),
@@ -4113,6 +4500,20 @@ await expectSdkCall(
     headers: { "Idempotency-Key": "folder-restore-key" },
   },
 );
+const quicksearchPayload = { query: "order", mode: "full", onlyFavorites: true, projectId: "p1", limit: 50 };
+await expectSdkCall("resources.items.quicksearch", () => client.resources.items.quicksearch(quicksearchPayload), {
+  path: "/api/resources/quicksearch",
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: quicksearchPayload,
+});
+const objectQuery = {query: "C-101", mode: "full", objectTypes: ["Customer"], limit: 120};
+await expectSdkCall("resources.items.quicksearch", () => client.resources.items.quicksearch(objectQuery), {
+  path: "/api/resources/quicksearch",
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: objectQuery,
+});
 await expectSdkCall(
   "resources.items.search",
   () => client.resources.items.search({ projectId: "project_1", folderId: "folder_1", includeTrashed: true }),
@@ -4249,6 +4650,21 @@ assertMissingIdempotencyFailFast(
   "resources.projects.upsertGrant",
   () => client.resources.projects.upsertGrant("project_1", "role", "viewer", { role: "viewer" }),
   "resources.projects.upsertGrant",
+);
+assertMissingIdempotencyFailFast(
+  "resources.projects.revokeGrant",
+  () => client.resources.projects.revokeGrant("project_1","user","reader"),
+  "resources.projects.revokeGrant",
+);
+assertMissingIdempotencyFailFast(
+  "resources.projects.addReference",
+  () => client.resources.projects.addReference("project_1",projectRef),
+  "resources.projects.addReference",
+);
+assertMissingIdempotencyFailFast(
+  "resources.projects.editEntry",
+  () => client.resources.projects.editEntry("project_1","ri.1",catalogEdit),
+  "resources.projects.editEntry",
 );
 assertMissingIdempotencyFailFast(
   "resources.folders.create",
@@ -5122,6 +5538,44 @@ await expectSdkCall("actions.dryRun", () => client.actions.dryRun("Expedite Orde
   headers: { "Content-Type": "application/json" },
   body: genericActionPlan,
 });
+const batchSelection = {
+  objectType: "Order",
+  targets: [{ objectId: "order/1", expectedObjectVersion: 7 }, { objectId: "order/2", expectedObjectVersion: 4 }],
+  params: { note: "checked" },
+};
+const reviewedBatch = { ...batchSelection, expectedPlanHash: "a".repeat(64) };
+await expectSdkCall("actions.previewBatch", () => client.actions.previewBatch("Flag Orders", batchSelection), {
+  path: "/api/actions/Flag%20Orders/preview-batch",
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: batchSelection,
+});
+await expectSdkCall("actions.generated.applyBatch", () => client.actions.applyBatch("Flag Orders", reviewedBatch, { idempotencyKey: "reviewed-batch" }), {
+  path: "/api/actions/Flag%20Orders/apply-batch",
+  method: "POST",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": "reviewed-batch" },
+  body: reviewedBatch,
+});
+const tableInputs = {
+  objectType: batchSelection.objectType,
+  targets: batchSelection.targets.map((target, i) => ({ ...target, params: { note: "row " + i, score: i, enabled: Boolean(i) } })),
+  params: {},
+};
+const reviewedInputs = { ...tableInputs, expectedPlanHash: "b".repeat(64) };
+await expectSdkCall("actions.previewBatch", () => client.actions.previewBatch("Flag Orders", tableInputs), {
+  path: "/api/actions/Flag%20Orders/preview-batch",
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: tableInputs,
+});
+await expectSdkCall("actions.generated.applyBatch", () => client.actions.applyBatch("Flag Orders", reviewedInputs, { idempotencyKey: "by-row" }), {
+  path: "/api/actions/Flag%20Orders/apply-batch",
+  method: "POST",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": "by-row" },
+  body: reviewedInputs,
+});
+assertMissingIdempotencyFailFast("actions.generated.applyBatch", () => client.actions.applyBatch("Flag Orders", reviewedBatch), "actions.applyBatch");
+assert.throws(() => client.actions.applyBatch("Flag Orders", batchSelection, { idempotencyKey: "missing-plan" }), /expectedPlanHash/);
 await expectSdkCall("actions.logs", () => client.actions.logs({ cursor: "cursor/log", limit: 10 }), {
   path: "/api/actions/logs?cursor=cursor%2Flog&limit=10",
 });

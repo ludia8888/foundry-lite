@@ -1,264 +1,411 @@
-import type {
-  GenericObject,
-  ObjectAggregateRequest,
-  ObjectFilter,
-} from "@foundry-lite/sdk";
+import type { ObjectFilter } from "@foundry-lite/sdk";
+import type { FoundryLiteOntologyObjectView as View } from "@foundry-lite/sdk/react";
 import {
-  useFoundryLiteProvidedObjectAggregate,
-  type FoundryLiteOntologyObjectView,
-} from "@foundry-lite/sdk/react";
+  ArrowDown,
+  ArrowUp,
+  ChevronsLeftRight,
+  GripVertical,
+  Link2,
+  Plus,
+  X,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { EmptyState } from "@/components/shared/EmptyState";
-import { ErrorState } from "@/components/shared/ErrorState";
-import { LoadingState } from "@/components/shared/LoadingState";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
-import { linkTypesOf } from "../hooks/use-object-links";
 import {
-  formatPropertyValue,
-  groupableProperties,
+  availableLinks,
+  categories,
+  defaultCharts,
+  makeChart,
+} from "../lib/chart-series";
+import {
   numericProperties,
+  type ChartSpec,
+  type FilterPill,
 } from "../lib/explorer-model";
-import { DistributionRows } from "./DistributionRows";
+import { ChartData } from "./ChartData";
 import { LinkDistributionCard } from "./LinkDistributionCard";
-import { StackedBarCard } from "./StackedBarCard";
 
-type MetricChoice = string; // "count" | `${"sum"|"avg"}:${property}`
-
-const METRIC_COUNT: MetricChoice = "count";
-
-const INLINE_SELECT_TRIGGER =
-  "h-6 gap-1 rounded border-none bg-transparent px-1 text-[13px] font-semibold text-[#215db0] shadow-none focus-visible:ring-0 [&_svg]:!text-[#215db0]";
-
-function metricRequest(metric: MetricChoice): ObjectAggregateRequest["select"] {
-  if (metric === METRIC_COUNT) return [{ function: "count" }];
-  const [fn, property] = metric.split(":");
-  return [
-    { function: "count" },
-    {
-      function: fn as "sum" | "avg",
-      property,
-      name: "metric",
-    },
-  ];
-}
-
-function metricValueOf(
-  metrics: Record<string, number | null>,
-  metric: MetricChoice,
-): number {
-  if (metric === METRIC_COUNT) return metrics.count ?? 0;
-  return metrics.metric ?? 0;
-}
-
-interface AggregateCardProps {
-  objectView: FoundryLiteOntologyObjectView;
-  where: ObjectFilter | undefined;
-  defaultGroupBy: string;
+type Props = {
+  objectView: View;
+  objectViewsByApiName: Record<string, View>;
+  primary?: ObjectFilter;
+  secondary?: ObjectFilter;
+  color?: string;
   dataVersion: number;
-}
+  charts?: ChartSpec[];
+  onChange: (charts: ChartSpec[]) => void;
+  onAdd: (pills: FilterPill[]) => void;
+  onLink: (
+    typeName: string,
+    link: string,
+    sourceFilter: ObjectFilter | undefined,
+    pills: FilterPill[],
+  ) => void;
+};
+const selectStyle =
+  "min-w-0 max-w-36 cursor-pointer rounded border-none bg-transparent py-1 pr-1 text-[12px] font-semibold text-[#215db0] hover:bg-[#e5edf5]";
+const buttonStyle = "rounded p-1 hover:bg-[#edf0f2] disabled:text-slate-300";
 
-/** 분포/집계 카드: 헤더(속성명 볼드) + "측정/그룹 기준" 컨트롤 + 값·카운트·파란 막대 행. */
-function AggregateCard({
-  objectView,
-  where,
-  defaultGroupBy,
-  dataVersion,
-}: AggregateCardProps) {
-  const [groupBy, setGroupBy] = useState(defaultGroupBy);
-  const [metric, setMetric] = useState<MetricChoice>(METRIC_COUNT);
-  const groupCandidates = groupableProperties(objectView);
-  const numericCandidates = numericProperties(objectView);
-
-  const request = useMemo<ObjectAggregateRequest>(
-    () => ({
-      select: metricRequest(metric),
-      groupBy: [groupBy],
-      filter: where ?? null,
-    }),
-    [groupBy, metric, where],
-  );
-  const aggregate = useFoundryLiteProvidedObjectAggregate(
-    objectView.apiName,
-    request,
-    {
-      key: [
-        "objects",
-        "aggregate",
-        objectView.apiName,
-        JSON.stringify(request),
-        dataVersion,
-      ],
-    },
-  );
-
-  const rows = useMemo(
-    () =>
-      [...aggregate.groups]
-        .map((group) => {
-          const value = metricValueOf(group.metrics, metric);
-          const count = group.metrics.count ?? 0;
-          return {
-            label: formatPropertyValue(group.key[groupBy]),
-            value,
-            display:
-              metric === METRIC_COUNT
-                ? formatPropertyValue(value)
-                : `${formatPropertyValue(value)} (${count}건)`,
-          };
-        })
-        .sort((left, right) => right.value - left.value),
-    [aggregate.groups, groupBy, metric],
-  );
-
-  const groupByDisplayName =
-    objectView.properties.find((property) => property.apiName === groupBy)
-      ?.displayName ?? groupBy;
-
+function Settings({
+  view,
+  chart,
+  onChange,
+}: {
+  view: View;
+  chart: ChartSpec;
+  onChange: (chart: ChartSpec) => void;
+}) {
+  const properties = categories(view);
   return (
-    <div className="rounded border border-[#dde3e9] bg-white shadow-[0_1px_2px_rgba(17,20,24,0.04)]">
-      <div className="flex h-12 items-center justify-between border-b border-[#e4e9ed] px-4">
-        <span className="text-[14px] font-bold text-[#1c2127]">
-          {groupByDisplayName}
-        </span>
-        <span className="font-mono text-[10px] text-muted-foreground">
-          그룹 {aggregate.totalGroups}
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#e4e9ed] bg-[#f6f8fa] px-4 py-2 text-[13px] text-[#1c2127]">
-        <span>측정</span>
-        <Select value={metric} onValueChange={setMetric}>
-          <SelectTrigger size="sm" className={INLINE_SELECT_TRIGGER}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={METRIC_COUNT}>객체 수</SelectItem>
-            {numericCandidates.flatMap((property) => [
-              <SelectItem
-                key={`sum:${property.apiName}`}
-                value={`sum:${property.apiName}`}
-              >
-                합계 · {property.displayName}
-              </SelectItem>,
-              <SelectItem
-                key={`avg:${property.apiName}`}
-                value={`avg:${property.apiName}`}
-              >
-                평균 · {property.displayName}
-              </SelectItem>,
-            ])}
-          </SelectContent>
-        </Select>
-        <span>그룹 기준</span>
-        <Select value={groupBy} onValueChange={setGroupBy}>
-          <SelectTrigger size="sm" className={INLINE_SELECT_TRIGGER}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {groupCandidates.map((property) => (
-              <SelectItem key={property.apiName} value={property.apiName}>
-                {property.displayName}
-              </SelectItem>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-[#e4e9ed] bg-[#f6f8fa] px-3 py-1.5 text-xs">
+      <span>측정</span>
+      <select
+        className={selectStyle}
+        aria-label="측정 방식"
+        value={chart.metric ?? "count"}
+        onChange={(e) => {
+          const metric = e.currentTarget.value;
+          onChange({
+            ...chart,
+            metric,
+            stackBy:
+              metric === "count" || metric.startsWith("sum:")
+                ? chart.stackBy
+                : undefined,
+          });
+        }}
+      >
+        <option value="count">객체 수</option>
+        {numericProperties(view).map((prop) => (
+          <optgroup key={prop.apiName} label={prop.displayName}>
+            {Object.entries({
+              sum: "합계",
+              avg: "평균",
+              min: "최솟값",
+              max: "최댓값",
+            }).map(([fn, label]) => (
+              <option key={fn} value={fn + ":" + prop.apiName}>
+                {label} · {prop.displayName}
+              </option>
             ))}
-          </SelectContent>
-        </Select>
-      </div>
-      {aggregate.isLoading ? (
-        <LoadingState rowCount={4} className="p-4" />
-      ) : aggregate.error ? (
-        <ErrorState
-          error={aggregate.error}
-          onRetry={aggregate.reload}
-          className="m-4"
-        />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          title="집계할 객체가 없습니다"
-          description="필터 조건을 줄이거나 다른 그룹 기준을 선택해 보세요."
-          className="p-6"
-        />
-      ) : (
-        <DistributionRows rows={rows} />
+          </optgroup>
+        ))}
+      </select>
+      <span>그룹 기준</span>
+      <select
+        className={selectStyle}
+        aria-label="그룹 기준"
+        value={chart.property}
+        onChange={(e) =>
+          onChange({
+            ...chart,
+            property: e.target.value,
+            stackBy:
+              e.target.value === chart.stackBy ? undefined : chart.stackBy,
+          })
+        }
+      >
+        {properties.map((p) => (
+          <option key={p.apiName} value={p.apiName}>
+            {p.displayName}
+          </option>
+        ))}
+      </select>
+      {chart.kind === "bar" &&
+        (!chart.metric ||
+          chart.metric === "count" ||
+          chart.metric.startsWith("sum:")) && (
+          <>
+            <span>세분화</span>
+            <select
+              className={selectStyle}
+              aria-label="세분화"
+              value={chart.stackBy ?? ""}
+              onChange={(e) =>
+                onChange({ ...chart, stackBy: e.target.value || undefined })
+              }
+            >
+              <option value="">없음</option>
+              {properties
+                .filter((p) => p.apiName !== chart.property)
+                .map((p) => (
+                  <option key={p.apiName} value={p.apiName}>
+                    {p.displayName}
+                  </option>
+                ))}
+            </select>
+          </>
+        )}
+      {chart.kind !== "linked" && (
+        <select
+          className={cn(selectStyle, "ml-auto")}
+          aria-label="차트 유형"
+          value={chart.kind}
+          onChange={(e) =>
+            onChange({
+              ...chart,
+              kind: e.target.value === "bar" ? "bar" : "distribution",
+              stackBy: undefined,
+            })
+          }
+        >
+          <option value="bar">세로 막대</option>
+          <option value="distribution">가로 막대</option>
+        </select>
       )}
-      <div className="flex items-center justify-between border-t border-[#eef1f4] px-4 py-1.5 font-mono text-[10px] text-muted-foreground">
-        <span>objects.generic.aggregate · 결과 목록과 분리 실행</span>
-        {aggregate.requestId ? <span>req={aggregate.requestId}</span> : null}
-      </div>
     </div>
   );
 }
 
-interface AggregatePanelProps {
-  objectView: FoundryLiteOntologyObjectView;
-  objectViewsByApiName: Record<string, FoundryLiteOntologyObjectView>;
-  objects: GenericObject[];
-  pageSize: number;
-  where: ObjectFilter | undefined;
-  dataVersion: number;
+function ChartPicker({
+  view,
+  views,
+  onAdd,
+}: {
+  view: View;
+  views: Record<string, View>;
+  onAdd: (chart: ChartSpec) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const groups = [{ target: view, link: "" }, ...availableLinks(view, views)];
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="flex min-h-28 items-center justify-center gap-1.5 rounded border border-dashed border-[#aebac5] bg-white/50 text-sm font-medium text-[#215db0] hover:border-[#2d72d2] hover:bg-[#edf4fa]"
+        >
+          <Plus size={16} />
+          차트 추가
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-72 p-2">
+        <input
+          aria-label="차트 속성 검색"
+          className="mb-2 w-full rounded border p-2 text-sm"
+          placeholder="속성 또는 연결된 유형 검색"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <div className="max-h-64 overflow-auto">
+          {groups.map(({ target, link }) => (
+            <div key={link}>
+              <div className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-muted-foreground">
+                {link && <Link2 size={12} />}
+                {target.displayName} {link && "· " + link}
+              </div>
+              {categories(target)
+                .filter((p) =>
+                  [p.displayName, p.apiName, target.displayName, link]
+                    .join(" ")
+                    .toLowerCase()
+                    .includes(search.toLowerCase()),
+                )
+                .map((p) => (
+                  <button
+                    type="button"
+                    className="block w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-accent"
+                    key={p.apiName}
+                    onClick={() => {
+                      const spec = makeChart(
+                        p.apiName,
+                        link ? "linked" : "distribution",
+                      );
+                      onAdd(
+                        link ? { ...spec, link, target: target.apiName } : spec,
+                      );
+                      setOpen(false);
+                      setSearch("");
+                    }}
+                  >
+                    {p.displayName}
+                  </button>
+                ))}
+            </div>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
 }
 
-/** Explore 캔버스: 스택 바 차트 + 링크 순회 분포 + 분포 카드 (필터 결과와 분리 표시). */
 export function AggregatePanel({
   objectView,
   objectViewsByApiName,
-  objects,
-  pageSize,
-  where,
+  primary,
+  secondary,
+  color,
   dataVersion,
-}: AggregatePanelProps) {
-  const groupCandidates = groupableProperties(objectView);
-  if (groupCandidates.length === 0) {
-    return (
-      <EmptyState
-        title="집계 가능한 속성이 없습니다"
-        description="이 객체 타입에는 그룹 기준으로 쓸 문자열 속성이 없습니다."
-      />
-    );
+  charts,
+  onChange,
+  onAdd,
+  onLink,
+}: Props) {
+  const defaults = useMemo(
+    () => defaultCharts(objectView, objectViewsByApiName),
+    [objectView, objectViewsByApiName],
+  );
+  const layout = charts ?? defaults;
+  const [drag, setDrag] = useState<number | null>(null);
+  function move(from: number, to: number) {
+    if (from === to || to < 0 || to >= layout.length) return;
+    const next = [...layout];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    onChange(next);
   }
-
-  const firstLink = linkTypesOf(objectView)[0] ?? null;
-  const linkTargetType = firstLink
-    ? firstLink.fromObjectType === objectView.apiName
-      ? firstLink.toObjectType
-      : firstLink.fromObjectType
-    : null;
-  const linkTargetView = linkTargetType
-    ? (objectViewsByApiName[linkTargetType] ?? null)
-    : null;
-  const distGroupBy = groupCandidates[1]?.apiName ?? groupCandidates[0].apiName;
-
   return (
-    <div className="space-y-4">
-      <StackedBarCard
-        key={`stack:${objectView.apiName}`}
-        objectView={objectView}
-        objects={objects}
-        pageSize={pageSize}
+    <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2">
+      {layout.map((chart, index) => {
+        const view = chart.target
+          ? objectViewsByApiName[chart.target]
+          : objectView;
+        const change = (value: ChartSpec) =>
+          onChange(layout.map((c, i) => (i === index ? value : c)));
+        const remove = () => onChange(layout.filter((_, i) => i !== index));
+        if (!view)
+          return (
+            <button key={chart.id} onClick={remove} className="p-3 text-xs">
+              연결할 수 없는 차트 삭제
+            </button>
+          );
+        const label =
+          view.properties.find((p) => p.apiName === chart.property)
+            ?.displayName ?? chart.property;
+        return (
+          <section
+            key={chart.id}
+            aria-label={`${view.displayName} ${label} 차트`}
+            className={cn(
+              "group min-w-0 overflow-hidden rounded border border-[#d8dfe6] bg-white shadow-[0_1px_2px_rgba(17,20,24,0.04)]",
+              chart.wide && "xl:col-span-2",
+              drag === index && "opacity-50",
+            )}
+            onDragOver={(e) => {
+              if (drag !== null) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (drag !== null) move(drag, index);
+              setDrag(null);
+            }}
+          >
+            <div className="flex h-10 items-center gap-1 border-b border-[#e4e9ed] px-2 text-[#5f6b7c]">
+              <div
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("text/plain", chart.id);
+                  setDrag(index);
+                }}
+                onDragEnd={() => setDrag(null)}
+                className="flex min-w-0 flex-1 cursor-grab items-center gap-1.5 py-2"
+              >
+                <GripVertical size={14} className="shrink-0 text-slate-400" />
+                {chart.link && (
+                  <>
+                    <Link2 size={14} />
+                    <span className="text-xs">{view.displayName}</span>
+                    <span>›</span>
+                  </>
+                )}
+                <h3 className="truncate text-[14px] font-bold text-[#1c2127]">
+                  {label}
+                </h3>
+              </div>
+              <div className="flex items-center opacity-60 group-focus-within:opacity-100 group-hover:opacity-100">
+                <button
+                  type="button"
+                  className={buttonStyle}
+                  aria-label="차트 위로"
+                  disabled={!index}
+                  onClick={() => move(index, index - 1)}
+                >
+                  <ArrowUp size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={buttonStyle}
+                  aria-label="차트 아래로"
+                  disabled={index === layout.length - 1}
+                  onClick={() => move(index, index + 1)}
+                >
+                  <ArrowDown size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={buttonStyle}
+                  title={chart.wide ? "차트 폭 줄이기" : "차트 폭 늘리기"}
+                  onClick={() => change({ ...chart, wide: !chart.wide })}
+                >
+                  <ChevronsLeftRight size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={buttonStyle}
+                  aria-label="차트 삭제"
+                  onClick={remove}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+            <Settings view={view} chart={chart} onChange={change} />
+            {chart.kind === "linked" && chart.link ? (
+              <LinkDistributionCard
+                fromTypeName={objectView.apiName}
+                target={view}
+                linkApiName={chart.link}
+                primary={primary}
+                secondary={secondary}
+                isComparing={!!color}
+                dataVersion={dataVersion}
+              >
+                {(left, right) => (
+                  <ChartData
+                    view={view}
+                    chart={chart}
+                    primary={left}
+                    secondary={right}
+                    color={color}
+                    dataVersion={dataVersion}
+                    onSelect={(pills, side) =>
+                      onLink(
+                        view.apiName,
+                        chart.link!,
+                        side ? secondary : primary,
+                        pills,
+                      )
+                    }
+                  />
+                )}
+              </LinkDistributionCard>
+            ) : (
+              <ChartData
+                view={view}
+                chart={chart}
+                primary={primary}
+                secondary={secondary}
+                color={color}
+                dataVersion={dataVersion}
+                onSelect={onAdd}
+              />
+            )}
+          </section>
+        );
+      })}
+      <ChartPicker
+        view={objectView}
+        views={objectViewsByApiName}
+        onAdd={(chart) => onChange([...layout, chart])}
       />
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {firstLink && linkTargetView ? (
-          <LinkDistributionCard
-            key={`link:${objectView.apiName}:${linkTargetView.apiName}`}
-            targetView={linkTargetView}
-            linkApiName={firstLink.apiName}
-            dataVersion={dataVersion}
-          />
-        ) : null}
-        <AggregateCard
-          key={`dist:${objectView.apiName}`}
-          objectView={objectView}
-          where={where}
-          defaultGroupBy={distGroupBy}
-          dataVersion={dataVersion}
-        />
-      </div>
     </div>
   );
 }

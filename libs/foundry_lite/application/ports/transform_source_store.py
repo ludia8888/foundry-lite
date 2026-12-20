@@ -18,6 +18,7 @@ class TransformSourceWrite:
     api_name: str
     language: TransformSourceLanguage
     source_code: str
+    is_immutable: bool = False
 
 
 @dataclass(frozen=True)

@@ -11,8 +11,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { EmptyState } from "@/components/shared/EmptyState";
-import { StatusPill } from "@/components/shared/StatusPill";
+import type { GraphView } from "./graph-session";
+import { SelectionHistogram } from "./SelectionHistogram";
+import { SchedulePanel } from "./SchedulePanel";
 import {
   Tooltip,
   TooltipContent,
@@ -22,10 +23,7 @@ import { NodeDetailPanel } from "@/features/lineage/NodeDetailPanel";
 import { QualityPanel } from "@/features/lineage/QualityPanel";
 import { RunEvidencePanel } from "@/features/lineage/RunEvidencePanel";
 import { SearchPanel } from "@/features/lineage/SearchPanel";
-import type {
-  LineageGraphModel,
-  LineageGraphNode,
-} from "@/features/lineage/lineage-model";
+import type { LineageGraphNode } from "@/features/lineage/lineage-model";
 import type { SelectedRunRef } from "@/features/lineage/lineage-selection";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +39,7 @@ const TAB_DEFS: { id: RightPanelTab; label: string; icon: LucideIcon }[] = [
 ];
 
 interface LineageRightPanelProps {
-  model: LineageGraphModel | null;
+  view: GraphView;
   selectedNode: LineageGraphNode | null;
   selectedRun: SelectedRunRef | null;
   activeTab: RightPanelTab;
@@ -55,28 +53,8 @@ interface LineageRightPanelProps {
   onMutated: () => void;
 }
 
-function SchedulePanel() {
-  return (
-    <div className="space-y-3 p-3">
-      <div className="section-label">빌드 일정</div>
-      <div className="flex items-center gap-2">
-        <StatusPill intent="neutral">future</StatusPill>
-        <span className="text-xs text-muted-foreground">
-          SLA / 일정 자동화 surface 미제공
-        </span>
-      </div>
-      <EmptyState
-        icon={CalendarClock}
-        title="일정 관리는 아직 지원되지 않습니다"
-        description="빌드 일정과 SLA 정책 자동화는 향후 백엔드 surface가 추가되면 이 패널에서 관리합니다."
-      />
-    </div>
-  );
-}
-
-/** 우측 세로 아이콘 탭 + 패널 (스크린샷의 우측 rail 재현). */
 export function LineageRightPanel({
-  model,
+  view,
   selectedNode,
   selectedRun,
   activeTab,
@@ -89,14 +67,17 @@ export function LineageRightPanel({
   onSelectRun,
   onMutated,
 }: LineageRightPanelProps) {
+  const model = view.model;
   return (
     <div className="flex shrink-0">
       {isPanelOpen ? (
-        <div className="flex w-80 flex-col overflow-y-auto border-l bg-card">
+        <div className="flex w-[min(20rem,70vw)] flex-col overflow-y-auto overscroll-contain border-l bg-card">
           {activeTab === "search" ? (
-            <SearchPanel model={model} onSelectNode={onSelectNode} />
+            <SearchPanel view={view} onSelectNode={onSelectNode} />
           ) : null}
-          {activeTab === "detail" ? (
+          {activeTab === "detail" && view.state.selected.length > 1 ? (
+            <SelectionHistogram view={view} />
+          ) : activeTab === "detail" ? (
             <NodeDetailPanel
               model={model}
               node={selectedNode}
@@ -121,7 +102,9 @@ export function LineageRightPanel({
               onChangeTab={onChangeTab}
             />
           ) : null}
-          {activeTab === "schedule" ? <SchedulePanel /> : null}
+          {activeTab === "schedule" ? (
+            <SchedulePanel view={view} onSelectNode={onSelectNode} />
+          ) : null}
         </div>
       ) : null}
 
@@ -131,6 +114,8 @@ export function LineageRightPanel({
             <TooltipTrigger asChild>
               <button
                 type="button"
+                aria-label={tab.label}
+                aria-pressed={isPanelOpen && tab.id === activeTab}
                 onClick={() => {
                   onChangeTab(tab.id);
                   if (!isPanelOpen) onTogglePanel();
@@ -151,6 +136,7 @@ export function LineageRightPanel({
         <button
           type="button"
           onClick={onTogglePanel}
+          aria-label={isPanelOpen ? "오른쪽 패널 접기" : "오른쪽 패널 펼치기"}
           title={isPanelOpen ? "패널 접기" : "패널 펼치기"}
           className="mt-auto flex size-8 items-center justify-center rounded text-muted-foreground hover:bg-muted/60"
         >

@@ -10,6 +10,8 @@ const LEGEND_ORDER = [
   "sql",
   "join",
   "union",
+  "filter",
+  "split",
   "select_cast",
   "output_dataset",
 ] as const;

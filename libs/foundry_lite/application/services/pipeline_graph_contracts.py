@@ -170,27 +170,6 @@ def _legacy_descriptor(
     )
 
 
-def _planned_descriptor(
-    descriptor_id: str,
-    node_kind: PipelineNodeKind,
-    input_ports: tuple[PipelineInputPortDescriptor, ...],
-    output_ports: tuple[PipelineOutputPortDescriptor, ...],
-    config_fields: tuple[PipelineConfigFieldDescriptor, ...],
-    runtime_capability: str,
-) -> PipelineNodeDescriptor:
-    return PipelineNodeDescriptor(
-        descriptor_id,
-        1,
-        node_kind,
-        input_ports,
-        output_ports,
-        config_fields,
-        PipelineNodeAvailability.VALIDATION_ONLY,
-        runtime_capability,
-        pipeline_node_execution_policy(descriptor_id),
-    )
-
-
 def _graph_v2_descriptor(
     descriptor_id: str,
     node_kind: PipelineNodeKind,
@@ -198,6 +177,8 @@ def _graph_v2_descriptor(
     output_ports: tuple[PipelineOutputPortDescriptor, ...],
     config_fields: tuple[PipelineConfigFieldDescriptor, ...],
     runtime_capability: str,
+    *,
+    availability: PipelineNodeAvailability = PipelineNodeAvailability.GRAPH_V2_EXECUTABLE,
 ) -> PipelineNodeDescriptor:
     return PipelineNodeDescriptor(
         descriptor_id,
@@ -206,7 +187,7 @@ def _graph_v2_descriptor(
         input_ports,
         output_ports,
         config_fields,
-        PipelineNodeAvailability.GRAPH_V2_EXECUTABLE,
+        availability,
         runtime_capability,
         pipeline_node_execution_policy(descriptor_id),
     )
@@ -249,6 +230,12 @@ GEOSPATIAL_CONFIG_FIELDS = (
     _optional_string("latitudeField"),
     _optional_string("timeField"),
 )
+_CONDITION_CONFIG = (
+    PipelineConfigFieldDescriptor("conditions", PipelineConfigValueKind.ARRAY, is_required=True),
+    _optional_string("match", "all", "any"),
+    _required_string("outputDatasetRef"),
+)
+
 _PIPELINE_NODE_DESCRIPTORS = (
     _legacy_descriptor(
         "source.dataset", PipelineNodeKind.SOURCE, (), (_output("dataset", DATASET),), (_required_string("datasetRef"),)
@@ -276,6 +263,9 @@ _PIPELINE_NODE_DESCRIPTORS = (
             _required_string("leftKey"),
             _required_string("rightKey"),
             _optional_string("joinType", "inner", "left", "right", "full outer"),
+            PipelineConfigFieldDescriptor("nullSafe", PipelineConfigValueKind.BOOLEAN),
+            PipelineConfigFieldDescriptor("additionalKeys", PipelineConfigValueKind.ARRAY),
+            PipelineConfigFieldDescriptor("joinColumns", PipelineConfigValueKind.ARRAY),
             _required_string("outputDatasetRef"),
         ),
     ),
@@ -285,6 +275,20 @@ _PIPELINE_NODE_DESCRIPTORS = (
         (_input("inputs", DATASET, cardinality=MANY),),
         (_output("dataset", DATASET),),
         (_required_string("outputDatasetRef"),),
+    ),
+    _legacy_descriptor(
+        "transform.filter",
+        PipelineNodeKind.TRANSFORM,
+        (_input("input", DATASET),),
+        (_output("dataset", DATASET),),
+        _CONDITION_CONFIG,
+    ),
+    _legacy_descriptor(
+        "transform.split",
+        PipelineNodeKind.TRANSFORM,
+        (_input("input", DATASET),),
+        (_output("true", DATASET), _output("false", DATASET)),
+        _CONDITION_CONFIG,
     ),
     _legacy_descriptor(
         "transform.select_cast",
@@ -370,13 +374,14 @@ _PIPELINE_NODE_DESCRIPTORS = (
         (_required_string("modelRef"),),
         "model_pipeline_runtime",
     ),
-    _planned_descriptor(
+    _graph_v2_descriptor(
         "transform.embedding.vision",
         PipelineNodeKind.TRANSFORM,
         (_input("media", MEDIA, DERIVATIVE),),
         (_output("index", VECTOR_INDEX),),
         (_required_string("modelRef"),),
         "model_pipeline_runtime",
+        availability=PipelineNodeAvailability.VALIDATION_ONLY,
     ),
     _graph_v2_descriptor(
         "transform.use_llm",
@@ -459,13 +464,14 @@ _PIPELINE_NODE_DESCRIPTORS = (
         (_required_string("indexRef"),),
         "semantic_index_candidate_runtime",
     ),
-    _planned_descriptor(
+    _graph_v2_descriptor(
         "output.virtual_table",
         PipelineNodeKind.OUTPUT,
         (_input("input", DATASET, VIRTUAL),),
         (_output("table", VIRTUAL),),
         (_required_string("virtualTableRef"),),
         "virtual_table_runtime",
+        availability=PipelineNodeAvailability.VALIDATION_ONLY,
     ),
     _candidate_descriptor(
         "output.ontology",

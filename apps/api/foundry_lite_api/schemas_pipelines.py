@@ -22,6 +22,35 @@ class TransformSqlRegisterRequest(BaseModel):
     output_dataset_ref: str = Field(alias="outputDatasetRef")
     checks: list[JsonObject] = Field(default_factory=list)
     mode: str = "snapshot"
+    expected_revision: str | None = Field(default=None, alias="expectedRevision", pattern="^(?:absent|[a-f0-9]{64})$")
+
+
+class ObjectSqlQueryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    sql: str = Field(min_length=1, max_length=50000)
+    limit: int = Field(default=1000, ge=1, le=1000)
+    ontology_version_id: str | None = Field(default=None, alias="ontologyVersionId", min_length=1, max_length=160)
+
+
+class DatasetSqlQueryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    sql: str = Field(min_length=1, max_length=50000)
+    sample_rows: int | None = Field(default=None, alias="sampleRows", ge=1, le=1000, strict=True)
+    limit: int = Field(default=1000, ge=1, le=10000, strict=True)
+    versions: dict[str, str] = Field(default_factory=dict, max_length=12)
+
+
+class SqlPreviewDownloadRequest(DatasetSqlQueryRequest):
+    expected_checksum: str = Field(alias="expectedChecksum", pattern=r"^[a-f0-9]{64}$")
+
+
+class TransformSqlPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    sql: str = Field(min_length=1, max_length=50000)
+    inputs: dict[str, str] = Field(max_length=12)
+    sample_rows: int = Field(default=100, alias="sampleRows", ge=1, le=1000)
+    limit: int = Field(default=200, ge=1, le=1000)
+    versions: dict[str, str] = Field(default_factory=dict, max_length=12)
 
 
 class TransformSchedulerTickRequest(BaseModel):

@@ -7,11 +7,14 @@ outbox publisher, which only writes through the injected runtime boundary.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from typing import cast
 
 from foundry_lite.application.action_types import (
+    ActionBatchApplyCommand,
     ActionBatchApplyResponse,
+    ActionBatchSelection,
     ActionBatchTarget,
     ActionBatchTargetResult,
     ActionCacheRefreshHint,
@@ -19,6 +22,7 @@ from foundry_lite.application.action_types import (
 from foundry_lite.application.ports import ActionRunRow, ActionTypeRow, ObjectRecordRow, TransactionContext
 from foundry_lite.application.primitives import _json_hash
 from foundry_lite.application.safe_expression import validate_action_request
+from foundry_lite.application.services.action_helpers import action_patch
 from foundry_lite.application.services.action_protocols import ActionRuntimeBoundary
 from foundry_lite.application.services.runtime_error_payloads import scrub_error_mapping, scrub_error_text
 from foundry_lite.domain.context import RequestContext
@@ -28,6 +32,7 @@ from foundry_lite.domain.errors import ConflictDetected, FoundryLiteError, NotFo
 # because every target is validated and mutated synchronously in one
 # transaction and the whole batch response is persisted on the run row.
 BATCH_TARGET_LIMIT = 1_000
+ROW_INPUT_LIMIT = 500
 # action_runs.target_object_id is NOT NULL; a batch run has no single target,
 # so a sentinel keeps the schema additive-free while per-target evidence lives
 # in the run result, object_edits rows, and audit events.
@@ -35,6 +40,50 @@ BATCH_TARGET_OBJECT_ID = "__batch__"
 BATCH_EXPECTED_OBJECT_VERSION = 0
 
 TargetFailure = dict[str, object]
+
+
+def batch_command(
+    selection: ActionBatchSelection,
+    *,
+    idempotency_key: str,
+    expected_plan_hash: str | None = None,
+) -> ActionBatchApplyCommand:
+    targets = batch_targets_from_request(selection.targets)
+    if any(target.params is not None for target in targets):
+        if len(targets) > ROW_INPUT_LIMIT:
+            raise ValidationFailed("row-specific input exceeds the 500 object limit")
+        if selection.params or any(target.params is None for target in targets):
+            raise ValidationFailed("use either shared inputs or explicit inputs for every row")
+        if idempotency_key and not expected_plan_hash:
+            raise ValidationFailed("row-specific inputs require an exact preview before applying")
+    return ActionBatchApplyCommand(
+        action_api_name=selection.action_api_name,
+        object_type=selection.object_type,
+        targets=targets,
+        params=dict(selection.params),
+        idempotency_key=idempotency_key,
+        expected_plan_hash=expected_plan_hash,
+        request_fingerprint=batch_request_fingerprint(
+            action_api_name=selection.action_api_name,
+            object_type=selection.object_type,
+            targets=targets,
+            params=selection.params,
+        ),
+    )
+
+
+def batch_plan_hash(ctx: RequestContext, action_type: ActionTypeRow, command: ActionBatchApplyCommand) -> str:
+    """An optimistic review check, independent of the repeat-request key and access checks."""
+    return _json_hash(
+        {
+            "kind": "batch-plan-v1",
+            "tenant": ctx.tenant_id,
+            "actor": ctx.actor_user_id,
+            "actionType": action_type["id"],
+            "definition": action_type["definition"],
+            "request": command.request_fingerprint,
+        }
+    )
 
 
 def batch_targets_from_request(raw_targets: Sequence[Mapping[str, object]]) -> tuple[ActionBatchTarget, ...]:
@@ -69,7 +118,40 @@ def _batch_target(index: int, raw: Mapping[str, object]) -> ActionBatchTarget:
         raise ValidationFailed("batch target requires object_id", details={"targetIndex": index})
     if not isinstance(expected_object_version, int) or isinstance(expected_object_version, bool):
         raise ValidationFailed("batch target requires expected_object_version", details={"targetIndex": index})
-    return ActionBatchTarget(object_id=object_id, expected_object_version=expected_object_version)
+    return ActionBatchTarget(
+        object_id=object_id, expected_object_version=expected_object_version, params=_row_parameters(raw.get("params"))
+    )
+
+
+def _row_parameters(raw: object) -> dict[str, object] | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping):
+        raise ValidationFailed("invalid row inputs")
+    result: dict[str, object] = {}
+    for key, value in raw.items():
+        if (
+            not isinstance(key, str)
+            or not key
+            or (value is not None and not isinstance(value, (str, int, float, bool)))
+        ):
+            raise ValidationFailed("row inputs must be named scalar values")
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValidationFailed("invalid numeric row input")
+        result[key] = value
+    return result
+
+
+def batch_patches(
+    action_type: ActionTypeRow, command: ActionBatchApplyCommand
+) -> tuple[dict[str, object] | None, dict[str, dict[str, object]]]:
+    """Resolve the same explicit values we validated. Legacy batches still share one patch."""
+    if not command.has_row_inputs:
+        shared = dict(action_patch(action_type, command.params))
+        return shared, {target.object_id: shared for target in command.targets}
+    return None, {
+        target.object_id: dict(action_patch(action_type, command.values_for(target))) for target in command.targets
+    }
 
 
 def batch_request_fingerprint(
@@ -86,7 +168,14 @@ def batch_request_fingerprint(
             "kind": "actionBatchApply",
             "actionApiName": action_api_name,
             "objectType": object_type,
-            "targets": [{"objectId": t.object_id, "expectedObjectVersion": t.expected_object_version} for t in targets],
+            "targets": [
+                {
+                    "objectId": t.object_id,
+                    "expectedObjectVersion": t.expected_object_version,
+                    **({"params": dict(t.params)} if t.params is not None else {}),
+                }
+                for t in targets
+            ],
             "params": dict(params),
         }
     )

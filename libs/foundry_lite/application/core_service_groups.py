@@ -23,7 +23,16 @@ from foundry_lite.application.services.dataset_service import DatasetServices
 from foundry_lite.application.services.mcp_rate_limit_service import McpRateLimitService
 from foundry_lite.application.services.media_service import MediaServices
 from foundry_lite.application.services.object_service import ObjectServices
-from foundry_lite.application.services.runtime_bundle import IcebergMaintenanceService, InsightReviewService
+from foundry_lite.application.services.runtime_bundle import (
+    ErasureService,
+    IcebergMaintenanceService,
+    InsightReviewService,
+    OutboxPublisherService,
+    RecordDlqService,
+    ResourceCatalogService,
+    RuntimeService,
+    WorkflowOrchestrationService,
+)
 from foundry_lite.application.services.source_services import (
     SourceCdcObjectIndexService,
     SourceConnectionTestService,
@@ -64,6 +73,12 @@ class SharedCoreServices(TypedDict):
     source_lifecycle: SourceLifecycleService
     source_cdc_object_index: SourceCdcObjectIndexService
     source_scheduler: SourceSchedulerService
+    erasure: ErasureService
+    outbox_publisher: OutboxPublisherService
+    record_dlq: RecordDlqService
+    resources: ResourceCatalogService
+    runtime: RuntimeService
+    workflow: WorkflowOrchestrationService
 
 
 class CoreServiceGroups(Protocol):

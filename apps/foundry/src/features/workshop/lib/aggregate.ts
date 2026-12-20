@@ -80,19 +80,65 @@ export function formatMetricValue(value: number): string {
   return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
-export type CrossAggregate = {
-  categories: string[];
-  /** 시리즈 라벨. 시리즈 속성이 없으면 단일 시리즈. */
-  series: string[];
-  /** matrix[categoryIndex][seriesIndex] = 집계 값. */
-  matrix: number[][];
-  categoryTotals: number[];
+/** Retain the raw property types across formatting, sorting and localization. */
+export function chartValueKey(value: unknown): string {
+  return JSON.stringify([typeof value, value]);
+}
+
+export type ChartFilter = {
+  sourceId: string;
+  objectApiName: string;
+  groupBy: string;
+  series: string | null;
+  targets: readonly string[];
+  keys: ReadonlySet<string>;
 };
 
-/**
- * 카테고리(group-by) × 시리즈(break-down) 교차 집계.
- * 시리즈가 없으면 단일 시리즈로 처리 → 누적 막대/다중 라인/영역의 공통 데이터.
- */
+export function chartMatches(
+  object: GenericObject,
+  filter: ChartFilter,
+): boolean {
+  const category = chartValueKey(object.properties[filter.groupBy]);
+  const series = chartValueKey(
+    filter.series ? object.properties[filter.series] : null,
+  );
+  return filter.keys.has(chartCellKey(category, series));
+}
+
+export function chartCellKey(categoryKey: string, seriesKey: string): string {
+  return JSON.stringify([categoryKey, seriesKey]);
+}
+
+export type CrossAggregate = {
+  categories: string[];
+  series: string[];
+  categoryKeys: string[];
+  seriesKeys: string[];
+  matrix: number[][];
+  present: boolean[][];
+  categoryTotals: number[];
+  segmented: boolean;
+};
+
+function displayKeys(values: Map<string, unknown>) {
+  const labels = Array.from(values.values(), (value) =>
+    value == null ? "—" : value === "" ? "(빈 문자열)" : String(value),
+  );
+  const counts = new Map<string, number>();
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  return Array.from(values.values(), (value, i) => {
+    const label = labels[i];
+    if (counts.get(label) === 1) return label;
+    const hint =
+      value === null
+        ? "null"
+        : typeof value === "object"
+          ? JSON.stringify(value)
+          : typeof value;
+    return label + " (" + hint + ")";
+  });
+}
+
 export function crossAggregate(
   objects: readonly GenericObject[],
   groupByProperty: string,
@@ -100,45 +146,54 @@ export function crossAggregate(
   metric: AggregationMetric,
   property?: string | null,
 ): CrossAggregate {
-  const categories: string[] = [];
-  const seriesSet: string[] = [];
+  const categories = new Map<string, unknown>();
+  const series = new Map<string, unknown>();
   const groups = new Map<string, Map<string, GenericObject[]>>();
-
   for (const object of objects) {
-    const category = String(object.properties[groupByProperty] ?? "—");
-    const series = seriesProperty
-      ? String(object.properties[seriesProperty] ?? "—")
-      : "전체";
-    if (!groups.has(category)) {
-      groups.set(category, new Map());
-      categories.push(category);
-    }
-    if (!seriesSet.includes(series)) seriesSet.push(series);
-    const bySeries = groups.get(category)!;
-    const list = bySeries.get(series);
-    if (list) list.push(object);
-    else bySeries.set(series, [object]);
+    const category = object.properties[groupByProperty];
+    const segment = seriesProperty ? object.properties[seriesProperty] : null;
+    const ck = chartValueKey(category);
+    const sk = chartValueKey(segment);
+    categories.set(ck, category);
+    series.set(sk, segment);
+    if (!groups.has(ck)) groups.set(ck, new Map());
+    const bucket = groups.get(ck)!;
+    if (!bucket.has(sk)) bucket.set(sk, []);
+    bucket.get(sk)!.push(object);
   }
-
-  const matrix = categories.map((category) =>
-    seriesSet.map((series) => {
-      const list = groups.get(category)?.get(series) ?? [];
-      return computeMetric(list, metric, property);
-    }),
-  );
-  const categoryTotals = matrix.map((row) =>
-    row.reduce((sum, value) => sum + value, 0),
-  );
-
-  // 합계 큰 카테고리 우선 정렬.
-  const order = categories
-    .map((_, index) => index)
-    .sort((a, b) => categoryTotals[b] - categoryTotals[a]);
+  const categoryLabels = displayKeys(categories);
+  const seriesKeys = Array.from(series.keys());
+  const rows = Array.from(groups, ([key, bucket], index) => {
+    const cells = seriesKeys.map((sk) => bucket.get(sk));
+    return {
+      label: categoryLabels[index],
+      key,
+      matrix: cells.map((list) =>
+        list ? computeMetric(list, metric, property) : 0,
+      ),
+      present: cells.map(
+        (list) =>
+          !!list &&
+          (metric === "count" ||
+            (!!property && numericValues(list, property).length > 0)),
+      ),
+      // A row average is the average of its objects, never a sum of averages.
+      total: computeMetric(
+        Array.from(bucket.values()).flat(),
+        metric,
+        property,
+      ),
+    };
+  }).sort((a, b) => b.total - a.total);
 
   return {
-    categories: order.map((index) => categories[index]),
-    series: seriesSet,
-    matrix: order.map((index) => matrix[index]),
-    categoryTotals: order.map((index) => categoryTotals[index]),
+    categories: rows.map((row) => row.label),
+    series: seriesProperty ? displayKeys(series) : ["전체"],
+    categoryKeys: rows.map((row) => row.key),
+    seriesKeys,
+    matrix: rows.map((row) => row.matrix),
+    present: rows.map((row) => row.present),
+    categoryTotals: rows.map((row) => row.total),
+    segmented: !!seriesProperty,
   };
 }

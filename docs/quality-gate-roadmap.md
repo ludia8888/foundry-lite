@@ -1444,6 +1444,11 @@ GitHub Actions에서는 같은 스크립트를 `coverage` lane과 `flaky` lane�
 실행한다. 반복 횟수, coverage threshold, 실패 조건은 그대로 두며, 마지막 `quality-gate`
 aggregate job이 두 lane을 포함한 모든 quality lane의 성공을 확인한다.
 
+전용 브랜치만 가져온 작업 공간에서는 실제 대상 브랜치의 40자 커밋을
+`FOUNDRY_LITE_PR_BASE_SHA`에 지정해 `pnpm ci:gate`를 실행할 수 있다.
+로컬 영향 분석만 두 이력의 공통 조상과 비교한다. 지정된 커밋이 없거나 공통 이력이 없으면 실패한다.
+미지정 시 Tach의 기존 기준 브랜치 탐색을 유지한다. 정적 검사와 개별 pytest의 선택 범위는 바뀌지 않는다.
+
 parallel run은 coverage 산출 없이 통과/실패와 반복 결과 안정성을 본다.
 
 ### Tier P2 — import-linter로 흡수된 게이트 (✅ 완료 2026-06-10 P2)
@@ -2512,7 +2517,7 @@ system, datasets, ontology catalog/validation, generic objects, objectSets, mate
 operations, connector onboarding, Insight Review, and AIP Builder 하위 named method를 노출한다.
 `docs/frontend-api-sdk-surface-matrix.json`은 FastAPI route/helper -> SDK method/helper ->
 proof class -> proof test -> operator evidence mapping의 source of truth이며,
-`tests/sdk/request_contract.mjs`는 browser SDK를 실제 import해 324개 frontend route surface의
+`tests/sdk/request_contract.mjs`는 browser SDK를 실제 import해 384개 frontend route surface의
 method/path/query/header/body와 typed error metadata, 그리고 28개 SDK helper의 OSDK facade, TypeScript ObjectSet property-keyed filter/orderBy/page alias normalization, `$count` exact-groupBy aggregate over Object Query pages, fail-fast invalid property/operator/order/aggregate evidence, generated package manifest/fingerprint exposure, live-catalog SDK regeneration assertions, large ontology registry lookup/live-catalog search/action grouping/dynamic-only drift hint, session token provider, operation polling, operation event streaming, retry/backoff,
 cursor collection, duplicate-action lock, request/context header, typed error normalization,
 stale-version classification, permission-denied classification behavior, and missing idempotency-key

@@ -9,7 +9,16 @@ import pytest
 from foundry_lite.application.ports import ComputeAdapter
 from foundry_lite.application.ports.adapter_failure import AdapterError
 from foundry_lite.application.ports.compute_adapter import (
+    DatasetExplorationPlan,
+    DatasetExplorationQuery,
+    PreviewFilter,
+    PreviewSort,
     PythonTransformPlan,
+    SqlLineagePlan,
+    SqlPreviewPage,
+    SqlPreviewPlan,
+    SqlSample,
+    SqlTableScan,
     SqlTransformPlan,
     TransformExecutionResult,
 )
@@ -23,6 +32,208 @@ from foundry_lite.infrastructure.adapters import compute as compute_module
 def adapter(request: pytest.FixtureRequest) -> ComputeAdapter:
     adapter_type = request.param
     return adapter_type()
+
+
+def test_ontology_sql_rewrites_only_object_sources_and_preserves_spark_identifiers(adapter: ComputeAdapter) -> None:
+    sql = """
+        WITH totals AS (SELECT customerId, SUM(amount) AS total FROM `ri.ontology.main.object-type.orders_2`
+        GROUP BY customerId)
+        SELECT c.`displayName`, t.total FROM totals t
+        JOIN `Customer` c ON c.customerId=t.customerId
+    """
+    template = adapter.prepare_object_query(sql)
+    assert "{{ input('ri.ontology.main.object-type.orders_2') }}" in template
+    assert "{{ input('Customer') }}" in template
+    assert "{{ input('totals') }}" not in template
+    orders = SqlSample(
+        "ri.ontology.main.object-type.orders_2",
+        "v2",
+        2,
+        {"customerId": "string", "amount": "integer"},
+        [{"customerId": "A", "amount": 25}, {"customerId": "A", "amount": 31}],
+    )
+    customers = SqlSample(
+        "Customer",
+        "v2",
+        1,
+        {"customerId": "string", "displayName": "string"},
+        [{"customerId": "A", "displayName": "Alpha"}],
+    )
+    page = adapter.preview_sql_samples(SqlPreviewPlan(template, (orders, customers), 1000, is_studio=True))
+    assert page["rows"] == [{"displayName": "Alpha", "total": 56}]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM clean.orders",
+        "SELECT * FROM `clean.orders`",
+        "SELECT * FROM read_csv('temp.csv')",
+        "SELECT * FROM `ri.ontology.main.object-type.bad/path`",
+        "SELECT * FROM input_0",
+        "SELECT * FROM {{input('Order')}}",
+        "SELECT * FROM `Order`; DELETE FROM `Order`",
+        "SELECT * FROM `Order` JOIN clean.orders q ON true",
+        "SELECT * FROM table_function(1)",
+        "SELECT * FROM `ri.ontology.main.object-type.private'name`",
+    ],
+)
+def test_ontology_sql_rejects_dataset_names_paths_and_template_input(adapter: ComputeAdapter, sql: str) -> None:
+    with pytest.raises(ValidationFailed):
+        adapter.prepare_object_query(sql)
+
+
+def test_sql_full_scanner_projects_before_join_filter_and_limit(adapter: ComputeAdapter, tmp_path: Path) -> None:
+    parts = (tmp_path / "base.parquet", tmp_path / "append.parquet")
+    for i, path in enumerate(parts):
+        values = {"n": [1 + i * 2, 2 + i * 2], "hidden": [37, 38], "margin": [0.4, 0.2]}
+        if i:
+            values["extra"] = [4, 8]
+        pq.write_table(pa.table(values), path)
+    source = SqlTableScan("raw.a", "v2", 4, parts, ("n", "margin", "extra"), {"margin": "***MASKED***"})
+
+    def run(text: str, limit: int = 10) -> SqlPreviewPage:
+        return adapter.preview_sql_samples(SqlPreviewPlan(text, (), limit, scans=(source,), is_studio=True))
+
+    sql = "select a.n,a.margin,b.extra from {{input('raw.a')}} a join {{input('raw.a')}} b on a.n=b.n"
+    query = sql + " where a.margin='***MASKED***' order by a.n"
+    page = run(query, 3)
+    assert page["hasMore"] and page["rows"] == [
+        {"n": 1, "margin": "***MASKED***", "extra": None},
+        {"n": 2, "margin": "***MASKED***", "extra": None},
+        {"n": 3, "margin": "***MASKED***", "extra": 4},
+    ]
+    assert run("select sum(n) as total from {{input('raw.a')}}")["rows"] == [{"total": 10}]
+    for text in ("select hidden from {{input('raw.a')}}", "select * from other", "select 1; select 2"):
+        with pytest.raises(ValidationFailed):
+            run(text)
+    with pytest.raises(ValidationFailed):
+        adapter.preview_sql_samples(SqlPreviewPlan(query, (), 10, scans=(source,)))
+    with pytest.raises(ValidationFailed):
+        run(query, 10_001)
+
+
+def test_sql_preview_limits_rows_preserves_empty_schema_and_executes_ctes(adapter: ComputeAdapter) -> None:
+    sample = SqlSample("clean.orders", "v1", 5, {"amount": "integer"}, [{"amount": 5}, {"amount": 8}])
+    select = (
+        "WITH data AS (SELECT * FROM {{input('clean.orders')}}) SELECT amount * 2 AS total FROM data ORDER BY total;"
+    )
+    page = adapter.preview_sql_samples(SqlPreviewPlan(select, (sample,), 1))
+    assert page == {"columns": [{"name": "total", "type": "BIGINT"}], "rows": [{"total": 10}], "hasMore": True}
+    empty = SqlSample("clean.orders", "v2", 0, {"amount": "integer"}, [])
+    assert adapter.preview_sql_samples(SqlPreviewPlan(select, (empty,), 5)) == {
+        "columns": page["columns"],
+        "rows": [],
+        "hasMore": False,
+    }
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 1; SELECT 2",
+        "COPY (SELECT 1) TO 'not-a-preview'",
+        "SELECT * FROM missing",
+        "SELECT * FROM read_parquet('not-a-dataset')",
+        "SELECT * FROM information_schema.tables",
+        "SELECT * FROM {{ input('undeclared') }}",
+        "SELECT * FROM range(10)",
+        "WITH RECURSIVE x(i) AS (SELECT 1) SELECT * FROM x",
+        "SELECT * FROM 'other.csv'",
+        "SELECT * FROM duckdb_settings()",
+        "SELECT nonsense FROM {{input('clean.orders')}}",
+    ],
+)
+def test_sql_preview_rejects_non_select_and_undeclared_relations(adapter: ComputeAdapter, sql: str) -> None:
+    sample = SqlSample("clean.orders", "v1", 1, {"amount": "integer"}, [{"amount": 5}])
+    with pytest.raises(ValidationFailed):
+        adapter.preview_sql_samples(SqlPreviewPlan(sql, (sample,), 10))
+
+
+def test_named_dataset_query_uses_only_physical_sources_including_self_joins(adapter: ComputeAdapter) -> None:
+    sql = """
+        WITH base AS (SELECT orders.amount FROM clean.orders WHERE amount > 5)
+        SELECT base.amount, 'FROM private.data' AS label
+        FROM base JOIN "clean"."orders" b ON b.amount=base.amount -- FROM other.table
+    """
+    template = adapter.prepare_dataset_query(sql)
+    assert template.count("{{ input('clean.orders') }}") == 2
+    assert "FROM base" in template and "-- FROM other.table" in template
+    sample = SqlSample("clean.orders", "v1", 2, {"amount": "integer"}, [{"amount": 3}, {"amount": 8}])
+    result = adapter.preview_sql_samples(SqlPreviewPlan(template, (sample,), 10))
+    assert result["rows"] == [{"amount": 8, "label": "FROM private.data"}]
+    single = adapter.prepare_dataset_query('select amount from "clean.orders" order by amount')
+    assert adapter.preview_sql_samples(SqlPreviewPlan(single, (sample,), 1))["rows"] == [{"amount": 3}]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select * from orders",
+        "select * from extra.clean.orders",
+        "select * from read_csv('file.csv')",
+        "select * from {{ input('raw.unknown') }}",
+        "delete from clean.orders",
+        "select * from clean.orders; select 1",
+        "with input_0 as (select 1) select * from clean.orders",
+        "select * from " + ", ".join(f"data.item{i}" for i in range(13)),
+        "SELECT " + "a" * 50000,
+    ],
+)
+def test_sql_studio_rejects_unresolved_and_unsupported_inputs(adapter: ComputeAdapter, sql: str) -> None:
+    with pytest.raises(ValidationFailed):
+        adapter.prepare_dataset_query(sql)
+
+
+def test_sql_projection_explains_actual_columns_in_joins_and_ctes_without_running_sql(adapter: ComputeAdapter) -> None:
+    plan = SqlLineagePlan(
+        template="""with priced as (
+           select order_id, price * quantity as total from {{ input('shop.lines') }}
+        )
+        select p.order_id, p.total, upper(c.name) as customer, 'private literal' as region
+        from priced p join {{ input('shop.people') }} c on p.order_id=c.id -- do not expose
+        """,
+        inputs={"shop.lines": ["order_id", "price", "quantity"], "shop.people": ["id", "name"]},
+        outputs=["order_id", "total", "customer", "region"],
+        masked=frozenset(),
+    )
+    report = adapter.explain_sql_columns(plan)
+    assert report is not None
+    columns = {item["column"]: item for item in report["columns"]}
+    assert columns["total"]["inputs"] == [
+        {"datasetRef": "shop.lines", "column": "price"},
+        {"datasetRef": "shop.lines", "column": "quantity"},
+    ]
+    assert columns["customer"]["inputs"] == [{"datasetRef": "shop.people", "column": "name"}]
+    assert columns["region"]["inputs"] == []
+    assert "private literal" not in str(report)
+    assert "do not expose" not in str(report)
+    assert "shop.lines" in report["sql"]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select margin from {{ input('shop.orders') }}",
+        "select * from {{ input('shop.orders') }}",
+        "select id from {{ input('other.tenant') }}",
+        "select id from {{ input('shop.orders') }}; drop table users",
+        "select id from read_csv_auto('secret.csv')",
+        "select e'private value' as id from {{ input('shop.orders') }}",
+        "select $$private value$$ as id from {{ input('shop.orders') }}",
+        "with lineage_input_0 as (select 42 as id) select id from lineage_input_0",
+        "select id from {{ input('shop.orders') }} where id in (select id from unexpected_table)",
+        "select this_is_invalid from {{ input('shop.orders') }}",
+        "select id from {{ input('shop.orders') }} where margin > 5",
+        "select " + "(" * 2000,
+        "select " + "x" * 66_000,
+    ],
+)
+def test_sql_projection_is_fail_closed_for_masked_unknown_or_unsafe_inputs(adapter: ComputeAdapter, sql: str) -> None:
+    plan = SqlLineagePlan(
+        template=sql, inputs={"shop.orders": ["id", "margin"]}, outputs=["id", "margin"], masked=frozenset({"margin"})
+    )
+    assert adapter.explain_sql_columns(plan) is None
 
 
 def test_compute_adapter_contract_csv_parquet_preview_inspect_and_rows(
@@ -49,7 +260,46 @@ def test_compute_adapter_contract_csv_parquet_preview_inspect_and_rows(
     assert bounded.decoded_byte_count > 0
     assert stats.row_count == 2
     assert stats.schema_json["primary_key"] == ["order_id"]
-    assert stats.schema_json["columns"][0]["nullable"] is False
+    columns = stats.schema_json["columns"]
+    assert isinstance(columns, list) and columns[0]["nullable"] is False
+
+
+def test_exploration_across_files_keeps_ties_stable_and_treats_values_as_literals(
+    adapter: ComputeAdapter, tmp_path: Path
+) -> None:
+    paths = [tmp_path / f"part-{i}.parquet" for i in range(2)]
+    for i, path in enumerate(paths):
+        pq.write_table(pa.table({"a.b": [i, i + 5], "region": ["O'Hare", None]}), path)
+    plan = DatasetExplorationPlan(
+        DatasetExplorationQuery(
+            filters=(PreviewFilter("region", "contains", "'"),),
+            sort=PreviewSort("region", "desc"),
+            profile="a.b",
+            offset=1,
+            limit=1,
+        ),
+        is_numeric_profile=True,
+    )
+    page = adapter.explore_parquet(paths, plan)
+    assert page["rowCount"] == 4 and page["filteredRowCount"] == 2
+    assert page["rows"] == [{"a.b": 1, "region": "O'Hare"}]
+    assert page["profile"] and page["profile"]["mean"] == 0.5
+    assert adapter.explore_parquet([], plan)["rows"] == []
+
+
+def test_exploration_represents_non_finite_values_without_breaking_json(
+    adapter: ComputeAdapter, tmp_path: Path
+) -> None:
+    import json
+
+    path = tmp_path / "measurements.parquet"
+    pq.write_table(pa.table({"x": [float("nan"), float("inf"), 1.0, None]}), path)
+    plan = DatasetExplorationPlan(DatasetExplorationQuery(profile="x"), is_numeric_profile=True)
+    result = adapter.explore_parquet([path], plan)
+    assert json.dumps(result, allow_nan=False)
+    assert [row["x"] for row in result["rows"]] == ["nan", "inf", 1.0, None]
+    assert result["profile"] and result["profile"]["nullCount"] == 1
+    assert result["profile"]["mean"] is None
 
 
 def test_csv_primary_key_preserves_leading_zeroes(
@@ -65,7 +315,8 @@ def test_csv_primary_key_preserves_leading_zeroes(
     stats = adapter.inspect_parquet(parquet_path, ["order_id"])
 
     assert rows == [{"order_id": "00123", "amount": 100}]
-    assert stats.schema_json["columns"][0] == {"name": "order_id", "type": "string", "nullable": False}
+    columns = stats.schema_json["columns"]
+    assert isinstance(columns, list) and columns[0] == {"name": "order_id", "type": "string", "nullable": False}
 
 
 def test_compute_adapter_contract_rows_to_parquet_and_health_checks(
@@ -104,7 +355,8 @@ def test_compute_adapter_contract_rows_to_parquet_and_health_checks(
     assert unique_tuple["status"] == "passed"
     assert accepted_values["status"] == "failed"
     assert accepted_values["invalid_count"] == 2
-    assert "REVIEW" in accepted_values["sample_invalid_values"]
+    invalid_values = accepted_values["sample_invalid_values"]
+    assert isinstance(invalid_values, list) and "REVIEW" in invalid_values
     with pytest.raises(ValidationFailed, match="unsupported dataset quality check type"):
         adapter.execute_check(parquet_path, row_count, {"type": "custom"})
 
@@ -118,7 +370,8 @@ def test_compute_adapter_contract_preserves_null_only_column_type(
 
     stats = adapter.inspect_parquet(parquet_path, ["id"])
 
-    assert stats.schema_json["columns"][1] == {"name": "note", "type": "null", "nullable": True}
+    columns = stats.schema_json["columns"]
+    assert isinstance(columns, list) and columns[1] == {"name": "note", "type": "null", "nullable": True}
 
 
 def test_compute_adapter_contract_applies_declared_type_to_null_only_column(
@@ -208,7 +461,7 @@ def test_duckdb_rows_to_parquet_validates_shape_and_cleans_partial_output(
     )
     assert adapter.rows_from_parquet(scalar_path) == [{"none": None, "approved": True, "large": large_integer}]
 
-    invalid_cases = (
+    invalid_cases: tuple[tuple[object, list[str]], ...] = (
         ([{"value": 1}], []),
         ([{"value": 1}], ["value", "value"]),
         ([{"value": 1}], [""]),
@@ -263,8 +516,11 @@ def test_duckdb_bounded_parquet_read_rejects_highly_compressed_decoded_payload(
         )
 
     assert raised.value.details["limitKind"] == "decoded_bytes"
-    assert raised.value.details["actual"] > raised.value.details["maximum"]
-    assert raised.value.details["compressedByteCount"] < raised.value.details["actual"]
+    actual = raised.value.details["actual"]
+    maximum = raised.value.details["maximum"]
+    compressed = raised.value.details["compressedByteCount"]
+    assert isinstance(actual, int) and isinstance(maximum, int) and isinstance(compressed, int)
+    assert compressed < actual and actual > maximum
 
 
 def test_duckdb_bounded_parquet_read_rejects_nested_values_before_decode(
@@ -424,6 +680,29 @@ def test_compute_adapter_contract_aggregates_parquet_with_filters_and_group_limi
         )
 
 
+def test_projected_branch_build_streams_full_input_files_without_storage_only_fields(
+    adapter: ComputeAdapter, tmp_path: Path
+) -> None:
+    parts = (tmp_path / "first.parquet", tmp_path / "second.parquet")
+    for path in parts:
+        adapter.rows_to_parquet([{"id": i, "hidden": "x"} for i in range(5000)], path, ["id", "hidden"])
+    output = tmp_path / "branch.parquet"
+
+    def build(query: str) -> None:
+        adapter.execute_transform(SqlTransformPlan(query, {"raw.a": parts}, output, {"raw.a": ("id",)}))
+
+    build("select * from {{input('raw.a')}}")
+    stats = adapter.inspect_parquet(output, [])
+    assert stats.row_count == 10000 and adapter.preview_parquet(output, limit=1) == [{"id": 0}]
+    build("select count(*) as total from {{input('raw.a')}} a join {{input('raw.a')}} b using (id)")
+    assert adapter.rows_from_parquet(output) == [{"total": 20000}]
+    for sql in ("select hidden from {{input('raw.a')}}", "select * from another_table", "select 1;select 2"):
+        with pytest.raises(ValidationFailed):
+            build(sql)
+    with pytest.raises(ValidationFailed):
+        adapter.execute_transform(SqlTransformPlan("select 1", {"raw.a": parts}, output, {}))
+
+
 def test_compute_adapter_contract_sql_transform_and_unresolved_inputs(
     adapter: ComputeAdapter,
     tmp_path: Path,
@@ -581,3 +860,41 @@ def test_duckdb_compute_adapter_helper_edges() -> None:
         compute_module._check_values({"type": "accepted_values", "values": []})
     with pytest.raises(ValidationFailed, match="accepted values check requires scalar values"):
         compute_module._check_values({"type": "accepted_values", "values": [["nested"]]})
+
+
+@pytest.mark.parametrize("business_columns", [False, True])
+def test_explicit_parquet_files_never_derive_columns_from_storage_paths(
+    adapter: ComputeAdapter, tmp_path: Path, business_columns: bool
+) -> None:
+    """A version folder is storage metadata, including when its names are real fields."""
+    source = tmp_path / "branch=main" / "version=internal_1" / "part.parquet"
+    other = tmp_path / "branch=main" / "version=internal_2" / "part.parquet"
+    dest = tmp_path / "branch=results" / "version=internal_3" / "result.parquet"
+    row: dict[str, object] = {"id": 1}
+    if business_columns:
+        row.update(branch="sales", version=42)
+    for path in (source, other):
+        path.parent.mkdir(parents=True)
+        pq.write_table(pa.Table.from_pylist([row]), path)
+    assert adapter.rows_from_parquet(source) == [row]
+    assert adapter.rows_from_parquet_bounded(source, max_rows=2, max_decoded_bytes=65536).rows == (row,)
+    assert adapter.preview_parquet(source, limit=5) == [row]
+    stats = adapter.inspect_parquet(source, [])
+    columns = stats.schema_json["columns"]
+    assert isinstance(columns, list)
+    assert [column["name"] for column in columns] == list(row)
+    for files, count in ((source, 1), ((source, other), 2)):
+        adapter.execute_transform(
+            SqlTransformPlan("SELECT * FROM {{ input('raw.orders') }}", {"raw.orders": files}, dest)
+        )
+        assert pq.ParquetFile(dest).schema_arrow.names == list(row)
+        assert adapter.rows_from_parquet(dest) == [row] * count
+        if business_columns:
+            plan = DatasetAggregationPlan(
+                group_by=("branch",),
+                metrics=({"name": "n", "function": "count", "property": None},),
+                filters=(),
+                group_limit=3,
+            )
+            result = adapter.aggregate_parquet([source] if count == 1 else [source, other], plan)
+            assert result["groups"] == [{"key": {"branch": "sales"}, "metrics": {"n": count}}]

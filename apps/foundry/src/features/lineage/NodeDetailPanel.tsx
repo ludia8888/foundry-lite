@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import type { FoundryLiteDatasetExplorerState } from "@foundry-lite/sdk/react";
 import { ArrowDownRight, ArrowUpLeft, MousePointerClick } from "lucide-react";
 
@@ -107,6 +108,13 @@ export function NodeDetailPanel({
 
   const downstream = getImpactEntries(model, node.id, "downstream");
   const upstream = getImpactEntries(model, node.id, "upstream");
+  const mismatches = model.edges.flatMap((edge) => {
+    if (edge.toNodeId !== node.id || !edge.fromVersionId) return [];
+    const from = model.nodesById.get(edge.fromNodeId);
+    return from?.datasetRef && from.latestVersion?.id !== edge.fromVersionId
+      ? [{ id: edge.id, ref: from.datasetRef, version: edge.fromVersionId }]
+      : [];
+  });
   const isSelectedDataset =
     node.kind === "dataset" && explorer.selectedDatasetRef === node.datasetRef;
 
@@ -137,7 +145,7 @@ export function NodeDetailPanel({
 
       {node.kind === "dataset" ? (
         <div className="space-y-1.5 rounded border p-2">
-          <div className="section-label">버전 evidence</div>
+          <div className="section-label">선택한 버전</div>
           {isSelectedDataset && explorer.isLoading ? (
             <LoadingState rowCount={3} />
           ) : isSelectedDataset && explorer.error ? (
@@ -148,23 +156,43 @@ export function NodeDetailPanel({
           ) : node.latestVersion ? (
             <>
               <MetaRow
-                label="최신 버전"
+                label="버전"
                 value={`v${node.latestVersion.version_number}`}
               />
               <MetaRow
-                label="row count"
+                label="행 수"
                 value={node.latestVersion.row_count.toLocaleString()}
               />
               <MetaRow
-                label="byte size"
+                label="크기 (바이트)"
                 value={node.latestVersion.byte_size.toLocaleString()}
               />
-              <MetaRow label="version id" value={node.latestVersion.id} />
+              <MetaRow label="버전 ID" value={node.latestVersion.id} />
               <MetaRow
-                label="transaction"
+                label="트랜잭션"
                 value={node.latestVersion.transaction_id}
               />
               <MetaRow label="브랜치" value={node.latestVersion.branch} />
+              <MetaRow label="유형" value={node.transactionType ?? "—"} />
+              <MetaRow
+                label="조회 가능한 컬럼"
+                value={String(node.columns.length)}
+              />
+              {node.ownerTeam && (
+                <MetaRow label="소유 팀" value={node.ownerTeam} />
+              )}
+              <Link
+                className="block text-xs text-primary hover:underline"
+                to={
+                  "/datasets?" +
+                  new URLSearchParams({
+                    ref: node.datasetRef ?? "",
+                    version: node.latestVersion.id,
+                  })
+                }
+              >
+                이 버전의 데이터셋 열기 ↗
+              </Link>
             </>
           ) : (
             <div className="text-[11px] text-muted-foreground">
@@ -174,6 +202,50 @@ export function NodeDetailPanel({
         </div>
       ) : null}
 
+      {mismatches.length > 0 && (
+        <section className="space-y-1.5 rounded-sm border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-950">
+          <strong>사용한 입력 버전이 다릅니다</strong>
+          <p>점선으로 연결된 입력은 화면에 표시한 버전과 다릅니다.</p>
+          {mismatches.map((x) => (
+            <Link
+              key={x.id}
+              className="block truncate text-primary hover:underline"
+              to={
+                "/datasets?" +
+                new URLSearchParams({ ref: x.ref, version: x.version })
+              }
+            >
+              {x.ref} 사용한 버전 열기 ↗
+            </Link>
+          ))}
+        </section>
+      )}
+      {node.kind === "object_type" && node.name && (
+        <div className="grid gap-1">
+          <Link
+            className="block text-xs text-primary hover:underline"
+            to={"/objects?objectType=" + encodeURIComponent(node.name)}
+          >
+            객체 탐색에서 열기 ↗
+          </Link>
+          <Link
+            className="block text-xs text-primary hover:underline"
+            to={"/ontology?objectType=" + encodeURIComponent(node.name)}
+          >
+            객체 유형 설정 ↗
+          </Link>
+          <Link
+            className="block text-xs text-primary hover:underline"
+            to={
+              "/ontology?objectType=" +
+              encodeURIComponent(node.name) +
+              "&tab=sql"
+            }
+          >
+            객체 SQL 열기 ↗
+          </Link>
+        </div>
+      )}
       <ImpactList
         title="다운스트림 영향"
         icon={<ArrowDownRight className="size-3" />}

@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from foundry_lite.application import core_discovery_services as discovery
+from foundry_lite.application.core_discovery_services import (
+    DatasetLineageService,
+    OntologySearchService,
+    QuicksearchService,
+)
 from foundry_lite.application.core_service_dependencies import pipeline_dependencies as _pipeline_dependencies
 from foundry_lite.application.core_service_groups import (
     ExternalReleaseDeliveryService,
@@ -46,7 +52,6 @@ from foundry_lite.application.services.function_execution_service import Functio
 from foundry_lite.application.services.materialization_service import MaterializationService
 from foundry_lite.application.services.media_service import MediaServices
 from foundry_lite.application.services.object_service import ObjectServices
-from foundry_lite.application.services.ontology_search import OntologySearchService
 from foundry_lite.application.services.ontology_service import OntologyService
 from foundry_lite.application.services.ontology_services import OntologyServices
 from foundry_lite.application.services.osdk_application_service import OsdkApplicationService
@@ -119,6 +124,8 @@ __all__ = [
     "PipelineServices",
     "OutboxPublisherService",
     "RecordDlqService",
+    "QuicksearchService",
+    "DatasetLineageService",
     "ResourceCatalogService",
     "RuntimeEvidenceService",
     "RuntimeService",
@@ -190,6 +197,15 @@ class CoreServices:
     pipelines: PipelineServices
     outbox_publisher: OutboxPublisherService
     record_dlq: RecordDlqService
+    quicksearch: QuicksearchService
+    dataset_lineage: DatasetLineageService
+    ontology_discovery: discovery.OntologyDiscoveryService
+    lineage_files: discovery.LineageFileService
+    sql_objects: discovery.SqlObjectService
+    explorations: discovery.ExplorationService
+    workshop: discovery.WorkshopService
+    workspace_navigation: discovery.WorkspaceNavigationService
+    sql_worksheets: discovery.SqlWorksheetService
     resources: ResourceCatalogService
     runtime_evidence: RuntimeEvidenceService
     runtime: RuntimeService
@@ -205,10 +221,43 @@ class CoreServices:
 
 
 def _new_core_services(dependencies: CoreDependencies) -> CoreServices:
-    shared = _shared_core_services(dependencies)
     model_gateway = build_service(ModelGatewayService, dependencies)
-    pipeline_dependencies = _pipeline_dependencies(dependencies, model_gateway)
-    return _compose_core_services(dependencies, shared, model_gateway, pipeline_dependencies)
+    return CoreServices(
+        **_shared_core_services(dependencies),
+        **discovery.create_discovery_services(dependencies),
+        runtime_evidence=build_service(RuntimeEvidenceService, dependencies),
+        action=ActionServices.create(dependencies),
+        action_effects=build_service(ActionEffectDeliveryService, dependencies),
+        agent_runtime=build_service(AgentRuntimeService, dependencies),
+        action_proposal=build_service(ActionProposalService, dependencies),
+        approval_execution=build_service(ApprovalExecutionService, dependencies),
+        builder_runtime=build_service(BuilderRuntimeService, dependencies),
+        connector_onboarding=build_service(ConnectorOnboardingService, dependencies),
+        source_onboarding=build_service(SourceOnboardingService, dependencies),
+        context_compiler=build_service(ContextCompilerService, dependencies),
+        demo=build_service(DemoService, dependencies),
+        evals=build_service(EvalService, dependencies),
+        external_release_delivery=build_service(ExternalReleaseDeliveryService, dependencies),
+        governed_release_live_attestation=build_service(GovernedReleaseLiveAttestationService, dependencies),
+        function_execution=build_service(FunctionExecutionService, dependencies),
+        python_function_runtime=build_service(PythonFunctionRuntimeService, dependencies),
+        virtual_table=build_service(VirtualTableService, dependencies),
+        mcp_rate_limits=build_service(McpRateLimitService, dependencies),
+        materialization=build_service(MaterializationService, dependencies),
+        citation=build_service(CitationService, dependencies),
+        logic_runtime=build_service(LogicRuntimeService, dependencies),
+        model_gateway=model_gateway,
+        prompt_artifact=build_service(PromptArtifactService, dependencies),
+        tool_broker=build_service(ToolBrokerService, dependencies),
+        visual_builder=build_service(VisualBuilderService, dependencies),
+        ontology=OntologyServices.create(dependencies),
+        osdk_applications=OsdkApplicationServices.create(dependencies),
+        osdk_access_sessions=build_service(OsdkAccessSessionService, dependencies),
+        osdk_oauth_client_credentials=build_service(OsdkOAuthClientCredentialsService, dependencies),
+        osdk_oauth_sessions=build_service(OsdkOAuthSessionService, dependencies),
+        pipelines=PipelineServices.create(_pipeline_dependencies(dependencies, model_gateway)),
+        transform=TransformServices.create(dependencies),
+    )
 
 
 def _shared_core_services(dependencies: CoreDependencies) -> SharedCoreServices:
@@ -231,51 +280,15 @@ def _shared_core_services(dependencies: CoreDependencies) -> SharedCoreServices:
         "source_connection_test": build_service(SourceConnectionTestService, dependencies),
         "source_lifecycle": build_service(SourceLifecycleService, dependencies),
         "source_scheduler": build_service(SourceSchedulerService, dependencies),
+        "erasure": build_service(ErasureService, dependencies),
+        "outbox_publisher": build_service(OutboxPublisherService, dependencies),
+        "record_dlq": build_service(RecordDlqService, dependencies),
+        "resources": build_service(ResourceCatalogService, dependencies),
+        "runtime": build_service(RuntimeService, dependencies),
+        "workflow": build_service(WorkflowOrchestrationService, dependencies),
     }
 
 
-# fmt: off
-def _compose_core_services(dependencies: CoreDependencies, shared: SharedCoreServices, model_gateway: ModelGatewayService, pipeline_dependencies: CoreDependencies) -> CoreServices:  # noqa: E501
-    return CoreServices(
-        action=ActionServices.create(dependencies),
-        action_effects=build_service(ActionEffectDeliveryService, dependencies),
-        agent_runtime=build_service(AgentRuntimeService, dependencies), backup_restore=shared["backup_restore"],
-        action_proposal=build_service(ActionProposalService, dependencies), insight_review=shared["insight_review"],
-        approval_execution=build_service(ApprovalExecutionService, dependencies), object_store=shared["object_store"],
-        builder_runtime=build_service(BuilderRuntimeService, dependencies),
-        connector_onboarding=build_service(ConnectorOnboardingService, dependencies),
-        source_management=shared["source_management"], source_lifecycle=shared["source_lifecycle"],
-        source_connection_test=shared["source_connection_test"],
-        source_cdc_object_index=shared["source_cdc_object_index"],
-        source_scheduler=shared["source_scheduler"],
-        source_onboarding=build_service(SourceOnboardingService, dependencies),
-        context_compiler=build_service(ContextCompilerService, dependencies),
-        dataset=shared["dataset"], demo=build_service(DemoService, dependencies),
-        erasure=build_service(ErasureService, dependencies), evals=build_service(EvalService, dependencies), external_release_delivery=build_service(ExternalReleaseDeliveryService, dependencies), governed_release_live_attestation=build_service(GovernedReleaseLiveAttestationService, dependencies),  # noqa: E501
-        fde_ontology_tools=shared["fde_ontology_tools"], fde_pilot=shared["fde_pilot"],
-        fde_application_tools=shared["fde_application_tools"], fde_context=shared["fde_context"],
-        fde_data_connection_tools=shared["fde_data_connection_tools"], fde_platform_tools=shared["fde_platform_tools"], fde_runtime=shared["fde_runtime"],  # noqa: E501
-        function_execution=build_service(FunctionExecutionService, dependencies), python_function_runtime=build_service(PythonFunctionRuntimeService, dependencies), virtual_table=build_service(VirtualTableService, dependencies),  # noqa: E501
-        iceberg_maintenance=shared["iceberg_maintenance"], mcp_rate_limits=build_service(McpRateLimitService, dependencies),  # noqa: E501
-        materialization=build_service(MaterializationService, dependencies),
-        media=shared["media"], citation=build_service(CitationService, dependencies),
-        logic_runtime=build_service(LogicRuntimeService, dependencies),
-        model_gateway=model_gateway, prompt_artifact=build_service(PromptArtifactService, dependencies),
-        tool_broker=build_service(ToolBrokerService, dependencies),
-        visual_builder=build_service(VisualBuilderService, dependencies),
-        ontology=OntologyServices.create(dependencies),
-        ontology_search=build_service(OntologySearchService, dependencies),
-        osdk_applications=OsdkApplicationServices.create(dependencies), osdk_access_sessions=build_service(OsdkAccessSessionService, dependencies),  # noqa: E501
-        osdk_oauth_client_credentials=build_service(OsdkOAuthClientCredentialsService, dependencies), osdk_oauth_sessions=build_service(OsdkOAuthSessionService, dependencies),  # noqa: E501
-        pipelines=PipelineServices.create(pipeline_dependencies),
-        outbox_publisher=build_service(OutboxPublisherService, dependencies),
-        record_dlq=build_service(RecordDlqService, dependencies),
-        resources=build_service(ResourceCatalogService, dependencies),
-        runtime=build_service(RuntimeService, dependencies),
-        runtime_evidence=build_service(RuntimeEvidenceService, dependencies),
-        transform=TransformServices.create(dependencies),
-        workflow=build_service(WorkflowOrchestrationService, dependencies), )
-# fmt: on
 def _bind_core_service_collaborators(services: CoreServices) -> None:
     collaborators = _collaborator_map(services)
     for service in _core_service_items(services):
@@ -302,7 +315,7 @@ def _core_service_items(services: CoreServices) -> list[CoreService]:
         *services.media.items(),
         *services.object_store.items(),
         *services.ontology.items(),
-        services.ontology_search,
+        *discovery.discovery_service_items(services),
         *services.osdk_applications.items(),
         services.osdk_oauth_client_credentials,
         services.osdk_oauth_sessions,
@@ -426,6 +439,12 @@ def _data_collaborator_map(services: CoreServices) -> dict[str, CoreService]:
         "transform_dlq_replay_service": services.transform.dlq_replay,
         "transform_graph_service": services.transform.graph,
         "transform_run_service": services.transform.run,
+        "code_source_service": services.transform.code.source,
+        "code_branch_service": services.transform.code.branch,
+        "code_review_service": services.transform.code.review,
+        "code_check_service": services.transform.code.check,
+        "code_build_service": services.transform.code.build,
+        "transform_workspace_service": services.transform.workspace,
         "transform_scheduler_service": services.transform.scheduler,
         "pipeline_async_run_service": services.pipelines.async_run,
         "pipeline_catalog_service": services.pipelines.catalog,
@@ -440,6 +459,7 @@ def _data_collaborator_map(services: CoreServices) -> dict[str, CoreService]:
         "pipeline_run_service": services.pipelines.run,
         "pipeline_scheduler_service": services.pipelines.scheduler,
         "resource_catalog_service": services.resources,
+        "dataset_lineage_service": services.dataset_lineage,
     }
 
 

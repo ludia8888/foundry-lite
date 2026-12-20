@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from uuid import uuid4
 
 from foundry_lite.application.ports.adapter_failure import (
     AdapterError,
@@ -125,12 +126,17 @@ class LocalTransformSourceStore:
         tenant_slug = safe_transform_path_token(request.tenant_id, "tenant_id")
         api_slug = safe_transform_path_token(request.api_name, "api_name")
         digest = hashlib.sha256(f"{request.tenant_id}:{request.api_name}".encode()).hexdigest()[:12]
+        if request.is_immutable:
+            digest += "-" + hashlib.sha256(request.source_code.encode("utf-8")).hexdigest()
         extension = "py" if request.language == "python" else "sql"
         return self._root / "registered-transforms" / tenant_slug / f"{api_slug}-{digest}.{extension}"
 
     @staticmethod
     def _write_atomically(path: Path, data: bytes) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_suffix(f"{path.suffix}.tmp")
-        temporary.write_bytes(data)
-        temporary.replace(path)
+        temporary = path.with_suffix(f".{uuid4().hex}.tmp")
+        try:
+            temporary.write_bytes(data)
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)

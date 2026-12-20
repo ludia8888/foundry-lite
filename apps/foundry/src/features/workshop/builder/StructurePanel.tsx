@@ -162,6 +162,7 @@ export function StructurePanel({
       <div className="space-y-3 border-b border-[#e4e9ed] p-4">
         <div><div className="text-[10px] font-bold text-[#8a96a6]">사용자 경험</div><div className="mt-0.5 text-[13px] font-bold text-[#172033]">화면과 메뉴</div></div>
         <input
+          aria-label="앱 이름"
           value={definition.name}
           onChange={(event) =>
             onChange(setAppName(definition, event.target.value))

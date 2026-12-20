@@ -545,6 +545,7 @@ def test_search_around_stops_before_reading_more_links_after_the_result_bound(
             tenant_id="tenant-a",
             from_object_type_api_name="Order",
             from_object_ids=["first", "second"],
+            visible_intermediate_ids=lambda _name, ids: ids,
             hops=[{"link": "OrderCustomer"}],
             link_types_by_api={"OrderCustomer": {"from_api_name": "Order", "to_api_name": "Customer"}},
         )

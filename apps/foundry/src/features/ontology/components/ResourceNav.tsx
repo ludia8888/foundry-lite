@@ -5,6 +5,7 @@ import {
   Box,
   FunctionSquare,
   Globe,
+  Grid2X2,
   History,
   Layers,
   ListTree,
@@ -36,7 +37,12 @@ interface ResourceNavProps {
   section: OntologySection;
   counts: ResourceNavCounts;
   /** 검색 중이면 카테고리별 카운트가 매치 수로 바뀌고 검색 결과 행이 나타난다. */
-  matchCounts?: OntologySearchMatchCounts | null;
+  matchCounts?: (OntologySearchMatchCounts & { groups?: number }) | null;
+  groupMode: boolean;
+  groupCount: number;
+  onGroups: () => void;
+  showAll?: boolean;
+  onShowAll?: () => void;
   onSelectSection: (section: OntologySection) => void;
 }
 
@@ -96,7 +102,12 @@ function StaticNavRow({
 export function ResourceNav({
   section,
   counts,
+  groupMode,
+  groupCount,
+  onGroups,
   matchCounts = null,
+  showAll = false,
+  onShowAll,
   onSelectSection,
 }: ResourceNavProps) {
   const isSearching = matchCounts !== null;
@@ -137,7 +148,7 @@ export function ResourceNav({
     : 0;
 
   const renderEntry = (entry: NavEntry) => {
-    const isSelected = entry.section === section;
+    const isSelected = !groupMode && !showAll && entry.section === section;
     const matchCount =
       isSearching && entry.section !== "overview"
         ? matchCounts[entry.section as Exclude<OntologySection, "overview">]
@@ -196,29 +207,53 @@ export function ResourceNav({
       <div className="py-0.5">
         {renderEntry({
           section: "overview",
-          label: "개요",
+          label: "홈 · Discover",
           icon: Monitor,
           count: null,
         })}
       </div>
       {isSearching ? (
         <div className="border-t py-0.5">
-          <div className="flex h-10 w-full items-center gap-2.5 rounded-[3px] bg-[#fafbff] px-3 text-left text-[13px] font-medium text-[#325caa] ring-1 ring-[#4c90f0] ring-inset">
+          <button
+            type="button"
+            onClick={onShowAll}
+            aria-pressed={showAll}
+            className={cn(
+              "flex h-10 w-full items-center gap-2.5 rounded-[3px] px-3 text-left text-[13px] font-medium hover:bg-muted",
+              showAll &&
+                "bg-[#fafbff] text-[#325caa] ring-1 ring-[#4c90f0] ring-inset",
+            )}
+          >
             <Search className="size-4 shrink-0 text-[#325caa]" />
             <span className="min-w-0 flex-1 truncate">검색 결과</span>
-            <NavCountBadge isSelected testId="ontology-nav-match-total">
+            <NavCountBadge
+              isSelected={showAll}
+              testId="ontology-nav-match-total"
+            >
               {totalMatches}
             </NavCountBadge>
-          </div>
+          </button>
         </div>
       ) : null}
       <div className="border-t py-0.5">
         {resourceEntries.slice(0, 3).map(renderEntry)}
-        <StaticNavRow icon={Globe} label="공유 속성" count="0" />
+        <StaticNavRow icon={Globe} label="공유 속성" count={null} />
+        <button
+          type="button"
+          aria-pressed={groupMode}
+          onClick={onGroups}
+          className="flex h-10 w-full items-center gap-2.5 rounded-sm px-3 text-left text-[13px] hover:bg-muted aria-pressed:bg-[#fafbff] aria-pressed:text-[#325caa] aria-pressed:ring-1 aria-pressed:ring-[#4c90f0] aria-pressed:ring-inset"
+        >
+          <Grid2X2 className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">그룹</span>
+          <NavCountBadge isSelected={groupMode}>
+            {matchCounts?.groups ?? groupCount}
+          </NavCountBadge>
+        </button>
         {resourceEntries.slice(3).map(renderEntry)}
       </div>
       <div className="border-t py-0.5">
-        <StaticNavRow icon={Activity} label="상태 이슈" count="0" />
+        <StaticNavRow icon={Activity} label="상태 이슈" count={null} />
         <StaticNavRow icon={Sparkles} label="정리" count={null} />
       </div>
       <div className="border-t py-0.5">

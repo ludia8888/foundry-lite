@@ -1,4 +1,10 @@
-import type { Dataset, TransformSchedulerDecision } from "@foundry-lite/sdk";
+import type {
+  Dataset,
+  TransformSchedulerDecision,
+  TransformSqlFile,
+  TransformSqlRegisterRequest,
+  TransformSqlPreviewRequest,
+} from "@foundry-lite/sdk";
 
 /** IDE 좌측 트리에 노출할 등록된 SQL transform 항목. */
 export type RegisteredTransform = {
@@ -28,8 +34,13 @@ export function toRegisteredTransform(
 }
 
 /** dataset ref (`namespace.name`)로 /datasets 프리뷰 딥링크 경로를 만든다. */
-export function datasetPreviewHref(datasetRef: string): string {
-  return `/datasets?ref=${encodeURIComponent(datasetRef)}`;
+export function datasetPreviewHref(
+  datasetRef: string,
+  version?: string | null,
+): string {
+  const params = new URLSearchParams({ ref: datasetRef });
+  if (version) params.set("version", version);
+  return "/datasets?" + params;
 }
 
 export function datasetRef(dataset: Dataset): string {
@@ -64,9 +75,7 @@ export function unreferencedInputs(
   sql: string,
   inputs: Readonly<Record<string, string>>,
 ): string[] {
-  return Object.values(inputs).filter(
-    (ref) => !sql.includes(inputPlaceholder(ref)),
-  );
+  return Object.values(inputs).filter((ref) => !inputRefs(sql).has(ref));
 }
 
 /** SQL이 실제 참조하는 입력만 빌드 payload로 전달한다. */
@@ -75,9 +84,7 @@ export function referencedInputs(
   inputs: Readonly<Record<string, string>>,
 ): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(inputs).filter(([, ref]) =>
-      sql.includes(inputPlaceholder(ref)),
-    ),
+    Object.entries(inputs).filter(([, ref]) => inputRefs(sql).has(ref)),
   );
 }
 
@@ -169,15 +176,123 @@ WHERE amount > 500`;
 export const FAILING_SQL = `SELECT nonexistent_column
 FROM {{ input('clean.orders') }}`;
 
-/**
- * partial 화면에서 미구현으로 남겨둔 IDE 고급 기능.
- * fabricate하지 않고 future 배지로 정직하게 노출한다.
- */
-export const FUTURE_FEATURES = [
-  "Git / Branch 관리",
-  "Pull request · 코드 리뷰",
-  "Preview diff",
-  "Debugger · breakpoint",
-  "Python transform 런타임",
-  "패키지 / 의존성 관리",
-] as const;
+export function inputRefs(sql: string) {
+  return new Set(
+    [...sql.matchAll(/\{\{\s*input\('([^']+)'\)\s*\}\}/g)].map((m) => m[1]),
+  );
+}
+
+export function addInput(inputs: Record<string, string>, ref: string) {
+  if (Object.values(inputs).includes(ref)) return inputs;
+  const key = ref.replace(/[^A-Za-z0-9]+/g, "_") || "input";
+  let alias = key;
+  for (let i = 2; Object.hasOwn(inputs, alias); i++) alias = key + "_" + i;
+  return { ...inputs, [alias]: ref };
+}
+export type CodePanel =
+  | "preview"
+  | "build"
+  | "changes"
+  | "history"
+  | "issues"
+  | "inputs"
+  | "scheduler";
+export type Draft = Required<
+  Omit<TransformSqlRegisterRequest, "expectedRevision">
+>;
+export type CodeTab = {
+  id: string;
+  draft: Draft;
+  saved: Draft;
+  file: TransformSqlFile | null;
+  pinned: Record<string, string>;
+};
+export function draftFrom({
+  apiName,
+  sql,
+  inputs,
+  outputDatasetRef,
+  checks,
+  mode,
+}: Draft): Draft {
+  return { apiName, sql, inputs, outputDatasetRef, checks, mode };
+}
+export function newTab(id: string, draft: Draft): CodeTab {
+  return { id, draft, saved: draft, file: null, pinned: {} };
+}
+export function exampleTab(): CodeTab {
+  return newTab("example", {
+    apiName: "orders_over_500",
+    sql: SAMPLE_SQL,
+    inputs: { clean_orders: "clean.orders" },
+    outputDatasetRef: "pipelines.orders_over_500",
+    mode: "snapshot",
+    checks: [],
+  });
+}
+export function fileTab(
+  file: TransformSqlFile,
+  id = crypto.randomUUID() as string,
+): CodeTab {
+  const draft = draftFrom(file);
+  const versions = file.history.find(
+    (h) => h.runId === file.runId,
+  )?.inputVersions;
+  return { id, draft, saved: draft, file, pinned: versions || {} };
+}
+export function isDirty(tab: CodeTab) {
+  return (
+    JSON.stringify(draftFrom(tab.draft)) !==
+    JSON.stringify(draftFrom(tab.saved))
+  );
+}
+export function sourceLink(file: TransformSqlFile) {
+  const params = new URLSearchParams({ file: file.apiName });
+  if (file.runId) params.set("runId", file.runId);
+  return "/code?" + params;
+}
+
+export function previewRequest(
+  tab: CodeTab,
+  sampleRows: number,
+): TransformSqlPreviewRequest {
+  const { sql, inputs } = tab.draft;
+  const active = referencedInputs(sql, inputs);
+  const versions = Object.fromEntries(
+    Object.values(active).flatMap((ref) =>
+      tab.pinned[ref] ? [[ref, tab.pinned[ref]]] : [],
+    ),
+  );
+  return { sql, inputs: active, sampleRows, versions, limit: 200 };
+}
+export function definition(tab: CodeTab): TransformSqlRegisterRequest {
+  const { draft, file } = tab;
+  const inputs = referencedInputs(draft.sql, draft.inputs);
+  // Keep an intentionally declared dependency from the source unless the user explicitly removed it.
+  for (const [alias, ref] of Object.entries(file?.inputs ?? {})) {
+    if (draft.inputs[alias] === ref && !inputRefs(file!.sql).has(ref))
+      inputs[alias] = ref;
+  }
+  return {
+    ...draft,
+    apiName: draft.apiName.trim(),
+    outputDatasetRef: draft.outputDatasetRef.trim(),
+    inputs,
+    expectedRevision:
+      file && file.apiName === draft.apiName.trim() ? file.revision : "absent",
+  };
+}
+export function draftProblems(draft: Draft) {
+  const errors: string[] = [];
+  if (!draft.apiName.trim()) errors.push("API 이름을 입력하세요.");
+  if (!/^[^\s.]+\.[^\s.][^\s]*$/.test(draft.outputDatasetRef.trim()))
+    errors.push("출력은 namespace.name 형식으로 입력하세요.");
+  if (!draft.sql.trim()) errors.push("실행할 SQL을 작성하세요.");
+  for (const ref of inputRefs(draft.sql)) {
+    if (!Object.values(draft.inputs).includes(ref))
+      errors.push(ref + " 데이터셋을 왼쪽 탐색기에서 입력으로 추가하세요.");
+    if (ref === draft.outputDatasetRef.trim())
+      errors.push("입력과 출력은 서로 다른 데이터셋이어야 합니다.");
+  }
+  return errors;
+}

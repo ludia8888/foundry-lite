@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from sqlalchemy import and_, delete, insert, select
+from sqlalchemy import and_, delete, func, insert, select, update
 from sqlalchemy.engine import Engine
 
 from foundry_lite.application.ports import ObjectRecordRow, ObjectSetObjectTypeRow, ObjectSetRecord, ObjectSetRow
@@ -16,6 +16,17 @@ class SqlAlchemyObjectSetRepository:
 
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
+
+    def lock_create(self, *, transaction: Any, tenant_id: str, key: str) -> None:
+        if self.engine.dialect.name == "postgresql":
+            lock = func.hashtextextended(f"object-set-request/{tenant_id}/{key}", 0)
+            transaction.execute(select(func.pg_advisory_xact_lock(lock)))
+        else:
+            # Acquire SQLite's write reservation before reading a possibly concurrent receipt.
+            table = db.object_sets
+            transaction.execute(
+                update(table).where(table.c.tenant_id == tenant_id, table.c.id == "").values(name=table.c.name)
+            )
 
     def create_object_set(self, *, transaction: Any, record: ObjectSetRecord) -> None:
         transaction.execute(

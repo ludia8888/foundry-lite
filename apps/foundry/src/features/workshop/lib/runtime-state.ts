@@ -1,3 +1,10 @@
+import {
+  applySelection,
+  emptySelection,
+  type SelectionAction,
+  type SelectionState,
+} from "./table-selection";
+import type { ChartFilter } from "./aggregate";
 import type { GenericObject } from "@foundry-lite/sdk";
 import {
   createContext,
@@ -20,10 +27,10 @@ export type RuntimeFilter =
  * "필터 위젯이 테이블·차트를 실제로 필터링하고, 행 선택이 상세·액션을 구동하는"
  * Palantir식 인터랙션을 만든다.
  */
-export type RuntimeState = {
+export type RuntimeState = SelectionState & {
   filters: Record<string, RuntimeFilter>;
+  chartFilters: ReadonlyMap<string, ChartFilter>;
   searchText: string;
-  selectedObjectId: string | null;
   dataVersion: number;
   /** 현재 열린 오버레이 id (드로어·모달). */
   openOverlayId: string | null;
@@ -41,9 +48,11 @@ export type RuntimeAction =
       max: number | null;
     }
   | { type: "clearFilter"; property: string }
+  | { type: "clearChart"; sourceId: string }
+  | { type: "toggleChart"; filter: Omit<ChartFilter, "keys">; key: string }
   | { type: "clearAllFilters" }
   | { type: "setSearch"; text: string }
-  | { type: "selectObject"; objectId: string | null }
+  | SelectionAction
   | { type: "openOverlay"; overlayId: string }
   | { type: "closeOverlay" }
   | { type: "setVariable"; id: string; value: unknown }
@@ -56,8 +65,9 @@ export function initialRuntimeState(
 ): RuntimeState {
   return {
     filters: {},
+    chartFilters: new Map(),
     searchText: "",
-    selectedObjectId: null,
+    ...emptySelection(),
     dataVersion: 0,
     openOverlayId: null,
     variables,
@@ -130,12 +140,32 @@ export function runtimeReducer(
       delete filters[action.property];
       return { ...state, filters };
     }
+    case "clearChart": {
+      if (!state.chartFilters.has(action.sourceId)) return state;
+      const chartFilters = new Map(state.chartFilters);
+      chartFilters.delete(action.sourceId);
+      return { ...state, chartFilters };
+    }
+    case "toggleChart": {
+      const chartFilters = new Map(state.chartFilters);
+      const { sourceId } = action.filter;
+      const keys = new Set(chartFilters.get(sourceId)?.keys);
+      if (!keys.delete(action.key)) keys.add(action.key);
+      if (keys.size) chartFilters.set(sourceId, { ...action.filter, keys });
+      else chartFilters.delete(sourceId);
+      return { ...state, chartFilters };
+    }
     case "clearAllFilters":
-      return { ...state, filters: {} };
+      return { ...state, filters: {}, chartFilters: new Map() };
     case "setSearch":
       return { ...state, searchText: action.text };
     case "selectObject":
-      return { ...state, selectedObjectId: action.objectId };
+    case "syncTable":
+    case "leaveTable":
+    case "activateRow":
+    case "clearActiveRow":
+    case "checkRows":
+      return applySelection(state, action);
     case "openOverlay":
       return { ...state, openOverlayId: action.overlayId };
     case "closeOverlay":
@@ -146,7 +176,11 @@ export function runtimeReducer(
         variables: { ...state.variables, [action.id]: action.value },
       };
     case "bumpData":
-      return { ...state, dataVersion: state.dataVersion + 1 };
+      return {
+        ...state,
+        ...emptySelection(),
+        dataVersion: state.dataVersion + 1,
+      };
     default:
       return state;
   }
@@ -191,7 +225,8 @@ export function useRuntimeStateReducer(
 export function applyVariableFilters(
   objects: readonly GenericObject[],
   variableFilters:
-    readonly { property: string; variableId: string }[] | undefined,
+    | readonly { property: string; variableId: string }[]
+    | undefined,
   variables: Record<string, unknown>,
 ): GenericObject[] {
   if (!variableFilters || variableFilters.length === 0) return [...objects];
