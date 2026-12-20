@@ -64,11 +64,14 @@ export function useCodeTabs(repo: ReviewWorkspace) {
     },
     [setParams, branchId, pinned],
   );
-  function select(tab: CodeTab) {
+  function activate(tab: CodeTab) {
     serial.current++;
     setOpening("");
     setOpenError(null);
     setSelected(tab.id);
+  }
+  function select(tab: CodeTab) {
+    activate(tab);
     navigateTo(tab);
   }
   function acceptFile(id: string, file: TransformSqlFile) {
@@ -86,12 +89,17 @@ export function useCodeTabs(repo: ReviewWorkspace) {
     );
     if (id === selected) navigateTo(next);
   }
-  async function open(apiName: string, runId?: string, force = false) {
+  async function open(
+    apiName: string,
+    runId?: string,
+    force = false,
+    onReady: (tab: CodeTab) => void = select,
+  ) {
     const existing = tabs.find(
       (t) => t.file?.apiName === apiName && t.file.runId === (runId ?? null),
     );
     if (existing && !force) {
-      select(existing);
+      onReady(existing);
       return;
     }
     const token = ++serial.current;
@@ -110,7 +118,7 @@ export function useCodeTabs(repo: ReviewWorkspace) {
           tab,
         ]);
       else setTabs((prev) => [...prev, tab]);
-      select(
+      onReady(
         existing && !isDirty(existing) ? { ...tab, id: existing.id } : tab,
       );
     } catch (error) {
@@ -123,7 +131,10 @@ export function useCodeTabs(repo: ReviewWorkspace) {
   const initialRun = branchId ? null : params.get("runId");
   useEffect(() => {
     if (repo.page !== "code") return;
-    if (initialFile) void open(initialFile, initialRun || undefined);
+    // The URL already selected this file. A second replace here could undo
+    // a more recent navigation while the editor transition is finishing.
+    if (initialFile)
+      void open(initialFile, initialRun || undefined, false, activate);
     else if (branchId && !wasRestored.current && seedFile.current)
       void open(seedFile.current);
     else if (current.file) navigateTo(current);

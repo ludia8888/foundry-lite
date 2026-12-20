@@ -112,6 +112,17 @@ test("unsaved tabs stay on their branch and a tag can pin a past commit", async 
 }) => {
   const name = unique();
   const id = await branch(page, name);
+  const savedFileLocations: string[] = [];
+  page.on("framenavigated", (frame) => {
+    if (frame !== page.mainFrame()) return;
+    const url = new URL(frame.url());
+    if (
+      url.searchParams.get("branchId") === id &&
+      url.searchParams.get("file") === name &&
+      !url.searchParams.has("view")
+    )
+      savedFileLocations.push(url.href);
+  });
   await file(page, name);
   await sql(page).fill(statement + " LIMIT 1");
   await button(page, "Branches").first().click();
@@ -121,6 +132,7 @@ test("unsaved tabs stay on their branch and a tag can pin a past commit", async 
     .getByRole("button", { name: "코드 보기" })
     .click();
   await expect(sql(page)).not.toHaveValue(statement + " LIMIT 1");
+  expect(savedFileLocations).toHaveLength(1);
   await sql(page).fill("SELECT 42 AS draft");
   await page.getByTitle("브랜치 전환").click();
   await page

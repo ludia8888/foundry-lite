@@ -201,6 +201,12 @@ export function ImpactWorkspace({ repo }: RepoProps) {
           )}
           {pipeline && rows.length > 0 && (
             <PipelineReview
+              key={JSON.stringify([
+                commit,
+                buildId,
+                rows.map((r) => r.node.apiName),
+              ])}
+              build={build}
               repo={repo}
               rows={rows}
               selected={selected}
@@ -280,17 +286,18 @@ export function ImpactWorkspace({ repo }: RepoProps) {
             </div>
           )}
           {!rows.length && <p className="p-4">커밋한 변경 사항이 없습니다.</p>}
-          {rows
-            .filter((r) => r.node.apiName === selected)
-            .map((row) => (
-              <ResultDetails
-                key={JSON.stringify([row.node.apiName, build?.id, pipeline])}
-                row={row}
-                repo={repo}
-                build={build}
-                start={pipeline || !build ? "code" : "schema"}
-              />
-            ))}
+          {!pipeline &&
+            rows
+              .filter((r) => r.node.apiName === selected)
+              .map((row) => (
+                <ResultDetails
+                  key={JSON.stringify([row.node.apiName, build?.id, pipeline])}
+                  row={row}
+                  repo={repo}
+                  build={build}
+                  start={build ? "schema" : "code"}
+                />
+              ))}
         </div>
       </div>
       {dialog === "build" && (

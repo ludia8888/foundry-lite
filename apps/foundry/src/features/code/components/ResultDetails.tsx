@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { CodeBuild } from "@foundry-lite/sdk";
 import {
@@ -113,6 +113,69 @@ export function SchemaComparison({ row }: { row: ImpactRow }) {
   );
 }
 
+/** Keep the schema of the selected build beside the SQL diff. */
+function CodeColumnChanges({
+  row,
+  open,
+}: {
+  row: ImpactRow;
+  open: () => void;
+}) {
+  const changes = schemaDelta(row)?.filter((d) => d.kind !== "same");
+  if (!changes)
+    return (
+      <p className="border-b bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+        빌드 결과가 있어야 열 변경을 확인할 수 있습니다.
+      </p>
+    );
+  return (
+    <section
+      aria-label="코드와 함께 보는 열 변경"
+      className="flex items-center gap-3 border-b bg-muted/20 px-3 py-2 text-xs"
+    >
+      <button type="button" className="cr-link shrink-0" onClick={open}>
+        열 변경 {changes.length}개
+      </button>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+        {changes.length === 0 ? (
+          <span className="shrink-0 text-muted-foreground">
+            이전과 같은 열 구성
+          </span>
+        ) : null}
+        {changes.slice(0, 5).map((d) => {
+          const added = d.kind === "added";
+          const removed = d.kind === "removed";
+          const change = added ? "추가" : removed ? "제거" : "형식 변경";
+          const types = [d.before, d.after].filter(Boolean).join(" → ");
+          return (
+            <span
+              key={d.name}
+              title={[d.name, change, types].join(" · ")}
+              className={cn(
+                "flex shrink-0 items-center gap-1.5 rounded-sm border px-1.5 py-0.5 text-[11px]",
+                added
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : removed
+                    ? "border-red-200 bg-red-50 text-red-800"
+                    : "border-amber-200 bg-amber-50 text-amber-900",
+              )}
+            >
+              {change}
+              <code>{d.name}</code>
+              <span>{types}</span>
+            </span>
+          );
+        })}
+        {changes.length > 5 ? (
+          <button className="cr-link shrink-0" type="button" onClick={open}>
+            외 {changes.length - 5}개
+          </button>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 export function ResultDetails({
   row,
   build,
@@ -124,6 +187,28 @@ export function ResultDetails({
     pair: { head, base },
   } = row;
   const [tab, setTab] = useState(start);
+  const tabs = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = tabs.current;
+    if (!nav) return;
+    function reveal() {
+      if (!nav) return;
+      const active = nav.querySelector<HTMLButtonElement>(
+        "button[aria-current]",
+      );
+      if (!active) return;
+      const bounds = nav.getBoundingClientRect();
+      const target = active.getBoundingClientRect();
+      if (target.left < bounds.left || target.right > bounds.right) {
+        nav.scrollLeft +=
+          target.left - bounds.left + (target.width - bounds.width) / 2;
+      }
+    }
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [tab]);
   const file = repo.pull?.files.find((f) => f.apiName === node.apiName);
   const output = tab === "head" ? head : tab === "base" ? base : null;
   const checks = head?.checks;
@@ -140,6 +225,7 @@ export function ResultDetails({
     <div className="min-w-0 overflow-hidden bg-card">
       <nav
         aria-label={node.datasetRef + " 상세"}
+        ref={tabs}
         className="cr-analysis-nav px-2"
       >
         {sections.map((s) => (
@@ -158,6 +244,9 @@ export function ResultDetails({
       {tab === "rows" && build && <RowComparison row={row} build={build} />}
       {output && build && (
         <BuildPreview key={output.versionId} output={output} build={build} />
+      )}
+      {tab === "code" && (
+        <CodeColumnChanges row={row} open={() => setTab("schema")} />
       )}
       {tab === "code" &&
         (file && repo.pull ? (

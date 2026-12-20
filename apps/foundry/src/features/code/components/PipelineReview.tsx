@@ -1,10 +1,19 @@
+import { useRef, useState } from "react";
+import type { CodeBuild } from "@foundry-lite/sdk";
 import {
+  PinnedInput,
+  ReviewGraphTools,
+  useGraphLayout,
+} from "./ReviewGraphTools";
+import { ResultDetails } from "./ResultDetails";
+import {
+  type ReactFlowInstance,
   Background,
-  Controls,
   MarkerType,
   Position,
   ReactFlow,
   type Node,
+  type Edge,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Circle, CircleCheck, CircleX, Table2, ArrowRight } from "lucide-react";
@@ -38,48 +47,100 @@ const decisions = {
 function Legend() {
   return (
     <aside
-      className="flex flex-wrap items-center gap-2 border-t bg-card p-3 text-[11px] lg:w-36 lg:flex-col lg:items-stretch lg:justify-center lg:border-t-0 lg:border-l"
       aria-label="그래프 범례"
+      className="border-t bg-card text-[11px] lg:w-44 lg:shrink-0 lg:border-t-0 lg:border-l"
     >
-      <b>데이터셋</b>
-      {(Object.keys(labels) as Change[]).map((key) => (
-        <span key={key} className="flex items-center gap-2">
+      <h3 className="hidden border-b px-3 py-2 text-center text-xs font-semibold lg:block">
+        범례
+      </h3>
+      <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 lg:flex-col lg:items-start">
+        {(Object.keys(labels) as Change[]).map((key) => (
           <span
-            className="h-3 w-5 rounded-sm border"
-            style={{ borderColor: colors[key], background: colors[key] + "19" }}
-          />
-          {labels[key]}
-          {key !== "modified" && (
+            key={key}
+            className="rounded-[3px] border px-2 py-0.5 text-center font-medium lg:min-w-28"
+            style={{
+              borderColor: colors[key],
+              background: colors[key] + "12",
+              color: {
+                added: "#147440",
+                removed: "#b72d26",
+                modified: "#995705",
+                same: "#536378",
+              }[key],
+            }}
+          >
+            {labels[key]} 데이터셋
+          </span>
+        ))}
+      </div>
+      <div className="mx-3 flex flex-wrap gap-x-3 gap-y-1 border-y py-2 lg:flex-col">
+        {(["added", "removed", "same"] as const).map((key) => (
+          <span key={key} className="flex items-center gap-1.5">
             <ArrowRight
-              className="ml-auto"
-              size={17}
+              size={16}
               color={colors[key]}
-              aria-label={labels[key] + " 연결"}
-            />
-          )}
-        </span>
-      ))}
-      <b className="lg:border-t lg:pt-2">내 파일 검토</b>
-      {Object.values(decisions).map((d) => (
-        <span className="flex items-center gap-2" key={d.label}>
-          <d.icon size={14} color={d.color} />
-          {d.label}
-        </span>
-      ))}
+              strokeWidth={2.75}
+              aria-hidden="true"
+            />{" "}
+            {labels[key]} 연결
+          </span>
+        ))}
+      </div>
+      <div
+        className="flex flex-wrap gap-x-3 gap-y-1 px-3 py-2 lg:flex-col"
+        role="group"
+        aria-label="내 파일 검토"
+      >
+        {Object.values(decisions).map((d) => (
+          <span className="flex items-center gap-1.5" key={d.label}>
+            <d.icon size={14} color={d.color} />
+            {d.label}
+          </span>
+        ))}
+      </div>
     </aside>
   );
 }
 
 type Props = RepoProps & {
   rows: ImpactRow[];
+  build: CodeBuild | null;
   selected?: string;
   select: (api: string) => void;
 };
-export function PipelineReview({ repo, rows, selected, select }: Props) {
-  const { vertices, links } = pipelineGraph(rows.map((r) => r.node));
+const fitOptions = { padding: 0.13, maxZoom: 1.1, minZoom: 0.05 };
+export function PipelineReview({ repo, rows, selected, select, build }: Props) {
+  const view = useGraphLayout();
+  const { vertical } = view;
+  const flow = useRef<ReactFlowInstance | null>(null);
+  const { vertices, links } = pipelineGraph(
+    rows.map((r) => r.node),
+    vertical,
+  );
+  const [point, setPoint] = useState<string | null>(null);
+  const active =
+    vertices.find((v) => v.ref === point) ??
+    vertices.find(
+      (v) => v.file && v.file.apiName === selected && v.change !== "removed",
+    ) ??
+    vertices.find((v) => v.file);
+  const row = active?.file
+    ? rows.find((r) => r.node.apiName === active.file?.apiName)
+    : null;
+  function choose(ref: string, center = false) {
+    const next = vertices.find((v) => v.ref === ref);
+    if (!next) return;
+    setPoint(ref);
+    if (next.file) select(next.file.apiName);
+    if (center)
+      void flow.current?.fitView({
+        nodes: [{ id: ref }],
+        padding: 0.2,
+        maxZoom: 1.05,
+      });
+  }
   const nodes: Node[] = vertices.map(({ ref, file, change, position }) => {
-    const current =
-      file && selected === file.apiName && file.datasetRef === ref;
+    const current = active?.ref === ref;
     const kind =
       file &&
       repo.pull &&
@@ -118,14 +179,19 @@ export function PipelineReview({ repo, rows, selected, select }: Props) {
     return {
       id: ref,
       position,
-      sourcePosition: Position.Right,
-      targetPosition: Position.Left,
+      sourcePosition: vertical ? Position.Bottom : Position.Right,
+      targetPosition: vertical ? Position.Top : Position.Left,
       width: 206,
       height: 56,
-      handles: [
-        { type: "source", position: Position.Right, x: 206, y: 28 },
-        { type: "target", position: Position.Left, x: 0, y: 28 },
-      ],
+      handles: vertical
+        ? [
+            { type: "source", position: Position.Bottom, x: 103, y: 56 },
+            { type: "target", position: Position.Top, x: 103, y: 0 },
+          ]
+        : [
+            { type: "source", position: Position.Right, x: 206, y: 28 },
+            { type: "target", position: Position.Left, x: 0, y: 28 },
+          ],
       focusable: false,
       ariaLabel: label,
       style: {
@@ -136,26 +202,23 @@ export function PipelineReview({ repo, rows, selected, select }: Props) {
         boxShadow: current ? "0 0 0 2px " + color : "0 1px 2px #17293b15",
       },
       data: {
-        label: file ? (
+        label: (
           <button
-            className="nodrag pointer-events-auto block w-full rounded-sm px-3 py-2 text-left"
+            type="button"
+            className="nodrag pointer-events-auto block h-full w-full rounded-sm px-3 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-blue-600"
             title={label}
             aria-label={label}
             aria-pressed={!!current}
             style={{ background: color + "1a" }}
-            onClick={() => select(file.apiName)}
+            onClick={() => choose(ref)}
           >
             {content}
           </button>
-        ) : (
-          <div title={label} className="px-3 py-2 text-left">
-            {content}
-          </div>
         ),
       },
     };
   });
-  const edges = links.map(({ source, target, change }) => ({
+  const edges: Edge[] = links.map(({ source, target, change }) => ({
     id: JSON.stringify([source, target]),
     source,
     target,
@@ -174,30 +237,68 @@ export function PipelineReview({ repo, rows, selected, select }: Props) {
     },
   }));
   return (
-    <section
-      aria-label="데이터 흐름"
-      className="flex flex-col border-b lg:flex-row"
-    >
-      <div className="h-[275px] min-w-0 bg-muted/40 lg:flex-1">
-        <ReactFlow
-          key={JSON.stringify(nodes.map((n) => n.id))}
-          nodes={nodes}
-          edges={edges}
-          nodesDraggable={false}
-          nodesConnectable={false}
-          elementsSelectable={false}
-          fitView
-          fitViewOptions={{ padding: 0.1, maxZoom: 1.1, minZoom: 0.45 }}
-          minZoom={0.05}
-          maxZoom={2}
-          zoomOnScroll={false}
-          preventScrolling={false}
-        >
-          <Background gap={18} size={1} color="#97aaba60" />
-          <Controls showInteractive={false} orientation="horizontal" />
-        </ReactFlow>
-      </div>
-      <Legend />
-    </section>
+    <>
+      <section
+        aria-label="데이터 흐름"
+        className="flex flex-col border-b lg:flex-row"
+      >
+        <div className="flex min-w-0 bg-[#f5f8fa] lg:flex-1">
+          <div
+            ref={view.panel}
+            className={
+              "min-w-0 flex-1 " + (vertical ? "h-[336px]" : "h-[304px]")
+            }
+          >
+            {view.width > 0 ? (
+              <ReactFlow
+                key={JSON.stringify([
+                  view.width,
+                  vertical,
+                  nodes.map((n) => [n.id, n.position]),
+                ])}
+                onInit={(instance) => {
+                  flow.current = instance;
+                }}
+                nodes={nodes}
+                edges={edges}
+                nodesDraggable={false}
+                nodesConnectable={false}
+                elementsSelectable={false}
+                fitView
+                fitViewOptions={fitOptions}
+                minZoom={0.05}
+                maxZoom={2}
+                zoomOnScroll={false}
+                preventScrolling={false}
+              >
+                <Background gap={18} size={1} color="#97aaba60" />
+              </ReactFlow>
+            ) : null}
+          </div>
+          <ReviewGraphTools
+            view={view}
+            rows={rows}
+            vertices={vertices}
+            build={build}
+            choose={(ref) => choose(ref, true)}
+            fit={() => void flow.current?.fitView(fitOptions)}
+            zoomIn={() => void flow.current?.zoomIn()}
+            zoomOut={() => void flow.current?.zoomOut()}
+          />
+        </div>
+        {view.legend ? <Legend /> : null}
+      </section>
+      {row ? (
+        <ResultDetails
+          key={JSON.stringify([row.node.apiName, build?.id])}
+          row={row}
+          build={build}
+          repo={repo}
+          start="code"
+        />
+      ) : active ? (
+        <PinnedInput name={active.ref} build={build} />
+      ) : null}
+    </>
   );
 }

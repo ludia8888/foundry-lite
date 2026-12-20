@@ -17,7 +17,7 @@ function connections(files: CodeImpactNode[], base: boolean) {
 
 // Compare relationships, not array indices. A rename removes the old output
 // and adds a new one even if the source file is the same.
-export function pipelineGraph(files: CodeImpactNode[]) {
+export function pipelineGraph(files: CodeImpactNode[], vertical = false) {
   const before = connections(files, true);
   const after = connections(files, false);
   const links: Link[] = [];
@@ -50,10 +50,10 @@ export function pipelineGraph(files: CodeImpactNode[]) {
           : "same",
     });
   }
-  return { links, vertices: position([...outputs.values()], links) };
+  return { links, vertices: position([...outputs.values()], links, vertical) };
 }
 
-function position(outputs: Output[], links: Link[]) {
+function position(outputs: Output[], links: Link[], vertical: boolean) {
   const parents = new Map(outputs.map(({ ref }) => [ref, new Set<string>()]));
   for (const { source, target } of links) parents.get(target)?.add(source);
   const levels = new Map<string, number>();
@@ -77,7 +77,9 @@ function position(outputs: Output[], links: Link[]) {
   return [...columns].flatMap(([level, column]) =>
     column.map((output, i) => ({
       ...output,
-      position: { x: level * 278, y: (i - (column.length - 1) / 2) * 100 },
+      position: vertical
+        ? { x: (i - (column.length - 1) / 2) * 234, y: level * 98 }
+        : { x: level * 278, y: (i - (column.length - 1) / 2) * 100 },
     })),
   );
 }

@@ -903,11 +903,12 @@
     },
     {
       "id": "code-branch-impact",
-      "publicBehavior": "Review directly affected outputs and select downstream datasets with intermediates. Compare both sides of an isolated build, follow directed connections, inspect code, columns, checks and pinned inputs, and track each reviewer's file decisions. Compare dataset versions and branch results by a shared column.",
+      "publicBehavior": "Review directly affected outputs and select downstream datasets with intermediates. Compare both sides of an isolated build, follow directed connections, inspect code, columns, checks and pinned inputs, and track each reviewer's file decisions. Compare dataset versions and branch results by a shared column. Find graph nodes, inspect the selected input version and switch between automatic, horizontal and vertical arrangements. Review changed columns alongside the transform diff.",
       "sourceIds": [
         "codeRepositoryImpact",
         "branching",
-        "dataset-preview"
+        "dataset-preview",
+        "lineage-navigation"
       ],
       "status": "partial",
       "implementationEvidence": [
@@ -925,7 +926,8 @@
         "apps/foundry/src/features/code/components/ResultDetails.tsx",
         "apps/foundry/src/features/code/components/BuildPreview.tsx",
         "libs/foundry_lite/application/services/code_build_comparison.py",
-        "apps/foundry/src/features/code/components/RowComparison.tsx"
+        "apps/foundry/src/features/code/components/RowComparison.tsx",
+        "apps/foundry/src/features/code/components/ReviewGraphTools.tsx"
       ],
       "proofTests": [
         "tests/integration/test_code_branch_builds.py",
@@ -939,7 +941,8 @@
         "The base is the branch point, not a moving target. SQL snapshot builds support up to 30 files with one fallback to pinned main inputs. Artifacts remain private to the build instead of creating public dataset branches.",
         "A removed graph node represents a replaced output reference. File deletion, trash, markings diffs, external repositories and inaccessible placeholders are incomplete.",
         "The graph compares declared inputs and outputs. It does not infer column lineage or verify production equivalence.",
-        "Keyed comparison in review is a Foundry-lite extension to Dataset Preview comparison. It requires one non-null unique key and complete versions of at most 1,000 rows each. Inputs compare the build pin with the latest authorized version, not two arbitrary historical versions."
+        "Keyed comparison in review is a Foundry-lite extension to Dataset Preview comparison. It requires one non-null unique key and complete versions of at most 1,000 rows each. Inputs compare the build pin with the latest authorized version, not two arbitrary historical versions.",
+        "Find and layout use the public Data Lineage tools as a reference for pipeline review. Find searches visible names, SQL filenames and the column names returned in the current authorized build. External inputs have no transform code. The orientation breakpoint and phone layout are local choices."
       ]
     },
     {

@@ -227,6 +227,16 @@ Object Explorer의 **SQL로 분석**은 위쪽에 탐색을 유지하고 아래�
 
 최근 방문 20건은 같은 브라우저 안에서만 제공한다. 객체 키와 자유 검색어는 남기지 않는다. 권한이 사라진 객체는 목록에서 숨기지만 최대 100건에 포함한다. 추천 순서는 지원하는 최근 경로와 파일 목록에 기반한다. 관리자가 앱을 홍보하는 기능과 기기 간 최근 기록 공유는 지원하지 않는다. 검증 경로는 `tests/integration/test_workspace_navigation.py`, `tests/contracts/test_workspace_navigation_postgres_contract.py`와 `tests/e2e-foundry/navigation-shortcuts-flow.spec.ts`를 참조한다.
 
+### Code Repositories에서 그래프 탐색과 입력 버전 확인 (partial)
+
+[공식 저장소 탐색](https://www.palantir.com/docs/foundry/code-repositories/navigation)에서 코드와 브랜치 목록은 별도 탭이다. 편집기에서 파일을 저장한 직후 목록으로 이동하면 늦게 처리된 파일 열기가 다시 편집기로 돌아갈 수 있었다. 이제 주소가 가리키는 파일은 주소를 다시 쓰지 않고 선택한다. `tests/e2e-foundry/code-review-flow.spec.ts`에서 한 번의 저장이 같은 파일 주소를 두 번 기록하지 않는지, 다른 브랜치로 이동한 뒤에도 각자의 미저장 내용과 태그가 유지되는지 확인한다.
+
+[변경 영향 분석](https://www.palantir.com/docs/foundry/code-repositories/analyze-impact)의 검토 그래프와 [Data Lineage 탐색](https://www.palantir.com/docs/foundry/data-lineage/navigation)의 찾기 및 배치 도구를 참고했다. 검토 화면의 돋보기에서 데이터셋, SQL 파일 또는 열 이름을 입력하면 현재 그래프 안에서 찾는다. 선택한 결과를 화면 중앙에 맞추고, 입력을 고르면 해당 빌드가 읽은 버전과 행 수, 열 목록을 보여 준다. 출력으로 돌아가면 그 파일의 변경 내역을 연다. 코드 위에는 같은 빌드에서 추가하거나 제거한 열과 형식이 바뀐 열을 5개까지 표시한다. 개수를 누르면 전체 열 비교로 이동한다. 버전이 없는 입력은 최신 버전으로 대체하지 않는다.
+
+기존에 권한 확인을 거친 빌드 응답 안에서만 검색한다. 아직 빌드하지 않은 출력의 열이나 다른 커밋의 열은 검색 대상에 넣지 않는다. 그래프 너비에 따라 자동으로 방향을 바꾸거나 사용자가 직접 선택할 수 있다. 좁은 화면의 세로 배치와 입력 요약은 이 제품에서 정한 동작이다. 열 이름 검색으로 열 사이의 계보를 추론하지 않는다.
+
+`tests/e2e-foundry/code-build-flow.spec.ts`에서 두 방향의 그래프 배치, 연결 추가와 제거, 입력 버전 링크, 열 검색과 화면 크기 전환을 검증한다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

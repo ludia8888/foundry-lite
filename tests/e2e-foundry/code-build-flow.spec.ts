@@ -1,4 +1,6 @@
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { pipelineGraph } from "../../apps/foundry/src/features/code/pipeline-graph";
 import { expect, test, type Page } from "@playwright/test";
 
 const api =
@@ -163,6 +165,227 @@ test("pinned full outputs, pipeline navigation and each reviewer's own decision"
   await page.getByTitle("빌드 새로고침").click();
   await expect(button(page, "clean.orders · 변경 · 미검토")).toBeVisible();
   expect(await source()).toEqual(original);
+});
+
+type ReviewFile = Parameters<typeof pipelineGraph>[0][number];
+
+test("before and after graphs preserve every directed connection and keep all cards separate", () => {
+  function node(
+    datasetRef: string,
+    inputs: string[],
+    baseDatasetRef: string | null = datasetRef,
+    baseInputs = inputs,
+  ): ReviewFile {
+    return {
+      apiName: "file_" + datasetRef,
+      datasetRef,
+      inputs,
+      baseDatasetRef,
+      baseInputs,
+      isDirect: true,
+      isStale: false,
+      mode: "snapshot",
+      revision: "review",
+      checks: [],
+    };
+  }
+  function inspect(files: ReviewFile[], vertical: boolean) {
+    const graph = pipelineGraph(files, vertical);
+    const endpoints = new Set(graph.vertices.map((v) => v.ref));
+    const relations = (base: boolean) =>
+      new Set(
+        files.flatMap((n) =>
+          (base ? n.baseInputs : n.inputs).map((source) =>
+            JSON.stringify([source, base ? n.baseDatasetRef : n.datasetRef]),
+          ),
+        ),
+      );
+    const before = relations(true),
+      after = relations(false);
+    const remaining = new Set([...before, ...after]);
+    for (const { source, target, change } of graph.links) {
+      const key = JSON.stringify([source, target]);
+      assert(remaining.delete(key));
+      assert(endpoints.has(source) && endpoints.has(target));
+      assert.equal(
+        change,
+        before.has(key) ? (after.has(key) ? "same" : "removed") : "added",
+      );
+    }
+    assert.equal(remaining.size, 0);
+    const { vertices } = graph;
+    assert.equal(vertices.length, endpoints.size);
+    for (const [i, a] of vertices.entries()) {
+      for (const b of vertices.slice(i + 1)) {
+        assert(
+          Math.abs(a.position.x - b.position.x) >= 206 ||
+            Math.abs(a.position.y - b.position.y) >= 56,
+        );
+      }
+    }
+    return vertices;
+  }
+  for (let length = 1; length <= 30; length++) {
+    for (const vertical of [true, false]) {
+      const chain = Array.from({ length }, (_, i) =>
+        node("out" + i, [i ? "out" + (i - 1) : "input"]),
+      );
+      const axis = vertical ? "y" : "x";
+      const ordered = inspect(chain, vertical).map((v) => v.position[axis]);
+      for (let i = 1; i < ordered.length; i++)
+        assert(ordered[i] > ordered[i - 1]);
+      inspect(
+        chain.map((f, i) =>
+          i % 3 === 0 ? node(f.datasetRef, ["sales", "orders"], null, []) : f,
+        ),
+        vertical,
+      );
+      inspect(
+        chain.map((f, i) =>
+          node(f.datasetRef, f.inputs, "previous" + i, ["old" + (i % 3)]),
+        ),
+        vertical,
+      );
+      inspect(
+        chain.map((f) => node(f.datasetRef, ["common"], f.datasetRef, ["old"])),
+        vertical,
+      );
+      // The two acyclic snapshots can form a cycle when drawn together.
+      inspect(
+        chain.map((f, i) =>
+          node(
+            f.datasetRef,
+            f.inputs,
+            f.datasetRef,
+            i === length - 1 ? ["input"] : ["out" + (i + 1)],
+          ),
+        ),
+        vertical,
+      );
+    }
+  }
+});
+
+async function expectGraphAxis(page: Page, axis: "vertical" | "horizontal") {
+  const graph = page.getByRole("region", { name: "데이터 흐름" });
+  await expect
+    .poll(async () => {
+      const pane = await graph.locator(".react-flow").boundingBox();
+      if (!pane) return false;
+      const nodes = await Promise.all(
+        [
+          "raw.erp_orders · 유지",
+          "clean.orders · 변경 · 미검토",
+          "reports.review_totals · 추가 · 미검토",
+        ].map((name) => button(page, name).boundingBox()),
+      );
+      if (
+        nodes.some(
+          (n) =>
+            !n ||
+            n.width < 1 ||
+            n.x < pane.x - 1 ||
+            n.y < pane.y - 1 ||
+            n.x + n.width > pane.x + pane.width + 1 ||
+            n.y + n.height > pane.y + pane.height + 1,
+        )
+      )
+        return false;
+      const [input, changed, output] = nodes;
+      if (!input || !changed || !output) return false;
+      return axis === "vertical"
+        ? input.y + input.height < changed.y &&
+            changed.y + changed.height < output.y
+        : input.x + input.width < changed.x &&
+            changed.x + changed.width < output.x;
+    })
+    .toBe(true);
+}
+
+test("review graph fits narrow screens and finds only columns from the pinned build", async ({
+  page,
+}) => {
+  const { path } = await proposal(page);
+  await button(page, "Pipeline review").click();
+  const find = button(page, "그래프에서 찾기");
+  const filter = page.getByRole("searchbox", {
+    name: "데이터셋, 파일 또는 열",
+  });
+  await find.click();
+  await filter.fill("order_value_band");
+  await expect(page.getByText("일치하는 데이터셋이 없습니다.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const receipt = await build(page);
+  const result = await page.request.get(
+    api + path + "/builds/" + receipt.resourceId,
+    { headers },
+  );
+  expect(result.ok()).toBeTruthy();
+  const input = (await result.json()).inputs["raw.erp_orders"];
+  await expect(button(page, "clean_orders.sql")).toBeVisible();
+  const schema = page.getByRole("region", { name: "코드와 함께 보는 열 변경" });
+  await expect(schema).toContainText("order_value_band");
+  await button(page, "열 변경 1개").click();
+  await expect(page.getByRole("table", { name: "열 변경 내역" })).toContainText(
+    "order_value_band",
+  );
+  await button(page, "코드").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectGraphAxis(page, "vertical");
+  const tab = button(page, "코드");
+  await expect
+    .poll(async () => {
+      const box = await tab.boundingBox();
+      return Boolean(box && box.x >= 48 && box.x + box.width <= 390);
+    })
+    .toBe(true);
+  const zoomed = button(page, "clean.orders · 변경 · 미검토");
+  const initialWidth = (await zoomed.boundingBox())!.width;
+  await button(page, "그래프 확대").click();
+  await expect
+    .poll(async () => (await zoomed.boundingBox())!.width)
+    .toBeGreaterThan(initialWidth);
+  await button(page, "그래프 축소").click();
+  await expectGraphAxis(page, "vertical");
+  await button(page, "raw.erp_orders · 유지").click();
+  const summary = page.getByRole("region", { name: "고정 입력 정보" });
+  await expect(summary).toContainText("amount");
+  await expect(summary).not.toContainText("order_value_band");
+  await expect(
+    summary.getByRole("link", { name: "이 버전 열기" }),
+  ).toHaveAttribute(
+    "href",
+    "/datasets?" +
+      new URLSearchParams({ ref: "raw.erp_orders", version: input.versionId }),
+  );
+  await expect(button(page, "clean_orders.sql")).toHaveCount(0);
+  await find.click();
+  await filter.fill("ORDER_VALUE_BAND");
+  const dialog = page.getByRole("dialog", { name: "그래프에서 찾기" });
+  await expect(dialog.getByRole("button")).toHaveCount(2);
+  await expect(dialog).not.toContainText("raw.erp_orders");
+  await dialog.getByRole("button", { name: /reports\.review_totals/ }).click();
+  await expect(summary).toHaveCount(0);
+  await expect(button(page, "review_totals.sql")).toBeVisible();
+  await find.click();
+  await filter.fill("clean_orders.sql");
+  await filter.press("Enter");
+  await expect(button(page, "clean_orders.sql")).toBeVisible();
+  await button(page, "전체 흐름 맞추기").click();
+  await expectGraphAxis(page, "vertical");
+  await button(page, "범례 표시").click();
+  await expect(page.getByLabel("그래프 범례")).toHaveCount(0);
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await expectGraphAxis(page, "horizontal");
+  await button(page, "그래프 배치").click();
+  await button(page, "위에서 아래").click();
+  await expectGraphAxis(page, "vertical");
+  await button(page, "범례 표시").click();
+  await expect(page.getByLabel("그래프 범례")).toBeVisible();
+  await expect(button(page, "clean.orders · 변경 · 미검토")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });
 
 test("failed full builds retain evidence without serving partial results and can be retried", async ({
