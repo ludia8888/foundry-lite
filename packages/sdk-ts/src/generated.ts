@@ -518,6 +518,13 @@ export type OntologyRollbackResult = OntologyApplyResult & {
   rolledBackFromVersionNumber: number;
   rolledBackToVersionNumber: number;
 };
+export type OntologyUsageDay = {
+  day: string; actionRuns: number; indexRuns: number; distinctActors: number;
+};
+export type WorkshopReference = {
+  displayName: string; sourceRef: string; path: string;
+  publishedVersion: number; widgetCount: number; actionWidgetCount: number;
+};
 export type OntologyResourceUsageOptions = { windowDays?: number };
 export type OntologyResourceUsageResult = {
   resourceType: string;
@@ -527,6 +534,7 @@ export type OntologyResourceUsageResult = {
   actionRuns: Record<string, unknown>;
   indexRuns: Record<string, unknown>;
   auditEvents: Record<string, unknown>;
+  daily?: OntologyUsageDay[];
   notes: string[];
 };
 export type OntologyResourceDependentsResult = {
@@ -545,6 +553,7 @@ export type OntologyResourceDependentsResult = {
   writebacks: Array<Record<string, unknown>>;
   sideEffectTopics: string[];
   osdkApplications: Array<Record<string, unknown>>;
+  workshopModules?: WorkshopReference[];
   notes: string[];
 };
 export type OntologyProposalSubmitRequest = {

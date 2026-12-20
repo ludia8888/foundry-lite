@@ -10,7 +10,7 @@ service stays a thin query orchestrator and payload shapes stay testable.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal, TypedDict
 
 from foundry_lite.application.ports import (
@@ -21,6 +21,7 @@ from foundry_lite.application.ports import (
 )
 from foundry_lite.application.ports.runtime_repository import RuntimeRow
 from foundry_lite.application.services.observability_time import parse_optional_time
+from foundry_lite.application.services.workshop_usage import WorkshopReference
 
 OntologyResourceType = Literal["object_type", "action_type", "link_type"]
 
@@ -57,6 +58,33 @@ class ResourceAuditUsage(TypedDict):
     lastEventAt: str | None
 
 
+class UsageDay(TypedDict):
+    day: str
+    actionRuns: int
+    indexRuns: int
+    distinctActors: int
+
+
+def usage_days(
+    since: str,
+    window_days: int,
+    actions: ActionRunUsageRow,
+    indexes: IndexRunUsageRow | None = None,
+) -> list[UsageDay]:
+    """A rolling window spans a partial first and last calendar date in the server timezone."""
+    first = datetime.fromisoformat(since).date()
+    return [
+        UsageDay(
+            day=key,
+            actionRuns=actions["daily_runs"].get(key, 0),
+            distinctActors=actions["daily_actors"].get(key, 0),
+            indexRuns=indexes["daily_runs"].get(key, 0) if indexes else 0,
+        )
+        for offset in range(window_days + 1)
+        for key in [(first + timedelta(days=offset)).isoformat()]
+    ]
+
+
 class OntologyResourceUsageResult(TypedDict):
     """Public usage read model for one active ontology resource."""
 
@@ -67,6 +95,7 @@ class OntologyResourceUsageResult(TypedDict):
     actionRuns: ResourceActionRunUsage
     indexRuns: ResourceIndexRunUsage
     auditEvents: ResourceAuditUsage
+    daily: list[UsageDay]
     notes: list[str]
 
 
@@ -119,6 +148,7 @@ class OntologyResourceDependentsResult(TypedDict):
     writebacks: list[Mapping[str, object]]
     sideEffectTopics: list[str]
     osdkApplications: list[DependentOsdkApplication]
+    workshopModules: list[WorkshopReference]
     notes: list[str]
 
 
@@ -210,6 +240,7 @@ def base_dependents_result(resource_type: OntologyResourceType, api_name: str) -
         "writebacks": [],
         "sideEffectTopics": [],
         "osdkApplications": [],
+        "workshopModules": [],
         "notes": [],
     }
 

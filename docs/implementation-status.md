@@ -263,6 +263,16 @@ Object Explorer의 **SQL로 분석**은 위쪽에 탐색을 유지하고 아래�
 
 `tests/e2e-foundry/pipeline-ontology-flow.spec.ts`에서 검증 무효화, 저장 결과 재조회, 중복 이름, 동시 수정, 권한 거부와 재시도, 좁은 화면 및 Ontology Manager 연결을 확인한다. 서버 시험은 `tests/unit/test_ontology_branches.py`와 `tests/contracts/test_ontology_branch_repository_contract.py`를 참조한다.
 
+### Ontology Manager에서 실행 추이와 연결된 Workshop 앱 확인 (partial)
+
+[객체 사용량](https://www.palantir.com/docs/foundry/ontology-manager/view-usage) 공개 화면에서 왼쪽의 일별 그래프 두 개와 오른쪽 기간 요약, 앱별 영향 확인 흐름을 비교했다. [Workshop 개요](https://www.palantir.com/docs/foundry/workshop/overview)와 [객체 탐색](https://www.palantir.com/docs/foundry/ontology-manager/navigation)을 참고했다. 객체 타입의 사용량 탭은 기본 30일이며 7일과 90일도 선택할 수 있다. 막대를 누르거나 방향키로 날짜를 옮기면 두 그래프가 같은 날짜를 가리킨다.
+
+현재 저장된 액션 실행과 색인 작업을 실패까지 포함해 집계한다. 실행자는 같은 계정을 하루 기준과 전체 기간 기준으로 각각 한 번만 센다. 조회 시점에서 거슬러 올라가므로 서버 날짜 기준 첫날과 마지막 날은 일부만 포함한다. 기간 요약에는 기존 감사 이벤트 합계도 표시한다. 넓은 화면에서 개요를 내려도 왼쪽 메뉴를 고정한다. 개요 탭 하단에는 현재 정의의 데이터셋 링크와 활성 객체의 최근 30일 그래프를 나란히 보여 준다. 데이터셋을 누르면 최신 미리보기가 열린다. 원본의 객체 읽기·쓰기, 사용자별·앱별 이용 기록, 날짜 직접 지정과 관리자 설정은 지원하지 않는다.
+
+아래 목록은 사용 기간과 관계없이 현재 사용자가 읽을 수 있는 프로젝트의 게시 버전에서 객체를 직접 참조하는 위젯을 찾는다. 이름 또는 앱 식별자로 검색하고 작업 버튼이나 입력 폼을 포함한 앱만 볼 수 있다. 클릭하면 새 탭에서 접근 권한을 다시 확인하고 당시 게시된 버전을 연다. 다른 테넌트, 작업 초안, 휴지통, 게시가 해제된 앱, 버전 기록이 없는 앱과 간접 참조는 제외한다. 범위가 제한된 클라이언트에는 앱 목록을 제공하지 않는다. 조회는 업무 내용을 바꾸지 않으며 기존 액션의 권한, 버전, 중복 요청 방지와 감사 절차를 그대로 사용한다.
+
+`tests/e2e-foundry/ontology-usage-flow.spec.ts`에서 파이프라인 저장·재조회, 입력과 연결된 활성 객체 및 게시 앱 열기, 원본 표 조회, 선택한 주문 한 건의 메모 저장과 실행 횟수 증가, 좁은 화면, 권한 변경과 재시도를 확인한다. `tests/unit/test_ontology_insights.py`, `tests/integration/test_workshop_versions.py`와 액션·색인·Workshop 저장소 계약 시험이 집계와 공개 범위를 검증한다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

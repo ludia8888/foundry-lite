@@ -80,6 +80,7 @@ class IndexRunUsageRow(TypedDict):
     """
 
     status_counts: dict[str, int]
+    daily_runs: dict[str, int]
     total_runs: int
     last_run_at: str | None
     last_succeeded_at: str | None

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Sequence
 from typing import Protocol, TypedDict
 
 from foundry_lite.application.ports.transaction_context import TransactionContext
@@ -33,7 +34,18 @@ class WorkshopVersion(WorkshopSummary):
     definition: dict[str, object]
 
 
+class WorkshopPublication(TypedDict):
+    source_ref: str
+    display_name: str
+    version: int
+    definition: dict[str, object]
+
+
 class WorkshopRepository(Protocol):
+    def published_modules(
+        self, *, transaction: TransactionContext, tenant_id: str, project_ids: Sequence[str]
+    ) -> Iterator[WorkshopPublication]: ...
+
     def get_module(
         self, *, transaction: TransactionContext, tenant_id: str, resource_id: str
     ) -> WorkshopModule | None: ...

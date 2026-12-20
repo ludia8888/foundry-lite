@@ -252,9 +252,17 @@ class SqlAlchemyActionRepository:
                 func.max(db.action_runs.c.created_at),
             ).where(and_(*conditions))
         ).one()
+        day = func.substr(db.action_runs.c.created_at, 1, 10)
+        daily = transaction.execute(
+            select(day, func.count(), func.count(func.distinct(db.action_runs.c.actor_user_id)))
+            .where(and_(*conditions))
+            .group_by(day)
+        ).all()
         status_counts = {str(status): int(count) for status, count in status_rows}
         return {
             "status_counts": status_counts,
+            "daily_runs": {str(row[0]): int(row[1]) for row in daily},
+            "daily_actors": {str(row[0]): int(row[2]) for row in daily},
             "total_runs": sum(status_counts.values()),
             "distinct_actor_count": int(actor_count or 0),
             "last_run_at": cast(str | None, last_run_at),

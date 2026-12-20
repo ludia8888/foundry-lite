@@ -2,18 +2,55 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Sequence
 from typing import Any, cast
 
 from sqlalchemy import select, update
 from sqlalchemy.engine import Engine
 
-from foundry_lite.application.ports.workshop_repository import WorkshopModule, WorkshopSummary, WorkshopVersion
+from foundry_lite.application.ports.workshop_repository import (
+    WorkshopModule,
+    WorkshopPublication,
+    WorkshopSummary,
+    WorkshopVersion,
+)
 from foundry_lite.infrastructure import schema as db
 
 
 class SqlAlchemyWorkshopRepository:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
+
+    def published_modules(
+        self, *, transaction: Any, tenant_id: str, project_ids: Sequence[str]
+    ) -> Iterator[WorkshopPublication]:
+        """Read only the published revision in a currently visible project."""
+        if not project_ids:
+            return
+        r, m, v = db.resources, db.workshop_modules, db.workshop_versions
+        query = (
+            select(r.c.source_ref, r.c.display_name, v.c.version, v.c.definition)
+            .select_from(
+                r.join(m, (m.c.tenant_id == r.c.tenant_id) & (m.c.resource_id == r.c.id)).join(
+                    v,
+                    (v.c.tenant_id == m.c.tenant_id)
+                    & (v.c.resource_id == m.c.resource_id)
+                    & (v.c.version == m.c.published_version),
+                )
+            )
+            .where(
+                r.c.tenant_id == tenant_id,
+                r.c.project_id.in_(project_ids),
+                r.c.status == "active",
+                r.c.resource_type == "workshop_app",
+                r.c.source_surface == "workshop",
+                r.c["metadata"]["kind"].as_string() == "foundry-lite.workshop.app-definition",
+            )
+            .order_by(r.c.display_name, r.c.id)
+            .execution_options(yield_per=16)
+        )
+        for row in transaction.execute(query).mappings():
+            yield cast(WorkshopPublication, dict(row))
 
     def get_module(self, *, transaction: Any, tenant_id: str, resource_id: str) -> WorkshopModule | None:
         table = db.workshop_modules

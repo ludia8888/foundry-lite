@@ -69,9 +69,9 @@ function recordCount(value: unknown): string {
   }
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    if (typeof record.count === "number") return String(record.count);
-    if (typeof record.total === "number") return String(record.total);
-    return `${Object.keys(record).length}개 항목`;
+    for (const count of [record.totalRuns, record.totalEvents, record.count, record.total]) {
+      if (typeof count === "number") return String(count);
+    }
   }
   return "—";
 }

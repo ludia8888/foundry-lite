@@ -74,7 +74,7 @@ export function ObjectTypeSectionNav({
   onBack,
 }: ObjectTypeSectionNavProps) {
   return (
-    <aside className="w-[200px] shrink-0 overflow-hidden rounded border bg-card max-md:flex max-md:w-full max-md:items-center max-md:justify-between max-md:gap-3 max-md:pr-2">
+    <aside className="w-[200px] shrink-0 overflow-hidden rounded border bg-card md:sticky md:top-0 md:max-h-[calc(100dvh-11rem)] md:overflow-y-auto max-md:flex max-md:w-full max-md:items-center max-md:justify-between max-md:gap-3 max-md:pr-2">
       <button
         type="button"
         onClick={onBack}

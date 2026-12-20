@@ -363,6 +363,16 @@
       "id": "workshopXYChart",
       "url": "https://www.palantir.com/docs/foundry/workshop-widgets/xy-chart",
       "contract": "Configure categorical and numerical axes, bar orientation, series segmentation and legends. Use a chart layer backed by an object set as a filter for other widgets. Display values in stacked, percentage or grouped bars."
+    },
+    {
+      "id": "ontologyUsage",
+      "url": "https://www.palantir.com/docs/foundry/ontology-manager/view-usage",
+      "contract": "Review reads, writes, active users and application usage over the last 30 days from an object type."
+    },
+    {
+      "id": "workshopOverview",
+      "url": "https://www.palantir.com/docs/foundry/workshop/overview",
+      "contract": "Build interactive applications around objects and Actions in Workshop."
     }
   ],
   "capabilities": [
@@ -2252,6 +2262,50 @@
         "One layer per chart. The component uses the authorized Workshop page sample and binds to explicit compatible widget IDs on that page. No general Object Set filter variable, server-wide chart aggregation, custom functions, scenario comparison, time bucketing or logarithmic scales.",
         "Values of each sign stack separately. For percentages this implementation uses the sum of absolute segment values in a category. Selection uses union within a chart and intersection across charts. Search may hide selected buckets until cleared. These are local semantics.",
         "Legend positions are top, bottom, right (below on phones), and hidden. Unmount clears ephemeral filters. Public chart and editor screenshots guide layout, without claiming exact visuals or private implementation."
+      ]
+    },
+    {
+      "id": "ontology-object-usage",
+      "status": "partial",
+      "sourceIds": [
+        "ontologyUsage",
+        "ontologyManagerNavigation",
+        "workshopOverview",
+        "workshopVersions"
+      ],
+      "publicBehavior": "Navigate from an object type to Usage. Inspect changes in activity and active users by date, and identify applications that may be affected by changes to the object type.",
+      "implementationEvidence": [
+        "libs/foundry_lite/application/services/ontology_insights_service.py",
+        "libs/foundry_lite/application/services/ontology_insights.py",
+        "libs/foundry_lite/application/services/workshop_usage.py",
+        "libs/foundry_lite/application/services/workshop_bindings.py",
+        "libs/foundry_lite/application/ports/action_repository.py",
+        "libs/foundry_lite/application/ports/object_index_repository.py",
+        "libs/foundry_lite/application/ports/workshop_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/action_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/object_index_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/workshop_repository.py",
+        "scripts/sdk_generator/typescript.py",
+        "packages/sdk-ts/src/generated.ts",
+        "apps/foundry/src/features/ontology/components/ObjectUsage.tsx",
+        "apps/foundry/src/features/ontology/components/ObjectOverviewActivity.tsx",
+        "apps/foundry/src/features/ontology/components/ObjectTypeSectionNav.tsx",
+        "apps/foundry/src/features/ontology/components/ObjectTypeView.tsx",
+        "apps/foundry/src/features/ontology/components/ResourceDetailPanel.tsx",
+        "apps/api/foundry_lite_api/routers/ontology.py"
+      ],
+      "proofTests": [
+        "tests/unit/test_ontology_insights.py",
+        "tests/integration/test_workshop_versions.py",
+        "tests/contracts/test_action_repository_contract.py",
+        "tests/contracts/test_object_index_repository_contract.py",
+        "tests/contracts/test_workshop_repository_contract.py",
+        "tests/e2e-foundry/ontology-usage-flow.spec.ts"
+      ],
+      "gaps": [
+        "The charts show action and index runs including failures, and distinct action principals. Reads, writes, user identities, per-app activity, link-type usage and administrative metrics settings are not implemented here.",
+        "The 7, 30 and 90 day rolling windows include partial first and last server dates. The overview summarizes the last 30 days. Date ranges and per-application metric selectors are not available.",
+        "The application list shows direct objectApiName widget bindings in current published Workshop revisions accessible to the interactive user. It excludes drafts, legacy unversioned modules and indirect or cross-application dependencies. A link opens the then-current published revision under fresh access checks."
       ]
     }
   ]

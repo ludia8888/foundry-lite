@@ -15,7 +15,9 @@ import type {
   FoundryLiteOntologyBranchState,
   FoundryLiteOntologyObjectView,
 } from "@foundry-lite/sdk/react";
-import { useFoundryLiteProvidedOntologyResourceInsights } from "@foundry-lite/sdk/react";
+import { useSearchParams } from "react-router";
+import { ObjectUsage } from "./ObjectUsage";
+import { ObjectOverviewActivity } from "./ObjectOverviewActivity";
 import { AlertTriangle, PlusCircle, Puzzle } from "lucide-react";
 import type { DiscoveryModel } from "../lib/use-discovery";
 import { FavoriteButton, ObjectGroups } from "./DiscoveryPins";
@@ -87,9 +89,19 @@ export function ObjectTypeView({
   onOntologyChanged,
   onBack,
 }: ObjectTypeViewProps) {
-  const [section, setSection] = useState<ObjectTypeSection>(
+  const [params, setParams] = useSearchParams();
+  const [currentSection, chooseSection] = useState<ObjectTypeSection>(
     initialProperty ? "properties" : "overview",
   );
+  const section = params.get("tab") === "usage" ? "usage" : currentSection;
+  const setSection = (next: ObjectTypeSection) => {
+    if (next !== "usage") chooseSection(next);
+    if ((next === "usage") === (params.get("tab") === "usage")) return;
+    const query = new URLSearchParams(params);
+    if (next === "usage") query.set("tab", "usage");
+    else query.delete("tab");
+    setParams(query);
+  };
   const [selectedProperty, setSelectedProperty] = useState<string | null>(
     initialProperty ?? null,
   );
@@ -243,6 +255,15 @@ export function ObjectTypeView({
           />
         ) : null}
 
+        {section === "overview" ? (
+          <ObjectOverviewActivity
+            apiName={apiName}
+            sources={datasources}
+            onSources={() => setSection("datasources")}
+            onUsage={() => setSection("usage")}
+          />
+        ) : null}
+
         {section === "properties" ? (
           <div className="flex items-start gap-3 max-lg:flex-col-reverse max-lg:items-stretch">
             <div className="min-w-0 flex-1 rounded border bg-card max-lg:flex-none">
@@ -385,7 +406,7 @@ export function ObjectTypeView({
           />
         ) : null}
 
-        {section === "usage" ? <UsageSection apiName={apiName} /> : null}
+        {section === "usage" ? <ObjectUsage key={apiName} apiName={apiName} /> : null}
 
         {section === "advanced" ? (
           <AdvancedSection
@@ -480,43 +501,6 @@ function InterfacesSection({
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-function UsageSection({ apiName }: { apiName: string }) {
-  const insights = useFoundryLiteProvidedOntologyResourceInsights(
-    "object_type",
-    apiName,
-    { windowDays: 30 },
-  );
-  return (
-    <div className="rounded border bg-card p-4">
-      <div className="section-label mb-2">사용량 (최근 30일)</div>
-      {insights.isLoading ? (
-        <p className="text-xs text-muted-foreground">로딩 중…</p>
-      ) : (
-        <div className="grid grid-cols-3 gap-3 text-center">
-          <UsageStat label="액션 실행" value={insights.usage?.actionRuns} />
-          <UsageStat label="인덱스 실행" value={insights.usage?.indexRuns} />
-          <UsageStat label="감사 이벤트" value={insights.usage?.auditEvents} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function UsageStat({ label, value }: { label: string; value: unknown }) {
-  const display =
-    typeof value === "number"
-      ? String(value)
-      : value && typeof value === "object" && "count" in value
-        ? String((value as { count: unknown }).count)
-        : "—";
-  return (
-    <div className="rounded border bg-muted/20 p-3">
-      <div className="font-mono text-lg font-semibold">{display}</div>
-      <div className="text-[11px] text-muted-foreground">{label}</div>
     </div>
   );
 }

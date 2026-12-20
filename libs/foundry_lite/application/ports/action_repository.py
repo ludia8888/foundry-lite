@@ -39,6 +39,8 @@ class ActionRunUsageRow(TypedDict):
     """
 
     status_counts: dict[str, int]
+    daily_runs: dict[str, int]
+    daily_actors: dict[str, int]
     total_runs: int
     distinct_actor_count: int
     last_run_at: str | None

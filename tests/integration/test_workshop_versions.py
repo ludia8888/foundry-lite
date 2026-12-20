@@ -18,6 +18,8 @@ from foundry_lite_api.main import app
 from sqlalchemy import select
 from sqlalchemy.engine import Connection
 
+from tests.conftest import prepare_indexed_demo
+
 REF = "orders"
 BASE = f"/api/workshop/modules/{REF}"
 SAVE = BASE + "/versions"
@@ -488,3 +490,49 @@ def test_invalid_inline_action_table_never_replaces_a_published_screen(api: Test
     write(api, REGISTER, "bad-table", proposal, status=400)
     assert api.get(BASE + "?published=true").json()["publishedVersion"] == 1
     assert api.get(BASE).json()["revision"] == 1
+
+
+def test_usage_only_links_readable_published_workshop_versions(api: TestClient, foundry: FoundryLite) -> None:
+    prepare_indexed_demo(foundry)
+    pid, grant = project(api)
+    lookup = "/api/ontology/resources/object_type/Order/dependents"
+
+    def linked(headers: dict | None = None) -> list[dict]:
+        response = api.get(lookup, headers=headers or {})
+        assert response.status_code == 200, response.text
+        assert MARKER not in response.text and NOTE not in response.text
+        return response.json()["workshopModules"]
+
+    draft = save()
+    _orders_ui(draft)
+    write(api, SAVE, "draft", {**draft, "projectId": pid})
+    assert linked() == []
+    publish = publication(1, "Public app")
+    _orders_ui(publish)
+    rid = write(api, REGISTER, "publish", publish)["resource"]["rid"]
+    write(api, SAVE, "private", save(2))
+    expected = [
+        {
+            "sourceRef": REF,
+            "displayName": "Public app",
+            "publishedVersion": 2,
+            "path": "/workshop/orders?view=published",
+            "widgetCount": 2,
+            "actionWidgetCount": 1,
+        }
+    ]
+    assert linked() == expected
+    assert linked(OTHER) == []
+    write(api, grant, "read", {"role": "viewer"}, method="PUT")
+    assert linked(OTHER) == expected
+    scoped = RequestContext(actor_user_id="anna", roles=("data_engineer",), application_id="tool")
+    assert not foundry.ontology.resource_dependents("object_type", "Order", ctx=scoped)["workshopModules"]
+    write(api, grant, "revoke", method="DELETE")
+    assert linked(OTHER) == []
+    path = f"/api/resources/{rid}"
+    write(api, path + "/trash", "trash")
+    assert linked() == []
+    write(api, path + "/restore", "restore")
+    assert linked() == expected
+    write(api, REGISTER, "remove", publication(3))
+    assert linked() == []

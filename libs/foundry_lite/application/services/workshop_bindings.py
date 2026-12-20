@@ -36,7 +36,7 @@ def _sections(layout: Row) -> Iterator[tuple[int, Row]]:
                 yield -1, section
 
 
-def _widgets(layout: Row) -> Iterator[tuple[int, Row]]:
+def layout_widgets(layout: Row) -> Iterator[tuple[int, Row]]:
     for index, section in _sections(layout):
         for widget in _items(section.get("widgets")):
             yield index, widget
@@ -218,7 +218,7 @@ def _check_header_options(options: object) -> None:
 def require_bindings(layout: Row, *, is_publication: bool) -> None:
     """Allow a draft to reference a temporarily missing widget, but never publish such a reference."""
     _check_module_header(layout)
-    widgets = list(_widgets(layout))
+    widgets = list(layout_widgets(layout))
     tables = _index_tables(widgets)
     if not is_publication:
         return
