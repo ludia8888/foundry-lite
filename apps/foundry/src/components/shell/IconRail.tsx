@@ -1,5 +1,10 @@
-import { openApplications, usePinnedApps } from "./application-pins";
-import { Grid3x3, Home, Menu, Search } from "lucide-react";
+import { RecentMenu } from "./RecentMenu";
+import {
+  openApplications,
+  usePinnedApps,
+  manageFavorites,
+} from "./application-pins";
+import { Grid3x3, Home, Menu, Search, Star, FolderClosed } from "lucide-react";
 import { NavLink, useLocation } from "react-router";
 
 import {
@@ -47,7 +52,9 @@ export function IconRail({ onToggleSidebar, onOpenSearch }: IconRailProps) {
   const { pins, isPinned } = usePinnedApps();
   const pinnedScreens = [
     ...pins,
-    ...SCREENS.filter((s) => s.isPinnedToRail && !isPinned(s.id)),
+    ...SCREENS.filter(
+      (s) => s.isPinnedToRail && !isPinned(s.id) && s.id !== "projects",
+    ),
   ];
 
   return (
@@ -72,9 +79,25 @@ export function IconRail({ onToggleSidebar, onOpenSearch }: IconRailProps) {
           <Search className="size-4" />
         </RailButton>
       </button>
+      <div className="my-1 h-px w-7 bg-sidebar-border" />
+      <RecentMenu />
+      <NavLink to="/projects" aria-label="파일 탐색">
+        <RailButton label="Files" isActive={pathname === "/projects"}>
+          <FolderClosed className="size-4" />
+        </RailButton>
+      </NavLink>
       <button type="button" aria-label="모든 앱" onClick={openApplications}>
         <RailButton label="Applications">
           <Grid3x3 className="size-4" />
+        </RailButton>
+      </button>
+      <button
+        type="button"
+        aria-label="즐겨찾기 관리"
+        onClick={manageFavorites}
+      >
+        <RailButton label="즐겨찾기 관리">
+          <Star className="size-4" />
         </RailButton>
       </button>
       <div className="my-1 h-px w-6 bg-sidebar-border" />

@@ -228,6 +228,31 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "shortcuts.get",
+      "route": "GET /api/workspace/shortcuts",
+      "productArea": "resources",
+      "sdkSurface": "shortcuts.get",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Read only the signed-in user's shortcuts, rechecking each current object type and row policy.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "shortcuts.save",
+      "route": "PUT /api/workspace/shortcuts",
+      "productArea": "resources",
+      "sdkSurface": "shortcuts.save",
+      "requiresIdempotencyKey": true,
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Update the current user's ordered application pins or one readable object shortcut. Enforce revision and check row visibility before replay. Requires Idempotency-Key.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "ontology.discover",
       "route": "GET /api/ontology/discover",
       "productArea": "ontology",

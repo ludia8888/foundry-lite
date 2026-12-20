@@ -1,3 +1,5 @@
+import { Star as BookmarkStar } from "lucide-react";
+import { usePinnedApps } from "@/components/shell/application-pins";
 import type { GenericObject } from "@foundry-lite/sdk";
 import type {
   FoundryLiteOntologyActionView,
@@ -195,6 +197,7 @@ export function ObjectDetailView({
   const [activeTab, setActiveTab] = useState<DetailTab>("overview");
   const [pendingAction, setPendingAction] =
     useState<FoundryLiteOntologyActionView | null>(null);
+  const nav = usePinnedApps();
   const detail = useObjectDetail(objectRef);
   const linksState = useObjectLinks(objectRef, objectView);
   const object = detail.object;
@@ -246,6 +249,31 @@ export function ObjectDetailView({
             {object ? ` · v${object.objectVersion}` : null}
           </div>
         </div>
+        {object ? (
+          <button
+            type="button"
+            className="grid size-8 shrink-0 place-items-center rounded-sm text-[#6e8195] hover:bg-[#f0f4f8] disabled:opacity-50"
+            aria-label={
+              nav.isFavorite(objectRef)
+                ? "객체 즐겨찾기 해제"
+                : "객체 즐겨찾기 추가"
+            }
+            aria-pressed={nav.isFavorite(objectRef)}
+            title={nav.error ? "다시 불러오기" : "객체 즐겨찾기"}
+            disabled={nav.disabled && !nav.error}
+            onClick={() =>
+              nav.error ? nav.refresh() : void nav.toggleObject(objectRef)
+            }
+          >
+            <BookmarkStar
+              className={
+                nav.isFavorite(objectRef)
+                  ? "size-4 fill-amber-400 text-amber-600"
+                  : "size-4"
+              }
+            />
+          </button>
+        ) : null}
         <div className="order-last flex h-9 basis-full items-stretch justify-center gap-5 whitespace-nowrap md:order-none md:ml-6 md:h-full md:basis-auto">
           {tabs.map((tab) => (
             <button

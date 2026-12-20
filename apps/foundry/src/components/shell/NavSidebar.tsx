@@ -1,6 +1,7 @@
 import type { ResourceItem } from "@foundry-lite/sdk";
 import {
   Clock,
+  Box,
   FolderClosed,
   Gift,
   Grid3x3,
@@ -11,7 +12,7 @@ import {
   Star,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import {
   Dialog,
@@ -22,7 +23,12 @@ import {
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useBrowserSession } from "@/features/auth/BrowserAuthGate";
-import { openApplications, usePinnedApps } from "./application-pins";
+import {
+  openApplications,
+  usePinnedApps,
+  manageFavorites,
+  objectRoute,
+} from "./application-pins";
 import { resourceRoute } from "./quicksearch-model";
 import { SCREENS, type ScreenDef } from "@/lib/screens";
 import { cn } from "@/lib/utils";
@@ -32,7 +38,7 @@ import { NotificationsButton } from "@/components/shell/NotificationsButton";
 import { useShellResources } from "@/components/shell/use-shell-resources";
 
 const MAX_SIDEBAR_FAVORITES = 6;
-const MAX_SIDEBAR_RECENTS = 5;
+const MAX_SIDEBAR_RECENTS = 20;
 
 /** APPLICATIONS 타일 색 (Palantir 사이드바의 컬러 사각 아이콘 관례). */
 const APP_TILE_COLORS: Record<string, string> = {
@@ -151,7 +157,10 @@ export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
     useShellResources(isOpen);
   const [isRecentOpen, setIsRecentOpen] = useState(false);
   const recentVisits = useRecentVisits();
-  const { pins } = usePinnedApps();
+  const { pins, objects, disabled, toggleObject, refresh } = usePinnedApps();
+  useEffect(() => {
+    if (isOpen) refresh();
+  }, [isOpen, refresh]);
   const { context, displayName } = useBrowserSession();
   const [panel, setPanel] = useState<"news" | "support" | null>(null);
 
@@ -169,9 +178,14 @@ export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
     : SCREENS.filter((screen) => screen.isImplemented && screen.isPinnedToRail);
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+    <aside className="flex w-64 max-w-[calc(100vw-48px)] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="flex h-11 items-center justify-between px-3">
-        <span className="text-[13px] font-semibold">Foundry</span>
+        <span className="flex items-center gap-2 text-sm font-semibold">
+          <span className="grid size-6 place-items-center rounded-sm bg-cyan-900 text-cyan-200">
+            <Box size={16} />
+          </span>
+          Foundry
+        </span>
         <button
           type="button"
           onClick={onClose}
@@ -271,7 +285,18 @@ export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
         </div>
 
         <div className="border-b border-sidebar-border pb-2.5">
-          <SectionLabel label="Files" />
+          <SectionLabel
+            label="Files"
+            action={
+              <button
+                type="button"
+                onClick={manageFavorites}
+                className="text-[11px] text-sidebar-foreground/70 hover:text-white"
+              >
+                즐겨찾기 관리
+              </button>
+            }
+          />
           {error ? (
             <p className="px-2 py-1 text-[11px] text-destructive">
               즐겨찾기를 불러오지 못했습니다.
@@ -298,6 +323,47 @@ export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
           )}
         </div>
 
+        {objects.length > 0 ? (
+          <div className="border-b border-sidebar-border pb-2">
+            <SectionLabel
+              label="객체"
+              action={
+                objects.length > 6 ? (
+                  <button className="text-xs" onClick={manageFavorites}>
+                    모두 보기
+                  </button>
+                ) : null
+              }
+            />
+            {objects.slice(0, 6).map((ref) => (
+              <div
+                key={objectRoute(ref)}
+                className="flex items-center rounded px-2 text-xs hover:bg-sidebar-accent"
+              >
+                <NavLink
+                  to={objectRoute(ref)}
+                  className="flex min-w-0 flex-1 items-center gap-2 py-1.5"
+                  onClick={onClose}
+                >
+                  <Box size={15} className="shrink-0 text-sky-300" />
+                  <span className="truncate">{ref.objectId}</span>
+                  <span className="ml-auto truncate text-[10px] text-sidebar-foreground/60">
+                    {ref.objectType}
+                  </span>
+                </NavLink>
+                <button
+                  type="button"
+                  className="ml-2"
+                  aria-label={ref.objectId + " 즐겨찾기 해제"}
+                  disabled={disabled}
+                  onClick={() => void toggleObject(ref)}
+                >
+                  <Star className="size-3 fill-warning text-warning" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <div className="space-y-0.5">
           <SidebarRow
             icon={<Sparkles className="size-4" />}

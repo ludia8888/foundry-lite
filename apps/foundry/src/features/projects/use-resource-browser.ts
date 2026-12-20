@@ -127,19 +127,7 @@ export function openTarget(row: ResourceRow) {
     return "/lineage?graphRid=" + encodeURIComponent(row.rid);
   return null;
 }
-export function folderPath(id: string | null, folders: ProjectFolder[]) {
-  const index = new Map(folders.map((f) => [f.id, f]));
-  const seen = new Set<string>();
-  const result: ProjectFolder[] = [];
-  while (id && !seen.has(id)) {
-    const f = index.get(id);
-    if (!f) break;
-    result.unshift(f);
-    seen.add(id);
-    id = f.parentFolderId;
-  }
-  return result;
-}
+export { folderPath } from "@/lib/project-folder-path";
 
 const EMPTY: ResourceBrowserSnapshot = { projects: [], folders: [], items: [] };
 

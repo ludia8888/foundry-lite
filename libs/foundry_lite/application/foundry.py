@@ -38,6 +38,7 @@ from foundry_lite.application.facades import (
     TransformPipeline,
     VirtualTableGateway,
     Workshop,
+    WorkspaceNavigation,
     build_governed_release_workspace,
 )
 from foundry_lite.application.foundry_lifecycle import FoundryRuntimeLifecycle
@@ -214,6 +215,7 @@ class FoundryLite:
         self.sql_objects = SqlObjects(services.sql_objects)
         self.explorations = Explorations(services.explorations)
         self.workshop = Workshop(services.workshop)
+        self.workspace_navigation = WorkspaceNavigation(services.workspace_navigation)
         self.worksheets = SqlWorksheets(services.sql_worksheets)
         self.pipelines = PipelineWorkspace(services.pipelines.entrypoint)
         self.resources = ResourceWorkspace(services.resources, services.quicksearch)

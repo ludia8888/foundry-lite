@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { browserSession } from "@/features/auth/browser-session";
 import { getScreenByRoute } from "@/lib/screens";
 
-const MAX_ENTRIES = 12;
+const MAX_ENTRIES = 20;
 const eventName = "foundry-lite-recent-change";
 
 export interface RecentVisit {
@@ -78,7 +78,7 @@ export function getRecentVisits(): RecentVisit[] {
 function storeVisits(visits: RecentVisit[]) {
   try {
     const key = historyKey();
-    if (!key) return;
+    if (!key) return false;
     if (visits.length)
       window.localStorage.setItem(
         key,
@@ -86,8 +86,10 @@ function storeVisits(visits: RecentVisit[]) {
       );
     else window.localStorage.removeItem(key);
     window.dispatchEvent(new Event(eventName));
+    return true;
   } catch {
     /* Browsers may disable persistent history. */
+    return false;
   }
 }
 
@@ -106,20 +108,26 @@ export function createRecentVisit(pathname: string, search: string) {
   ]);
 }
 export function clearRecentVisits() {
-  storeVisits([]);
+  return storeVisits([]);
 }
 
 export function useRecentVisits() {
-  const [items, setItems] = useState(getRecentVisits);
+  const [view, setView] = useState(() => ({
+    key: historyKey(),
+    items: getRecentVisits(),
+  }));
   useEffect(() => {
-    const update = () => setItems(getRecentVisits());
+    const update = () =>
+      setView({ key: historyKey(), items: getRecentVisits() });
+    const unsubscribe = browserSession.subscribe(update);
     update();
     window.addEventListener(eventName, update);
     window.addEventListener("storage", update);
     return () => {
+      unsubscribe();
       window.removeEventListener(eventName, update);
       window.removeEventListener("storage", update);
     };
   }, []);
-  return items;
+  return view.key === historyKey() ? view.items : [];
 }

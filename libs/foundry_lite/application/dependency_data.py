@@ -16,6 +16,7 @@ from foundry_lite.application.dependency_workspace_ports import (
     OntologyDiscoveryRepository,
     SqlWorksheetRepository,
     WorkshopRepository,
+    WorkspaceNavigationRepository,
 )
 from foundry_lite.application.ports import (
     ComputeAdapter,
@@ -49,6 +50,7 @@ class DataDependencies:
     ontology_discovery_repository: OntologyDiscoveryRepository
     exploration_repository: ExplorationRepository
     workshop_repository: WorkshopRepository
+    workspace_navigation_repository: WorkspaceNavigationRepository
     sql_worksheet_repository: SqlWorksheetRepository
     materialization_repository: MaterializationRepository
     dataset_quality_repository: DatasetQualityRepository
@@ -101,6 +103,10 @@ class DataDependencyAccessors:
     @property
     def workshop_repository(self) -> WorkshopRepository:
         return self.data.workshop_repository
+
+    @property
+    def workspace_navigation_repository(self) -> WorkspaceNavigationRepository:
+        return self.data.workspace_navigation_repository
 
     @property
     def sql_worksheet_repository(self) -> SqlWorksheetRepository:

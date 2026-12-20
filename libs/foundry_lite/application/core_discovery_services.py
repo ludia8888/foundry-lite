@@ -2,19 +2,26 @@
 
 from __future__ import annotations
 
-from typing import Protocol, TypedDict
+from typing import Protocol
 
+from foundry_lite.application.core_workspace_services import (
+    BoundWorkspaceServices,
+    ExplorationService,
+    SqlWorksheetService,
+    WorkshopService,
+    WorkspaceNavigationService,
+    WorkspaceServices,
+    create_workspace_services,
+    workspace_service_items,
+)
 from foundry_lite.application.dependencies import CoreDependencies
 from foundry_lite.application.services.base import CoreService, build_service
 from foundry_lite.application.services.dataset_lineage import DatasetLineageService
-from foundry_lite.application.services.exploration_service import ExplorationService
 from foundry_lite.application.services.lineage_file_service import LineageFileService
 from foundry_lite.application.services.ontology_discovery_service import OntologyDiscoveryService
 from foundry_lite.application.services.ontology_search import OntologySearchService
 from foundry_lite.application.services.quicksearch import QuicksearchService
 from foundry_lite.application.services.sql_object_service import SqlObjectService
-from foundry_lite.application.services.sql_worksheet_service import SqlWorksheetService
-from foundry_lite.application.services.workshop_service import WorkshopService
 
 __all__ = [
     "OntologySearchService",
@@ -25,25 +32,23 @@ __all__ = [
     "SqlObjectService",
     "ExplorationService",
     "WorkshopService",
+    "WorkspaceNavigationService",
     "SqlWorksheetService",
     "create_discovery_services",
     "discovery_service_items",
 ]
 
 
-class DiscoveryServices(TypedDict):
+class DiscoveryServices(WorkspaceServices):
     ontology_search: OntologySearchService
     ontology_discovery: OntologyDiscoveryService
     quicksearch: QuicksearchService
     dataset_lineage: DatasetLineageService
     lineage_files: LineageFileService
     sql_objects: SqlObjectService
-    explorations: ExplorationService
-    workshop: WorkshopService
-    sql_worksheets: SqlWorksheetService
 
 
-class BoundDiscoveryServices(Protocol):
+class BoundDiscoveryServices(BoundWorkspaceServices, Protocol):
     @property
     def ontology_search(self) -> OntologySearchService: ...
     @property
@@ -56,12 +61,6 @@ class BoundDiscoveryServices(Protocol):
     def lineage_files(self) -> LineageFileService: ...
     @property
     def sql_objects(self) -> SqlObjectService: ...
-    @property
-    def explorations(self) -> ExplorationService: ...
-    @property
-    def workshop(self) -> WorkshopService: ...
-    @property
-    def sql_worksheets(self) -> SqlWorksheetService: ...
 
 
 def discovery_service_items(services: BoundDiscoveryServices) -> list[CoreService]:
@@ -72,9 +71,7 @@ def discovery_service_items(services: BoundDiscoveryServices) -> list[CoreServic
         services.dataset_lineage,
         services.lineage_files,
         services.sql_objects,
-        services.explorations,
-        services.workshop,
-        services.sql_worksheets,
+        *workspace_service_items(services),
     ]
 
 
@@ -86,7 +83,5 @@ def create_discovery_services(dependencies: CoreDependencies) -> DiscoveryServic
         "dataset_lineage": build_service(DatasetLineageService, dependencies),
         "lineage_files": build_service(LineageFileService, dependencies),
         "sql_objects": build_service(SqlObjectService, dependencies),
-        "explorations": build_service(ExplorationService, dependencies),
-        "workshop": build_service(WorkshopService, dependencies),
-        "sql_worksheets": build_service(SqlWorksheetService, dependencies),
+        **create_workspace_services(dependencies),
     }

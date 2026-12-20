@@ -8,25 +8,53 @@ import { IconRail } from "@/components/shell/IconRail";
 import { NavSidebar } from "@/components/shell/NavSidebar";
 import { createRecentVisit } from "@/components/shell/recent-visits";
 import { ApplicationsPortal } from "./ApplicationsPortal";
-import { portalEvent } from "./application-pins";
+import {
+  portalEvent,
+  manageEvent,
+  NavigationContext,
+  useNavigationModel,
+} from "./application-pins";
+import { ManageFavorites } from "./ManageFavorites";
 import { TopBar } from "@/components/shell/TopBar";
 
 /** Global Navigation 앱 셸: 다크 아이콘 레일 + 확장 사이드바 + 상단 툴바 + 콘텐츠. */
 export function AppShell() {
+  const nav = useNavigationModel();
+  return (
+    <NavigationContext.Provider value={nav}>
+      <WorkspaceShell />
+    </NavigationContext.Provider>
+  );
+}
+
+function WorkspaceShell() {
+  const [managing, manage] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isPortalOpen, setIsPortalOpen] = useState(false);
   useEffect(() => {
     function open() {
+      manage(false);
       setIsSidebarOpen(false);
       setIsSearchOpen(false);
       setIsPortalOpen(true);
     }
+    function favorites() {
+      setIsSearchOpen(false);
+      setIsSidebarOpen(false);
+      setIsPortalOpen(false);
+      manage(true);
+    }
     window.addEventListener(portalEvent, open);
-    return () => window.removeEventListener(portalEvent, open);
+    window.addEventListener(manageEvent, favorites);
+    return () => {
+      window.removeEventListener(portalEvent, open);
+      window.removeEventListener(manageEvent, favorites);
+    };
   }, []);
   const overlays = (
     <>
+      {managing ? <ManageFavorites onClose={() => manage(false)} /> : null}
       {isPortalOpen && (
         <ApplicationsPortal onClose={() => setIsPortalOpen(false)} />
       )}
@@ -35,6 +63,7 @@ export function AppShell() {
         onOpenChange={(open) => {
           setIsSearchOpen(open);
           if (open) {
+            manage(false);
             setIsPortalOpen(false);
             setIsSidebarOpen(false);
           }
@@ -71,6 +100,7 @@ export function AppShell() {
         event.preventDefault();
         setIsSearchOpen(false);
         setIsPortalOpen(false);
+        manage(false);
         setIsSidebarOpen((value) => !value);
       }
     }

@@ -27,6 +27,13 @@ from foundry_lite.application.dependency_release import (
     ReleaseDeliveryRepository,
     SourceControlReleasePort,
 )
+from foundry_lite.application.dependency_workspace_ports import (
+    CodeRepository,
+    ExplorationRepository,
+    OntologyDiscoveryRepository,
+    WorkshopRepository,
+    WorkspaceNavigationRepository,
+)
 from foundry_lite.application.pipeline_runtime_dependencies import (
     GovernedSemanticModelPort,
     MediaProcessorRegistry,
@@ -67,12 +74,10 @@ from foundry_lite.application.ports import (
 )
 from foundry_lite.application.ports.action_notification_policy_repository import ActionNotificationPolicyRepository
 from foundry_lite.application.ports.citation_source import CitationSourceVerifier
-from foundry_lite.application.ports.code_repository import CodeRepository
 from foundry_lite.application.ports.completion_model import CompletionModelAdapter
 from foundry_lite.application.ports.content_index import ContentIndexAdapter
 from foundry_lite.application.ports.embedding_model import EmbeddingModelAdapter
 from foundry_lite.application.ports.erasure_repository import ErasureRepository
-from foundry_lite.application.ports.exploration_repository import ExplorationRepository
 from foundry_lite.application.ports.external_media_reader import ExternalMediaReader
 from foundry_lite.application.ports.insight_review_repository import InsightReviewRepository
 from foundry_lite.application.ports.language_model import LanguageModelAdapter
@@ -86,7 +91,6 @@ from foundry_lite.application.ports.media_storage import MediaStorageAdapter
 from foundry_lite.application.ports.model_registry_repository import ModelRegistryRepository
 from foundry_lite.application.ports.oauth_session_repository import OAuthSessionRepository, OAuthTokenIssuer
 from foundry_lite.application.ports.ontology_branch_repository import OntologyBranchRepository
-from foundry_lite.application.ports.ontology_discovery_repository import OntologyDiscoveryRepository
 from foundry_lite.application.ports.osdk_application_repository import OsdkApplicationRepository
 from foundry_lite.application.ports.pipeline_repository import PipelineRepository
 from foundry_lite.application.ports.search_adapter import SearchAdapter
@@ -98,7 +102,6 @@ from foundry_lite.application.ports.source_stream_adapter import SourceStreamAda
 from foundry_lite.application.ports.tool_executor import ToolExecutor
 from foundry_lite.application.ports.trained_model_inference import TrainedModelInferencePort
 from foundry_lite.application.ports.vision_embedding_model import VisionEmbeddingModelAdapter
-from foundry_lite.application.ports.workshop_repository import WorkshopRepository
 from foundry_lite.observability.tracing import trace_direct_public_methods
 from foundry_lite.security.policy import PolicyService
 from foundry_lite.security.tenant_context import bind_tenant_context_public_methods
@@ -333,6 +336,7 @@ class CoreService:
     ontology_discovery_repository: OntologyDiscoveryRepository
     exploration_repository: ExplorationRepository
     workshop_repository: WorkshopRepository
+    workspace_navigation_repository: WorkspaceNavigationRepository
     sql_worksheet_repository: SqlWorksheetRepository
     transform_source_store: TransformSourceStore
     osdk_release_artifact_store: OsdkReleaseArtifactStore

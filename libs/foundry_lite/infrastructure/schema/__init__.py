@@ -209,6 +209,7 @@ from foundry_lite.infrastructure.schema.transforms import (
     transforms,
 )
 from foundry_lite.infrastructure.schema.workshop import workshop_modules, workshop_versions
+from foundry_lite.infrastructure.schema.workspace_navigation import workspace_navigation
 
 __all__ = [
     "metadata",
@@ -243,6 +244,7 @@ __all__ = [
     "exploration_versions",
     "exploration_favorites",
     "workshop_modules",
+    "workspace_navigation",
     "workshop_versions",
     "sql_worksheets",
     "sql_worksheet_drafts",

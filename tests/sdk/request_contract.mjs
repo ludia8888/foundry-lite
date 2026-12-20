@@ -2628,6 +2628,18 @@ await expectSdkCall("explorations.favorite", () =>
   });
 assertMissingIdempotencyFailFast("explorations.favorite", () =>
   client.explorations.favorite("my/view", viewFavorite), "explorations.favorite");
+const shortcut = { operation: "favorite", expectedVersion: 3, objectType: "Order", objectId: "O-7" };
+await expectSdkCall("shortcuts.get", () => client.shortcuts.get(), {
+  path: "/api/workspace/shortcuts",
+});
+await expectSdkCall("shortcuts.save", () =>
+  client.shortcuts.save(shortcut, { idempotencyKey: "shortcut-1" }), {
+    path: "/api/workspace/shortcuts", method: "PUT", body: shortcut,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "shortcut-1" },
+  });
+assertMissingIdempotencyFailFast("shortcuts.save", () =>
+  client.shortcuts.save(shortcut), "shortcuts.save");
+
 const workshopEdit = { expectedRevision: 4 };
 const workshopSave = { ...workshopEdit, definition: { name: "Team", pages: [] }, description: "Review" };
 const workshopNote = { ...workshopEdit, description: "Ready" };

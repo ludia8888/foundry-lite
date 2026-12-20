@@ -204,6 +204,7 @@ class CoreServices:
     sql_objects: discovery.SqlObjectService
     explorations: discovery.ExplorationService
     workshop: discovery.WorkshopService
+    workspace_navigation: discovery.WorkspaceNavigationService
     sql_worksheets: discovery.SqlWorksheetService
     resources: ResourceCatalogService
     runtime_evidence: RuntimeEvidenceService

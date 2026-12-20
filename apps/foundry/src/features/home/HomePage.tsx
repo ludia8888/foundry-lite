@@ -14,6 +14,7 @@ import {
   appOrder,
   appTints,
   openApplications,
+  manageFavorites,
   usePinnedApps,
 } from "@/components/shell/application-pins";
 import { resourceRoute } from "@/components/shell/quicksearch-model";
@@ -138,6 +139,14 @@ function Shortcuts() {
           <Grid3x3 size={13} />
           모든 앱 보기
         </button>
+        <button
+          type="button"
+          onClick={manageFavorites}
+          className={cn(shortcut, "w-full text-primary")}
+        >
+          <Star size={13} />
+          즐겨찾기 편집
+        </button>
       </section>
       {pins.length > 0 && (
         <section>
@@ -226,9 +235,12 @@ export default function HomePage() {
           <Shortcuts />
         </div>
         <div className="min-w-0 flex-1 space-y-5">
-          <header className="flex flex-wrap items-center justify-between gap-3 rounded-[5px] bg-linear-to-r from-[#396fc6] to-[#124bb4] px-5 py-[18px] text-white shadow-sm">
+          <header className="flex flex-wrap items-center justify-between gap-3 rounded-[5px] bg-linear-to-r from-[#537fce] via-[#225edb] to-[#0649d5] px-5 py-[18px] text-white shadow-sm">
             <div>
-              <h1 className="text-base font-semibold tracking-tight">
+              <h1 className="flex items-center gap-2 text-base font-semibold tracking-tight">
+                <span aria-hidden="true" className="text-[22px]">
+                  👋
+                </span>
                 Foundry에 오신 것을 환영합니다
               </h1>
               <Link

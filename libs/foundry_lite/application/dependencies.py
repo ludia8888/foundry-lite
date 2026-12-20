@@ -138,6 +138,7 @@ from foundry_lite.application.ports.stream_adapter import StreamAdapter
 from foundry_lite.application.ports.virtual_table import VirtualTableReader, VirtualTableRepository
 from foundry_lite.application.ports.workflow_adapter import WorkflowAdapter
 from foundry_lite.application.ports.workshop_repository import WorkshopRepository
+from foundry_lite.application.ports.workspace_navigation_repository import WorkspaceNavigationRepository
 from foundry_lite.application.runtime_profile import RuntimeProfile
 
 
@@ -173,6 +174,7 @@ class CoreDependencies(ActionDependencyAccessors, DataDependencyAccessors, Gover
     ontology_discovery_repository: OntologyDiscoveryRepository
     exploration_repository: ExplorationRepository
     workshop_repository: WorkshopRepository
+    workspace_navigation_repository: WorkspaceNavigationRepository
     sql_worksheet_repository: SqlWorksheetRepository
     resource_catalog_repository: ResourceCatalogRepository
     materialization_repository: MaterializationRepository

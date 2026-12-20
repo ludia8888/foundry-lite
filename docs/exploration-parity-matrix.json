@@ -483,29 +483,54 @@
     },
     {
       "id": "navigation",
-      "publicBehavior": "Open the global sidebar, browse apps by category, pin apps, revisit a screen and follow a favorite to its resource.",
+      "publicBehavior": "Browse applications by category, save shortcuts to individual objects, apps and files in the sidebar, review suggestions, open a favorite in a new tab, and use Recent for the last 20 destinations.",
       "sourceIds": [
-        "orientation"
+        "orientation",
+        "quicksearch"
       ],
       "status": "partial",
       "implementationEvidence": [
         "apps/foundry/src/components/shell/AppShell.tsx",
+        "apps/foundry/src/components/shell/IconRail.tsx",
         "apps/foundry/src/components/shell/NavSidebar.tsx",
-        "apps/foundry/src/components/shell/ApplicationsPortal.tsx",
-        "apps/foundry/src/components/shell/application-pins.ts",
         "apps/foundry/src/components/shell/recent-visits.ts",
         "apps/foundry/src/features/home/HomePage.tsx",
-        "apps/foundry/src/features/projects/use-resource-browser.ts"
+        "apps/foundry/src/features/objects/components/ObjectDetailView.tsx",
+        "apps/foundry/src/components/shell/ApplicationsPortal.tsx",
+        "apps/foundry/src/components/shell/application-pins.ts",
+        "apps/foundry/src/components/shell/use-shell-resources.ts",
+        "apps/foundry/src/components/shell/RecentMenu.tsx",
+        "apps/foundry/src/components/shell/ManageFavorites.tsx",
+        "apps/foundry/src/lib/project-folder-path.ts",
+        "libs/foundry_lite/application/core_workspace_services.py",
+        "apps/foundry/src/features/projects/use-resource-browser.ts",
+        "apps/foundry/src/components/shell/quicksearch-model.ts",
+        "apps/api/foundry_lite_api/routers/workspace_navigation.py",
+        "libs/foundry_lite/application/facades/workspace_navigation.py",
+        "libs/foundry_lite/application/services/workspace_navigation.py",
+        "libs/foundry_lite/application/services/workspace_navigation_service.py",
+        "libs/foundry_lite/application/ports/workspace_navigation_repository.py",
+        "libs/foundry_lite/infrastructure/repositories/workspace_navigation_repository.py",
+        "libs/foundry_lite/infrastructure/schema/workspace_navigation.py",
+        "migrations/versions/7ab1936f4e21_workspace_navigation.py",
+        "scripts/sdk_generator/client.py"
       ],
       "proofTests": [
+        "tests/integration/test_workspace_navigation.py",
+        "tests/unit/test_workspace_navigation_properties.py",
+        "tests/contracts/test_workspace_navigation_postgres_contract.py",
+        "tests/contracts/test_workspace_navigation_repository_contract.py",
+        "tests/integration/test_migrations.py",
+        "tests/e2e-foundry/navigation-shortcuts-flow.spec.ts",
         "tests/e2e-foundry/quicksearch-flow.spec.ts",
         "tests/e2e-foundry/notifications-observability-flow.spec.ts",
         "tests/e2e-foundry/projects-resources-flow.spec.ts",
         "tests/e2e-foundry/route-smoke.spec.ts"
       ],
       "gaps": [
-        "Personal pinned apps and 12 recent screen or dataset shortcuts are isolated by tenant and user in local browser storage. File favorites use the server. There is no cross-device recent history, personal object star or administrative app promotion.",
-        "The portal lists implemented surfaces in this checkout, including explicitly labeled reference screens. Custom enrollment landing pages and contextual AIP Assist are outside the evidence."
+        "The last 20 supported screen, dataset and object-type routes are per user and tenant in the current browser. They do not sync across devices or retain object keys, free-text searches or arbitrary resource paths.",
+        "The portal only lists surfaces in this checkout. Activity suggestions use recent routes and the readable catalog. Saving a group of files performs up to ten separate authorized operations, with partial success possible. Promotion by administrators, custom landing pages and contextual AIP Assist remain outside this proof.",
+        "Account preferences allow a maximum of 100 typed object references, including currently hidden entries. Lists refresh on opening the sidebar or manager and on window focus. No live push notifications on permission changes. The responsive layout and Korean labels are local design choices."
       ]
     },
     {
