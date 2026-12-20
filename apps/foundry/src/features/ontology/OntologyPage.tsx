@@ -17,6 +17,7 @@ import {
 } from "@foundry-lite/sdk/react";
 import { Box, PanelLeft } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { CatalogSearch, SearchResults } from "./components/CatalogSearch";
 import { useCatalogNavigation } from "./lib/use-catalog-navigation";
@@ -61,7 +62,10 @@ export default function OntologyPage() {
   const [checkedKeys, setCheckedKeys] = useState<ReadonlySet<string>>(
     new Set(),
   );
-  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(
+    () => params.get("branchId") || null,
+  );
   const [selectedProposalId, setSelectedProposalId] = useState<string | null>(
     null,
   );
@@ -206,6 +210,12 @@ export default function OntologyPage() {
 
   const handleSelectBranch = (branchId: string | null) => {
     setSelectedBranchId(branchId);
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (branchId) next.set("branchId", branchId);
+      else next.delete("branchId");
+      return next;
+    }, { replace: true });
     setDraftOverride(null);
   };
   const handleToggleCheck = (key: string) => {

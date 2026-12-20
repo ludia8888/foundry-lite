@@ -235,6 +235,32 @@ def test_branch_edits_never_touch_the_active_catalog(foundry, tmp_path) -> None:
     assert "note" not in {prop["apiName"] for prop in catalog["objectTypes"][0]["properties"]}
 
 
+def test_dataset_mapping_retry_rechecks_permission_and_audits_only_one_save(foundry, tmp_path) -> None:
+    admin = _prepare_active_ontology(foundry, tmp_path)
+    branch = _create_branch(foundry)
+    branch_id = str(branch["id"])
+    original = str(branch["contentFingerprint"])
+    mapping = _yaml_text(_order_type(), _customer_type())
+
+    def save(ctx: RequestContext) -> dict[str, object]:
+        return foundry.ontology.update_branch(branch_id, yaml_text=mapping, expected_fingerprint=original, ctx=ctx)
+
+    saved = save(CREATOR)
+    assert saved["contentFingerprint"] != original
+    assert save(CREATOR)["contentFingerprint"] == saved["contentFingerprint"]
+    with raises(PermissionDenied):
+        save(VIEWER)
+    changes = [
+        e
+        for e in foundry.operations.list_runs(ctx=admin)["auditEvents"]
+        if e["event_type"] == "ontology.branch.updated" and e["resource_id"] == branch_id
+    ]
+    assert len(changes) == 1
+    assert "clean.customers" not in str(changes[0])
+    assert foundry.ontology.get_branch(branch_id, ctx=CREATOR)["yamlText"] == mapping
+    assert [item["apiName"] for item in foundry.ontology.catalog(ctx=admin)["objectTypes"]] == ["Order"]
+
+
 def test_branch_action_type_crud_uses_canonical_contract_without_touching_main(foundry, tmp_path) -> None:
     admin = _prepare_active_ontology(foundry, tmp_path)
     branch = _create_branch(foundry, name="action-builder", key="action-builder-branch")

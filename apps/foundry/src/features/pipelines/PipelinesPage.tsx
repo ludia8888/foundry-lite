@@ -464,6 +464,8 @@ function PipelineWorkspace({ initialBranchId }: { initialBranchId: string | null
                       />
                     ) : null}
                     <PipelineOutputsTab
+                      key={workbench.branchId}
+                      graphNodes={workbench.doc.nodes}
                       outputNodes={outputNodes}
                       selectedNodeIds={workbench.selectedNodeIds}
                       onFocusNode={handleFocusOutputNode}

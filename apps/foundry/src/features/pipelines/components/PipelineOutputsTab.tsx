@@ -12,10 +12,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 
-import {
-  StatusPill,
-  type StatusIntent,
-} from "@/components/shared/StatusPill";
+import { StatusPill, type StatusIntent } from "@/components/shared/StatusPill";
 import { cn } from "@/lib/utils";
 
 import {
@@ -24,7 +21,10 @@ import {
   type PipelineCanvasNode,
 } from "../pipeline-model";
 
+import { OntologyOutputs } from "./OntologyOutputs";
+
 interface PipelineOutputsTabProps {
+  graphNodes: readonly PipelineCanvasNode[];
   outputNodes: readonly PipelineCanvasNode[];
   selectedNodeIds: readonly string[];
   onFocusNode: (nodeId: string) => void;
@@ -78,6 +78,7 @@ const OUTPUT_PRESENTATIONS: Record<string, OutputPresentation> = {
  * 펼치면 출력 노드 목록 — 클릭 시 해당 노드 선택·포커스.
  */
 export function PipelineOutputsTab({
+  graphNodes,
   outputNodes,
   selectedNodeIds,
   onFocusNode,
@@ -108,7 +109,10 @@ export function PipelineOutputsTab({
 
   return (
     <section
-      className="flex w-72 shrink-0 flex-col border-l border-[#C5CBD3] bg-card"
+      className={cn(
+        "flex max-w-[88vw] shrink-0 flex-col border-l border-[#C5CBD3] bg-card max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-20",
+        activePlane === "objects" ? "w-80" : "w-72",
+      )}
       aria-label="파이프라인 출력"
     >
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#C5CBD3] px-2.5">
@@ -154,17 +158,19 @@ export function PipelineOutputsTab({
             onFocusNode={onFocusNode}
           />
         ) : (
-          <UnavailableOutputPlane plane={activePlane} />
+          <OntologyOutputs nodes={graphNodes} plane={activePlane} />
         )}
       </div>
-      <button
-        type="button"
-        className="flex h-9 shrink-0 items-center justify-center gap-1.5 border-t border-[#C5CBD3] text-[12px] font-semibold text-primary hover:bg-[#EEF5FD]"
-        onClick={onAddOutput}
-      >
-        <Plus className="size-3.5" />
-        출력 추가
-      </button>
+      {activePlane === "outputs" && (
+        <button
+          type="button"
+          className="flex h-9 shrink-0 items-center justify-center gap-1.5 border-t border-[#C5CBD3] text-[12px] font-semibold text-primary hover:bg-[#EEF5FD]"
+          onClick={onAddOutput}
+        >
+          <Plus className="size-3.5" />
+          출력 추가
+        </button>
+      )}
     </section>
   );
 }
@@ -173,12 +179,12 @@ function ConfiguredOutputs({
   outputNodes,
   selectedNodeIds,
   onFocusNode,
-}: Omit<PipelineOutputsTabProps, "onAddOutput">) {
+}: Omit<PipelineOutputsTabProps, "onAddOutput" | "graphNodes">) {
   if (outputNodes.length === 0) {
     return (
       <p className="px-3 py-4 text-[11px] leading-5 text-muted-foreground">
-        출력 노드가 없습니다. 아래의 <strong>출력 추가</strong>에서
-        Dataset, Media Set, Index 등 필요한 출력 계약을 선택하세요.
+        출력 노드가 없습니다. 아래의 <strong>출력 추가</strong>에서 Dataset,
+        Media Set, Index 등 필요한 출력 계약을 선택하세요.
       </p>
     );
   }
@@ -272,23 +278,4 @@ function outputCapability(node: PipelineCanvasNode): {
     return { label: "실행 가능", intent: "success" };
   }
   return { label: "상태 미확인", intent: "neutral" };
-}
-
-function UnavailableOutputPlane({
-  plane,
-}: {
-  plane: Exclude<OutputPlane, "outputs">;
-}) {
-  return (
-    <div className="px-3 py-4 text-[11px] leading-5 text-muted-foreground">
-      <p className="font-semibold text-foreground">
-        {OUTPUT_PLANE_LABELS[plane]} 출력
-      </p>
-      <p className="mt-1">
-        서버 descriptor에는 계약이 표시되지만 현재 v1 캔버스에서는 아직
-        authoring할 수 없습니다. 카탈로그에서 정확한 지원 상태와 이유를
-        확인할 수 있습니다.
-      </p>
-    </div>
-  );
 }

@@ -251,6 +251,18 @@ Object Explorer의 **SQL로 분석**은 위쪽에 탐색을 유지하고 아래�
 
 서버의 버전 범위와 행 식별은 `tests/integration/test_code_branch_builds.py`와 `tests/unit/test_code_build_comparison.py`, 요청 형식은 `tests/sdk/request_contract.mjs`에서 확인한다. `tests/e2e-foundry/code-build-flow.spec.ts`는 중복 기준 복구, 버전 선택, 좁은 화면과 새 탭에서 실행한 SQL의 실제 입력 버전을 확인한다.
 
+### Pipeline Builder에서 온톨로지 초안 만들기 (partial)
+
+[Pipeline Builder의 온톨로지 출력](https://www.palantir.com/docs/foundry/pipeline-builder/outputs-add-ontology-output) 화면과 [객체 타입 만들기](https://www.palantir.com/docs/foundry/object-link-types/create-object-type)의 속성 연결 화면을 비교했다. 오른쪽 파이프라인 출력 패널에서 그래프에 쓰인 등록 데이터셋과 연결된 활성 객체 및 관계를 검색한다. 각 카드를 누르면 Ontology Manager가 새 탭에서 열린다.
+
+객체 타입 추가에서 입력이나 출력 표와 작업할 온톨로지 브랜치를 고른다. 객체 이름과 API 이름, 기본 키, 제목, 속성에 연결할 열과 유형, 필요한 역할을 확인한다. 검증한 내용이 바뀌면 다시 검증해야 저장할 수 있다. 브랜치에서 이미 쓰는 이름은 덮어쓰지 않는다. 다른 사람이 먼저 수정했다면 내 설정을 유지한 채 최신 초안을 다시 읽고 검증한다. 저장 후에는 변경 비교로 이동하거나 같은 표와 브랜치를 다시 선택해 초안을 찾을 수 있다.
+
+기존 브랜치 저장 경로가 권한과 내용 지문을 검사하고 변경을 기록한다. 같은 내용의 저장 재시도는 이력을 중복으로 남기지 않는다. 브라우저는 저장 직전에 입력 버전과 스키마를 한 번 더 확인한다. 검사와 저장은 별개 요청이며, 정의는 데이터셋 이름을 참조하므로 특정 버전으로 고정되지 않는다.
+
+생성된 표 하나와 단일 기본 키를 지원한다. 아직 실행하지 않은 변환 결과, 비어 있는 객체 틀, 링크 생성과 인터페이스 편집은 지원하지 않는다. 이 패널에서 저장해도 파이프라인 노드, 기존 `output.ontology` 빌드 후보, 활성 객체나 색인은 바뀌지 않는다. 별도 온톨로지 브랜치를 만드는 방식은 Foundry-lite에서 선택한 동작이다.
+
+`tests/e2e-foundry/pipeline-ontology-flow.spec.ts`에서 검증 무효화, 저장 결과 재조회, 중복 이름, 동시 수정, 권한 거부와 재시도, 좁은 화면 및 Ontology Manager 연결을 확인한다. 서버 시험은 `tests/unit/test_ontology_branches.py`와 `tests/contracts/test_ontology_branch_repository_contract.py`를 참조한다.
+
 ## MVP Core Boundary
 
 이 섹션은 이전 `docs/implementation-status.md`의 v1 core 범위를 이 문서로 병합한 것이다. 이제 MVP 포함/제외

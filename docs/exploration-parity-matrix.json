@@ -140,6 +140,16 @@
       "contract": "Builds may read unmet inputs from a fallback while writing the selected output branch only."
     },
     {
+      "id": "pipelineOntologyOutputs",
+      "url": "https://www.palantir.com/docs/foundry/pipeline-builder/outputs-add-ontology-output",
+      "contract": "Configure object type outputs and property mappings from Pipeline Builder's right-hand outputs panel or a connected transform."
+    },
+    {
+      "id": "createObjectType",
+      "url": "https://www.palantir.com/docs/foundry/object-link-types/create-object-type",
+      "contract": "Choose a datasource, metadata, properties, primary key and title when defining an object type."
+    },
+    {
       "id": "pipelineDataPreview",
       "url": "https://www.palantir.com/docs/foundry/pipeline-builder/outputs-preview-pipeline",
       "contract": "Preview the pipeline through the selected node, explore returned columns, view statistics and render timestamps in a chosen time zone."
@@ -1105,6 +1115,39 @@
         "Repeated reads in the synchronous Union build require separate dataset source nodes pinned to the same version of the same resource. Ambiguous incoming ports and conflicting pins are rejected. This does not generalize to self-joins, mixed versions or every execution engine.",
         "Targeted v2 preview is bounded to sampled data. It does not guarantee full-data statistics, conflict-free publication, or identical runtime type coercions. Output-less drafts cannot be deployed.",
         "Duplicate column suffixes follow local DuckDB rules. The editor is an independent layout. The evidence does not establish private implementation, brand or pixel parity."
+      ]
+    },
+    {
+      "id": "pipeline-ontology-mapping",
+      "publicBehavior": "Configure object types in the outputs panel. Choose a dataset and map columns to properties. Identify the primary key and title. Inspect related object and link types in Ontology Manager.",
+      "sourceIds": [
+        "pipelineOntologyOutputs",
+        "createObjectType",
+        "ontologyManagerOverview",
+        "ontologyManagerNavigation"
+      ],
+      "status": "partial",
+      "implementationEvidence": [
+        "apps/foundry/src/features/pipelines/PipelinesPage.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineOutputsTab.tsx",
+        "apps/foundry/src/features/pipelines/components/OntologyOutputs.tsx",
+        "apps/foundry/src/features/pipelines/components/PipelineObjectMapping.tsx",
+        "apps/foundry/src/features/ontology/OntologyPage.tsx",
+        "apps/foundry/src/features/ontology/lib/object-type-draft.ts",
+        "packages/sdk-ts/src/react.ts",
+        "libs/foundry_lite/application/services/ontology_branch_service.py",
+        "libs/foundry_lite/application/services/ontology_datasource_validation.py"
+      ],
+      "proofTests": [
+        "tests/e2e-foundry/pipeline-ontology-flow.spec.ts",
+        "tests/unit/test_ontology_branches.py",
+        "tests/e2e-foundry/ontology-manager-flow.spec.ts",
+        "tests/contracts/test_ontology_branch_repository_contract.py"
+      ],
+      "gaps": [
+        "This connects a registered dataset referenced by a graph input or output to a separate ontology branch. An unsaved transform preview cannot back an object. Saving here does not insert a graph node or change the output.ontology build candidate.",
+        "The UI checks the visible schema and current version again before saving. This is a preflight check, not an atomic version pin. The draft references the dataset by name. Branch edits use the server content fingerprint and identical-content replay.",
+        "The panel adds a single-source object type with one primary key to a structured open branch. Link authoring, editing existing types, blank templates, interfaces, automatic schema evolution, marks, object edits, indexing and activation from the panel remain out of scope."
       ]
     },
     {
