@@ -9,13 +9,16 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from uuid import uuid4
 
-from foundry_lite.application.ports.aip_studio_repository import StudioEvent, StudioSession
+from foundry_lite.application.ports.aip_studio_repository import StudioEvent
+from foundry_lite.application.ports.aip_studio_repository import StudioSession as StudioSession
 from foundry_lite.application.ports.prompt_artifact_store import (
     PromptArtifactDelete,
     PromptArtifactRead,
-    PromptArtifactStore,
     PromptArtifactStoreError,
     PromptArtifactWrite,
+)
+from foundry_lite.application.ports.prompt_artifact_store import (
+    PromptArtifactStore as PromptArtifactStore,
 )
 from foundry_lite.application.services.aip.studio_access import Binding
 from foundry_lite.application.services.aip.studio_validation import (
@@ -36,6 +39,8 @@ MAX_EVENTS = 128
 
 @dataclass(frozen=True)
 class StartSession:
+    """Start a private conversation against a specific draft or release."""
+
     ref: str
     version: int
     inputs: Payload
@@ -50,6 +55,8 @@ class StartSession:
 
 @dataclass(frozen=True)
 class SessionCommand:
+    """Append a message, control event, evaluation or review request to one known revision."""
+
     session_id: str
     expected_revision: int
     operation: str
@@ -74,6 +81,7 @@ class SessionCommand:
 
 
 def scope_hash(ctx: RequestContext) -> str:
+    """Bind playback to the principal, roles and attributes present when the session began."""
     return stable_request_hash(
         {
             "user": ctx.actor_user_id,
@@ -85,6 +93,7 @@ def scope_hash(ctx: RequestContext) -> str:
 
 
 def session_row(ctx: RequestContext, binding: Binding, start: StartSession, now: str) -> StudioSession:
+    """Enforce the draft boundary before allocating a private conversation ID."""
     if (start.origin == "preview") != (binding.release is None):
         raise PermissionDenied("Use Preview for drafts and published versions for application sessions")
     return StudioSession(
@@ -107,6 +116,7 @@ def session_row(ctx: RequestContext, binding: Binding, start: StartSession, now:
 
 
 def summary(row: StudioSession) -> Payload:
+    """Return only session metadata for navigation and history lists."""
     return {
         "id": row["id"],
         "ref": row["resource_ref"],
@@ -124,10 +134,13 @@ def summary(row: StudioSession) -> Payload:
 
 @dataclass
 class EncryptedWrites:
+    """Track newly encrypted artifacts until the surrounding database transaction commits."""
+
     store: PromptArtifactStore
     pending: list[PromptArtifactDelete] = field(default_factory=list)
 
     def seal(self, row: StudioSession, payload: Values) -> Payload:
+        """Bind each payload to its tenant, owner, session and sequence within the ciphertext."""
         bounded(payload, 256000)
         raw = json.dumps(
             {
@@ -152,6 +165,7 @@ class EncryptedWrites:
 
 @contextmanager
 def pending_writes(store: PromptArtifactStore) -> Iterator[EncryptedWrites]:
+    """Remove uncommitted artifacts on rollback without masking the original failure."""
     writes = EncryptedWrites(store)
     try:
         yield writes
@@ -165,6 +179,7 @@ def pending_writes(store: PromptArtifactStore) -> Iterator[EncryptedWrites]:
 
 
 def unseal(store: PromptArtifactStore, ctx: RequestContext, event: StudioEvent) -> Payload:
+    """Verify storage integrity and the event's owner and sequence before disclosing any text."""
     blob = event["artifact"]
     try:
         raw = store.read_prompt_artifact(

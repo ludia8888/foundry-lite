@@ -13,7 +13,13 @@ from foundry_lite.application.ports.adapter_failure import (
     AdapterFailureKind,
     AdapterFailureMode,
 )
-from foundry_lite.application.ports.language_model import LanguageModelAdapter, ModelEvent, ModelRequest, ModelResponse
+from foundry_lite.application.ports.language_model import (
+    LanguageModelAdapter,
+    ModelEvent,
+    ModelInvocationRoute,
+    ModelRequest,
+    ModelResponse,
+)
 from foundry_lite.application.ports.model_registry_repository import ModelCatalogSeed
 from foundry_lite.infrastructure.adapters.chat_completion_codec import chat_request, chat_response, chat_validation
 from foundry_lite.infrastructure.adapters.local_chat_config import (
@@ -65,11 +71,7 @@ class LocalChatModels:
             or route.provider_type != LOCAL_CHAT
             or route.secret_ref != LOOPBACK_WITHOUT_CREDENTIALS
             or endpoint is None
-            or endpoint.model != route.provider_model_id
-            or endpoint.revision != route.model_revision
-            or route.catalog_model_id != endpoint.seed().model_id
-            or endpoint.context != route.context_limit
-            or endpoint.output != route.output_limit
+            or not _matches_endpoint(endpoint, route)
         ):
             raise chat_validation("registration_mismatch")
         return endpoint
@@ -122,3 +124,14 @@ def _send(port: int, payload: bytes, timeout: int) -> bytes:
 def _failure(kind: AdapterFailureKind) -> AdapterError:
     mode = next(item for item in _MODES if item.kind == kind)
     return AdapterError(AdapterFailure(LOCAL_CHAT, "complete", kind, mode.is_retryable, mode.operator_message))
+
+
+def _matches_endpoint(endpoint: ChatEndpoint, route: ModelInvocationRoute) -> bool:
+    """Reject alias drift even if the server would accept the incorrect model."""
+    return (
+        endpoint.model == route.provider_model_id
+        and endpoint.revision == route.model_revision
+        and route.catalog_model_id == endpoint.seed().model_id
+        and endpoint.context == route.context_limit
+        and endpoint.output == route.output_limit
+    )

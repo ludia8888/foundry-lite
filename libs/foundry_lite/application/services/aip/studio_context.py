@@ -42,6 +42,7 @@ def _stamp(value: str) -> str:
 
 
 def object_item(row: Values, partition: str) -> RetrievedContextItem:
+    """Bind the exact allowed projection and version to one stable evidence identifier."""
     ref = f"object://{row['objectType']}/{row['objectId']}"
     version = str(row["objectVersion"])
     content = json.dumps(row, separators=(",", ":"), ensure_ascii=True, sort_keys=True)
@@ -62,12 +63,15 @@ def object_item(row: Values, partition: str) -> RetrievedContextItem:
 
 @dataclass
 class SessionContext:
+    """Per-session values with deduplicated evidence and separate intermediate object sets."""
+
     inputs: Payload
     values: Payload = field(default_factory=dict)
     sets: dict[str, list[Payload]] = field(default_factory=dict)
     evidence: dict[str, RetrievedContextItem] = field(default_factory=dict)
 
     def add(self, key: str, rows: list[Payload], partition: str) -> None:
+        """Keep raw rows local to the calculation and pass only their context IDs as variables."""
         self.sets[key] = rows
         ids = []
         for row in rows:
@@ -87,6 +91,8 @@ class SessionContext:
 
 @dataclass(frozen=True)
 class ContextReader:
+    """Reuse the current caller's object, link and document access controls."""
+
     query: ObjectQueryService
     links: ObjectLinksService
     policy: PolicyService
@@ -94,6 +100,7 @@ class ContextReader:
     verifier: CitationSourceVerifier
 
     def build(self, ctx: RequestContext, definition: Values, inputs: Values) -> SessionContext:
+        """Bind declared inputs and execute the ordered pre-run calculations once."""
         state = SessionContext(bind(parameters(definition), inputs))
         for variable in variables(definition):
             self._compute(ctx, state, variable)
@@ -141,6 +148,7 @@ class ContextReader:
         ]
 
     def _linked(self, ctx: RequestContext, spec: Values, previous: list[Payload], limit: int) -> list[Payload]:
+        """Follow authorized links and count each distinct target once."""
         rows: dict[tuple[str, str], Payload] = {}
         for row in previous:
             related = self.links.get_links(str(row["objectType"]), str(row["objectId"]), str(spec["linkType"]), ctx=ctx)
@@ -158,6 +166,7 @@ class ContextReader:
     def read_context_object(
         self, ctx: RequestContext, object_type: str, object_id: str, selected: tuple[str, ...]
     ) -> Payload:
+        """Read the current version and project only properties safe for model input."""
         text(object_id, "objectId", maximum=500)
         row = self.query.get_object(object_type, object_id, ctx=ctx)
         properties = row["properties"]
@@ -177,11 +186,13 @@ class ContextReader:
         }
 
     def _excluded(self, ctx: RequestContext, object_type: str) -> set[str]:
+        """Exclude classified fields even for users allowed to see them in the data browser."""
         return self.policy.masked_property_names(ctx, object_type) | self.policy.sensitive_property_names(
             ctx, object_type
         )
 
     def documents(self, ctx: RequestContext, query: str, version: str) -> tuple[RetrievedContextItem, ...]:
+        """Retrieve bounded document text using the authenticated tenant's internal partition."""
         request = ContextRetrievalRequest(
             tenant_id=ctx.tenant_id,
             actor_user_id=ctx.actor_user_id,
@@ -214,6 +225,7 @@ class ContextReader:
                 raise ConflictDetected("The context changed. Start a new session to refresh the evidence.")
 
     def _verify_document(self, ctx: RequestContext, pin: Values) -> None:
+        """Recheck a previously used content unit against the authoritative version and hash."""
         request = CitationSourceVerificationRequest(
             "content_unit", str(pin["ref"]), str(pin["version"]), str(pin["hash"])
         )
@@ -226,6 +238,7 @@ class ContextReader:
 
 
 def display_source(item: RetrievedContextItem) -> Payload:
+    """Separate model context from the limited evidence shown to the user."""
     data: Payload = {
         "kind": item.kind,
         "ref": item.source_ref,

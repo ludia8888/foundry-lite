@@ -18,6 +18,7 @@ _PRIMITIVES = {"string", "boolean", "integer", "double"}
 
 
 def bounded(value: object, limit: int = 131072) -> None:
+    """Limit persisted and model-bound data by its actual UTF-8 JSON size."""
     try:
         encoded = json.dumps(value, ensure_ascii=False, allow_nan=False).encode()
     except (ValueError, TypeError, RecursionError):
@@ -35,6 +36,7 @@ def json_record(value: object, label: str, *, fields: set[str] | None = None) ->
 
 
 def records(config: Values, key: str, *, limit: int = 24, fields: set[str] | None = None) -> tuple[Payload, ...]:
+    """Check list cardinality and reject unsupported fields on each item."""
     raw = config.get(key, [])
     if not isinstance(raw, list) or len(raw) > limit:
         raise ValidationFailed(f"{key} must be a list of at most {limit} items")
@@ -73,6 +75,7 @@ def prompts(definition: Values) -> tuple[str, str]:
 
 
 def parameters(definition: Values, key: str = "inputs") -> tuple[Payload, ...]:
+    """Validate parameter names, primitive types and uniqueness before binding values."""
     fields = records(definition, key, fields={"name", "type", "description", "required"})
     seen: set[str] = set()
     for field in fields:
@@ -87,25 +90,31 @@ def parameters(definition: Values, key: str = "inputs") -> tuple[Payload, ...]:
     return fields
 
 
+def _finite_decimal(value: object) -> bool:
+    """Keep boolean flags and non-finite results out of numeric prompts."""
+    return (
+        isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and -1e100 <= value <= 1e100
+        and math.isfinite(value)
+    )
+
+
 def typed_value(value: object, kind: object, key: str) -> object:
+    """Validate a scalar without converting booleans to numbers or rounding unsafe integers."""
     if kind == "string":
         return text(value, key, maximum=8000, is_optional=True)
     if kind == "boolean" and type(value) is bool:
         return value
     if kind == "integer" and type(value) is int and abs(value) <= 9_007_199_254_740_991:
         return value
-    if (
-        kind == "double"
-        and isinstance(value, int | float)
-        and not isinstance(value, bool)
-        and -1e100 <= value <= 1e100
-        and math.isfinite(value)
-    ):
+    if kind == "double" and _finite_decimal(value):
         return value
     raise ValidationFailed("Value does not match the declared type", details={"field": key, "type": kind})
 
 
 def bind(fields: Sequence[Values], values: Values) -> Payload:
+    """Reject unknown inputs and enforce required values for each declared parameter."""
     bounded(values, 32768)
     if values.keys() - {str(field["name"]) for field in fields}:
         raise ValidationFailed("Received an undeclared input")
@@ -133,6 +142,7 @@ def scalar_schema(kind: str) -> Payload:
 
 
 def output_schema(definition: Values) -> Payload | None:
+    """Compile the limited output type supported by the governed runtime."""
     mode = choice(definition.get("completion", "open"), {"open", "output"}, "completion")
     if mode == "open":
         return None
@@ -147,6 +157,7 @@ def output_schema(definition: Values) -> Payload | None:
 
 
 def validated_output(definition: Values, answer: str) -> Payload | None:
+    """Check the actual returned values independently of the provider schema promise."""
     if not output_schema(definition):
         return None
     try:

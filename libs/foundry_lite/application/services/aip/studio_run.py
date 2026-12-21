@@ -25,12 +25,15 @@ from foundry_lite.application.services.aip.studio_validation import (
     text,
     validated_output,
 )
+from foundry_lite.application.services.aip.tool_broker import ToolBrokerService
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import ValidationFailed
 
 
 @dataclass(frozen=True)
 class PendingTurn:
+    """Frozen model request inputs reserved under a session revision before leaving the transaction."""
+
     session_id: str
     run_id: str
     binding: Binding
@@ -47,6 +50,8 @@ class PendingTurn:
 
 @dataclass(frozen=True)
 class Outcome:
+    """Redacted failure or successful answer with the usage needed for monitoring."""
+
     event_type: str
     status: str
     data: Payload
@@ -59,6 +64,7 @@ class Outcome:
 
 
 def prompt_message(raw: str, state: Values) -> str:
+    """Substitute only declared application state values into the configured first message."""
     inputs = json_record(state.get("inputs"), "inputs")
     variables = json_record(state.get("variables"), "variables")
 
@@ -70,6 +76,7 @@ def prompt_message(raw: str, state: Values) -> str:
 
 
 def previous_messages(events: list[Payload]) -> tuple[ModelMessage, ...]:
+    """Build bounded conversation history from completed question and answer pairs."""
     prior: list[ModelMessage] = []
     question = ""
     for event in events:
@@ -86,6 +93,7 @@ def previous_messages(events: list[Payload]) -> tuple[ModelMessage, ...]:
 
 
 def evidence(ctx: RequestContext, turn: PendingTurn, reader: ContextReader) -> tuple[RetrievedContextItem, ...]:
+    """Reconstruct the pinned object projection and retrieve optional per-message documents."""
     pins = tuple(
         object_item(json_record(item["object"], "object"), f"{ctx.tenant_id}:internal")
         for item in records(turn.state, "sources")
@@ -96,6 +104,7 @@ def evidence(ctx: RequestContext, turn: PendingTurn, reader: ContextReader) -> t
 
 
 def _schema(turn: PendingTurn, items: tuple[RetrievedContextItem, ...]) -> Payload | None:
+    """Restrict reference identifiers to the evidence actually included in the turn."""
     definition = turn.binding.snapshot["definition"]
     configured = output_schema(definition)
     if configured or not definition.get("citations") or turn.model.is_test or not items:
@@ -166,6 +175,7 @@ def _request(
 
 
 def _with_tools(request: AgentRuntimeRequest, broker: StudioBroker) -> AgentRuntimeRequest:
+    """Apply a bounded tool loop only when the author supplied an approved manifest."""
     tools = broker.manifest()
     if not tools:
         return request
@@ -182,8 +192,14 @@ def _with_tools(request: AgentRuntimeRequest, broker: StudioBroker) -> AgentRunt
 
 
 def run_turn(
-    ctx: RequestContext, turn: PendingTurn, reader: ContextReader, broker: StudioBroker, runtime: AgentRuntimeService
+    ctx: RequestContext,
+    turn: PendingTurn,
+    reader: ContextReader,
+    service: ToolBrokerService,
+    runtime: AgentRuntimeService,
 ) -> Outcome:
+    """Invoke the governed runtime and classify the completed response for the journal."""
+    broker = StudioBroker(service, reader, turn.binding.snapshot["definition"])
     items = evidence(ctx, turn, reader)
     schema = _schema(turn, items)
     result = runtime.run(ctx, _with_tools(_request(ctx, turn, items, schema), broker))
@@ -220,6 +236,7 @@ def _answer(
 
 
 def _references(answer: str, items: tuple[RetrievedContextItem, ...]) -> tuple[str, list[str]]:
+    """Validate both the answer envelope and all model-supplied citation identifiers."""
     value = json_record(json.loads(answer), "response")
     refs = value.get("references")
     allowed = {item.context_id for item in items}

@@ -32,14 +32,17 @@ def _guard_schema(value: object, depth: int = 0) -> None:
         if any(key.startswith("$") or key in {"pattern", "patternProperties"} for key in value):
             raise chat_validation("unsupported_schema")
         for key, item in value.items():
-            if key in {"maxItems", "minItems", "minLength", "maxLength"} and (
-                type(item) is not int or not 0 <= item <= 4096
-            ):
-                raise chat_validation("schema_limit")
+            _guard_constraint(key, item)
             _guard_schema(item, depth + 1)
     elif isinstance(value, list):
         for item in value:
             _guard_schema(item, depth + 1)
+
+
+def _guard_constraint(key: str, item: object) -> None:
+    """Cap schema bounds before a grammar is built by the model server."""
+    if key in {"maxItems", "minItems", "minLength", "maxLength"} and (type(item) is not int or not 0 <= item <= 4096):
+        raise chat_validation("schema_limit")
 
 
 def _function(index: int, tool: ModelToolSchema) -> dict[str, object]:
@@ -49,7 +52,8 @@ def _function(index: int, tool: ModelToolSchema) -> dict[str, object]:
     return {"name": wire_name(index, tool), "description": tool.description, "parameters": dict(tool.parameters)}
 
 
-def chat_request(request: ModelRequest) -> bytes:
+def _request_model(request: ModelRequest) -> str:
+    """Reject missing model pins or unsupported messages before contacting the provider."""
     route = request.resolved_route
     if not route or route.provider_profile != LOCAL_CHAT:
         raise chat_validation("route_required")
@@ -57,15 +61,29 @@ def chat_request(request: ModelRequest) -> bytes:
         raise chat_validation("sampling_parameters")
     if any(m.media_references for m in request.messages) or not any(m.role == "user" for m in request.messages):
         raise chat_validation("text_messages_required")
-    if request.tools != tuple(tool.name for tool in request.tool_schemas):
-        raise chat_validation("tool_schema_required")
+    return route.provider_model_id
+
+
+def chat_request(request: ModelRequest) -> bytes:
+    """Encode a single text completion with serial tool calls or a response schema."""
     payload: dict[str, object] = {
-        "model": route.provider_model_id,
+        "model": _request_model(request),
         "messages": [{"role": m.role, "content": m.content} for m in request.messages],
         "temperature": request.temperature,
         "stream": False,
         "max_tokens": request.max_output_tokens,
     }
+    _set_response_mode(request, payload)
+    data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
+    if len(data) > 1_048_576:
+        raise chat_validation("request_size")
+    return data
+
+
+def _set_response_mode(request: ModelRequest, payload: dict[str, object]) -> None:
+    """Expose only typed tools, reserving structured output for a final answer."""
+    if request.tools != tuple(tool.name for tool in request.tool_schemas):
+        raise chat_validation("tool_schema_required")
     if request.tools:
         payload["tools"] = [
             {"type": "function", "function": _function(i, t)} for i, t in enumerate(request.tool_schemas)
@@ -80,10 +98,6 @@ def chat_request(request: ModelRequest) -> bytes:
             "type": "json_schema",
             "json_schema": {"name": "response", "strict": True, "schema": schema},
         }
-    data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
-    if len(data) > 1_048_576:
-        raise chat_validation("request_size")
-    return data
 
 
 def _object(value: object) -> Mapping[str, object]:
@@ -111,15 +125,25 @@ def _count(value: object) -> int:
     return value
 
 
-def chat_response(request: ModelRequest, data: bytes, latency: float) -> ModelResponse:
-    route = request.resolved_route
-    body = _object(json.loads(data))
-    if not route or body.get("model") != route.provider_model_id:
-        raise chat_validation("unexpected_model")
+def _one_choice(body: Mapping[str, object]) -> Mapping[str, object]:
+    """Select an unambiguous, completed assistant turn."""
     choices = body.get("choices")
     if not isinstance(choices, list) or len(choices) != 1:
         raise chat_validation("expected_one_choice")
-    choice = _object(choices[0])
+    return _object(choices[0])
+
+
+def _content(value: object, calls: list[object]) -> str:
+    """Only a tool invocation can omit the assistant's visible answer."""
+    if value is None and calls:
+        return ""
+    if not isinstance(value, str) or (not value.strip() and not calls):
+        raise chat_validation("missing_content")
+    return value
+
+
+def _assistant(choice: Mapping[str, object]) -> tuple[str, str, list[object]]:
+    """Reject truncated messages and unsolicited parallel tool invocations."""
     message = _object(choice.get("message"))
     content = message.get("content")
     finish = choice.get("finish_reason")
@@ -128,10 +152,15 @@ def chat_response(request: ModelRequest, data: bytes, latency: float) -> ModelRe
     calls = message.get("tool_calls", [])
     if not isinstance(calls, list) or len(calls) > 1 or bool(calls) != (finish == "tool_calls"):
         raise chat_validation("unexpected_tools")
-    if content is None and calls:
-        content = ""
-    if not isinstance(content, str) or (not content.strip() and not calls):
-        raise chat_validation("missing_content")
+    return _content(content, calls), str(finish), calls
+
+
+def chat_response(request: ModelRequest, data: bytes, latency: float) -> ModelResponse:
+    route = request.resolved_route
+    body = _object(json.loads(data))
+    if not route or body.get("model") != route.provider_model_id:
+        raise chat_validation("unexpected_model")
+    content, finish, calls = _assistant(_one_choice(body))
     usage = _object(body.get("usage"))
     return ModelResponse(
         provider=LOCAL_CHAT,

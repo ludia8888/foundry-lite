@@ -11,6 +11,7 @@ from foundry_lite.application.core_services import CoreServices
 from foundry_lite.application.dependencies import CoreDependencies
 from foundry_lite.application.facades import (
     ActionGateway,
+    AipStudio,
     AipWorkspace,
     AuthGateway,
     CodeRepositories,
@@ -41,7 +42,6 @@ from foundry_lite.application.facades import (
     WorkspaceNavigation,
     build_governed_release_workspace,
 )
-from foundry_lite.application.facades.studio import AipStudio
 from foundry_lite.application.foundry_lifecycle import FoundryRuntimeLifecycle
 from foundry_lite.application.model_catalog_bootstrap import ensure_model_catalog
 from foundry_lite.application.osdk import (

@@ -2,29 +2,21 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 
 from foundry_lite.application.ports import TransactionContext
-from foundry_lite.application.ports.aip_studio_repository import StudioSession
-from foundry_lite.application.ports.prompt_artifact_store import PromptArtifactStore
 from foundry_lite.application.primitives import _now
 from foundry_lite.application.services.aip import studio_access as access
-from foundry_lite.application.services.aip.action_proposal import ActionProposalService
-from foundry_lite.application.services.aip.agent_runtime import AgentRuntimeService
-from foundry_lite.application.services.aip.agent_runtime_ledger import new_ai_run_id
-from foundry_lite.application.services.aip.model_catalog import ModelChoice, select_model
-from foundry_lite.application.services.aip.model_gateway import ModelGatewayService
-from foundry_lite.application.services.aip.retrieval_orchestrator import RetrievalContentSearch
-from foundry_lite.application.services.aip.studio_agent_definition import check_definition
+from foundry_lite.application.services.aip import studio_plan as plan
 from foundry_lite.application.services.aip.studio_context import ContextReader
 from foundry_lite.application.services.aip.studio_events import (
-    MAX_EVENTS,
     EncryptedWrites,
+    PromptArtifactStore,
     SessionCommand,
     StartSession,
+    StudioSession,
     pending_writes,
     scope_hash,
-    session_row,
     summary,
 )
 from foundry_lite.application.services.aip.studio_journal import Journal, Step, run_trace, session_view
@@ -32,33 +24,21 @@ from foundry_lite.application.services.aip.studio_review import request_review
 from foundry_lite.application.services.aip.studio_run import (
     Outcome,
     PendingTurn,
-    previous_messages,
-    prompt_message,
     run_turn,
 )
-from foundry_lite.application.services.aip.studio_tools import StudioBroker
-from foundry_lite.application.services.aip.studio_validation import Payload, json_record
-from foundry_lite.application.services.aip.tool_broker import ToolBrokerService
+from foundry_lite.application.services.aip.studio_session_support import SessionCollaborators
+from foundry_lite.application.services.aip.studio_validation import Payload
 from foundry_lite.application.services.base import CoreService
-from foundry_lite.application.services.object_store.links import ObjectLinksService
-from foundry_lite.application.services.object_store.query import ObjectQueryService
 from foundry_lite.application.services.resource_catalog_commands import execute_once
-from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
-from foundry_lite.application.services.runtime_service import RuntimeService
 from foundry_lite.application.services.workspace_identity import require_workspace_user
 from foundry_lite.domain.context import RequestContext
-from foundry_lite.domain.errors import ConflictDetected, FoundryLiteError, PermissionDenied, ValidationFailed
+from foundry_lite.domain.errors import ConflictDetected, FoundryLiteError, PermissionDenied
 
 
-@dataclass
-class _Intent:
-    command: StartSession | SessionCommand
-    writes: EncryptedWrites
-    models: tuple[ModelChoice, ...]
-    pending: PendingTurn | None = None
+class StudioSessionService(SessionCollaborators, CoreService):
+    """Run owner-private sessions with a durable reservation before each model call."""
 
-
-class StudioSessionService(CoreService):
+    prompt_artifact_store: PromptArtifactStore
     required_dependencies = (
         "engine",
         "aip_studio_repository",
@@ -78,16 +58,6 @@ class StudioSessionService(CoreService):
         "agent_runtime_service",
         "action_proposal_service",
     )
-    resource_catalog_service: ResourceCatalogService
-    runtime_service: RuntimeService
-    model_gateway_service: ModelGatewayService
-    object_query_service: ObjectQueryService
-    object_links_service: ObjectLinksService
-    content_retrieval_service: RetrievalContentSearch
-    tool_broker_service: ToolBrokerService
-    action_proposal_service: ActionProposalService
-    agent_runtime_service: AgentRuntimeService
-    prompt_artifact_store: PromptArtifactStore
 
     def _journal(self) -> Journal:
         reader = ContextReader(
@@ -100,6 +70,7 @@ class StudioSessionService(CoreService):
         return Journal(self.aip_studio_repository, self.resource_catalog_service, self.prompt_artifact_store, reader)
 
     def list_sessions(self, ctx: RequestContext, ref: str) -> Payload:
+        """Return the current user's sessions whose authorization scope still matches."""
         require_workspace_user(ctx)
         with self.engine.begin() as conn:
             resource = access.read_file(self.resource_catalog_service, conn, ctx, ref)
@@ -110,6 +81,7 @@ class StudioSessionService(CoreService):
             return {"sessions": [summary(row) for row in rows if row["access_hash"] == current]}
 
     def get_session(self, ctx: RequestContext, session_id: str, *, through: int | None = None) -> Payload:
+        """Authorize the file and replay the selected history prefix with live evidence checks."""
         require_workspace_user(ctx)
         journal = self._journal()
         with self.engine.begin() as conn:
@@ -120,6 +92,7 @@ class StudioSessionService(CoreService):
     def change_session(
         self, ctx: RequestContext, cmd: StartSession | SessionCommand, *, idempotency_key: str
     ) -> Payload:
+        """Start or extend a session, running the model only for the winning reservation."""
         require_workspace_user(ctx)
         cmd.validate()
         identifier = cmd.ref if isinstance(cmd, StartSession) else cmd.session_id
@@ -148,10 +121,11 @@ class StudioSessionService(CoreService):
     def _reserve(
         self, ctx: RequestContext, cmd: StartSession | SessionCommand, key: str
     ) -> tuple[Payload, PendingTurn | None]:
+        """Commit the command receipt and pending turn before yielding control to inference."""
         catalog = self.resource_catalog_service
         models = self.model_gateway_service.list_models(ctx)
         with pending_writes(self.prompt_artifact_store) as writes, self.engine.begin() as conn:
-            intent = _Intent(cmd, writes, models)
+            intent = plan.Intent(cmd, writes, models)
             access.lock_request(catalog, conn, ctx, key)
             receipt = execute_once(
                 catalog,
@@ -167,7 +141,7 @@ class StudioSessionService(CoreService):
                 raise ConflictDetected("The session resource moved")
         return receipt, intent.pending
 
-    def _apply(self, conn: TransactionContext, ctx: RequestContext, intent: _Intent, now: str) -> Payload:
+    def _apply(self, conn: TransactionContext, ctx: RequestContext, intent: plan.Intent, now: str) -> Payload:
         journal = self._journal()
         cmd = intent.command
         if isinstance(cmd, StartSession):
@@ -183,10 +157,10 @@ class StudioSessionService(CoreService):
                 step = request_review(self.action_proposal_service, conn, ctx, row, pin, history, cmd.target)
                 self._append(conn, ctx, row, step, intent.writes)
             elif cmd.operation in {"feedback", "cancel"}:
-                step = _control_step(cmd, row, history)
+                step = plan.control_step(cmd, row, history)
                 self._append(conn, ctx, row, step, intent.writes)
             else:
-                message = _new_message(cmd, row, history, pin)
+                message = plan.new_message(cmd, row, history, pin)
                 self._begin_turn(conn, ctx, intent, row, pin, history, message)
         return {
             "sessionId": row["id"],
@@ -196,49 +170,37 @@ class StudioSessionService(CoreService):
         }
 
     def _create(
-        self, conn: TransactionContext, ctx: RequestContext, intent: _Intent, cmd: StartSession, now: str
+        self, conn: TransactionContext, ctx: RequestContext, intent: plan.Intent, cmd: StartSession, now: str
     ) -> tuple[StudioSession, access.Binding]:
+        """Read the selected revision and persist the initial authorized context."""
         resource = access.read_file(self.resource_catalog_service, conn, ctx, cmd.ref)
         pin = access.read_binding(self.aip_studio_repository, conn, resource, cmd.version)
-        if pin.kind not in {"agent", "chatbot"}:
-            raise ValidationFailed("Choose a conversational agent")
-        config = pin.snapshot["definition"]
-        check_definition(config, _model(intent, pin), is_publishing=True)
-        row = session_row(ctx, pin, cmd, now)
-        context = self._journal().reader.build(ctx, config, cmd.inputs)
-        state = context.payload()
+        row, state, initial = plan.start(ctx, self._journal().reader, intent, pin, cmd, now)
         self._append(conn, ctx, row, Step("sessionCreated", "open", None, state, {}), intent.writes)
-        initial = str(config.get("initialMessage", "")).strip()
-        if initial and not cmd.is_initial_deferred:
-            self._begin_turn(
-                conn, ctx, intent, row, pin, [{"type": "sessionCreated", "data": state}], prompt_message(initial, state)
-            )
+        if initial:
+            self._begin_turn(conn, ctx, intent, row, pin, [{"type": "sessionCreated", "data": state}], initial)
         return row, pin
 
     def _begin_turn(
         self,
         conn: TransactionContext,
         ctx: RequestContext,
-        intent: _Intent,
+        intent: plan.Intent,
         row: StudioSession,
         pin: access.Binding,
         history: list[Payload],
         message: str,
     ) -> None:
-        if row["revision"] > MAX_EVENTS - 2:
-            raise ValidationFailed("Start a new session to continue")
-        run = new_ai_run_id()
-        state = json_record(history[0]["data"], "initial state")
-        intent.pending = PendingTurn(
-            row["id"], run, pin, _model(intent, pin), state, message, previous_messages(history)
-        )
+        """Allocate a run and mark the conversation busy within the command transaction."""
+        intent.pending = plan.reserve_turn(row, intent, pin, history, message)
+        run = intent.pending.run_id
         self._append(conn, ctx, row, Step("userMessage", "running", run, {"message": message}, {}), intent.writes)
 
     def _perform(self, ctx: RequestContext, turn: PendingTurn) -> None:
+        """Keep potentially slow model calls outside database transactions."""
         reader = self._journal().reader
-        broker = StudioBroker(self.tool_broker_service, reader, turn.binding.snapshot["definition"])
         try:
-            outcome = run_turn(ctx, turn, reader, broker, self.agent_runtime_service)
+            outcome = run_turn(ctx, turn, reader, self.tool_broker_service, self.agent_runtime_service)
         except FoundryLiteError as exc:
             outcome = Outcome.failure(exc.code)
         except Exception:
@@ -247,6 +209,7 @@ class StudioSessionService(CoreService):
         self._finish(ctx, turn, outcome)
 
     def _finish(self, ctx: RequestContext, turn: PendingTurn, result: Outcome) -> None:
+        """Discard a cancelled result and accept only the currently reserved run."""
         with pending_writes(self.prompt_artifact_store) as writes, self.engine.begin() as conn:
             access.lock_request(self.resource_catalog_service, conn, ctx, turn.run_id)
             row, _ = self._journal().read_session_binding(conn, ctx, turn.session_id)
@@ -261,6 +224,7 @@ class StudioSessionService(CoreService):
     def _append(
         self, conn: TransactionContext, ctx: RequestContext, row: StudioSession, step: Step, writes: EncryptedWrites
     ) -> None:
+        """Commit the event, audit metadata and outbox delivery reference together."""
         event = self._journal().record_event(conn, row, step, writes, _now())
         payload = {
             "ref": row["resource_ref"],
@@ -293,40 +257,3 @@ class StudioSessionService(CoreService):
         )
         if delivery is None:
             raise ConflictDetected("Session event could not be recorded")
-
-
-def _model(intent: _Intent, pin: access.Binding) -> ModelChoice:
-    model = pin.snapshot["model_pin"]
-    return select_model(intent.models, str(model["alias"]), expected=model)
-
-
-def _control_step(cmd: SessionCommand, row: StudioSession, history: list[Payload]) -> Step:
-    if cmd.operation == "cancel":
-        if row["status"] in {"completed", "cancelled"}:
-            raise ConflictDetected("Session is already closed")
-        return Step("sessionCancelled", "cancelled", row["active_run_id"], {}, {})
-    if row["status"] in {"running", "cancelled"}:
-        raise ConflictDetected("Cannot leave feedback now")
-    if not any(e["sequence"] == cmd.target and e["type"] == "assistantMessage" for e in history):
-        raise ValidationFailed("Select an assistant response")
-    return Step(
-        "feedback", row["status"], None, {"target": cmd.target, "rating": cmd.rating, "message": cmd.message}, {}
-    )
-
-
-def _new_message(cmd: SessionCommand, row: StudioSession, history: list[Payload], pin: access.Binding) -> str:
-    if row["status"] not in {"open", "failed"}:
-        raise ConflictDetected("The session is closed or already processing a message")
-    initial = str(pin.snapshot["definition"].get("initialMessage", "")).strip()
-    if cmd.operation == "initial":
-        if not initial or row["revision"] != 1:
-            raise ConflictDetected("Initial message is not available")
-        return prompt_message(initial, json_record(history[0]["data"], "state"))
-    if initial and row["revision"] == 1:
-        raise ConflictDetected("Run the configured initial message first")
-    if cmd.operation == "message":
-        return cmd.message
-    if row["status"] != "failed":
-        raise ConflictDetected("Only failed turns may be retried")
-    prior = next(event for event in reversed(history) if event["type"] == "userMessage")
-    return str(json_record(prior["data"], "message")["message"])

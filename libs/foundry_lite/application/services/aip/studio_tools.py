@@ -44,6 +44,8 @@ def _spec(config: Values) -> ToolSpec:
 
 @dataclass
 class StudioBroker:
+    """Per-turn broker recording only the results authorized for this caller."""
+
     service: ToolBrokerService
     reader: ContextReader
     definition: Values
@@ -51,6 +53,7 @@ class StudioBroker:
     sources: list[Payload] = field(default_factory=list)
 
     def manifest(self) -> tuple[ToolSpec, ...]:
+        """Generate the permitted tool schemas from the pinned agent definition."""
         return tuple(_spec(tool) for tool in tools(self.definition))
 
     def execute(self, ctx: RequestContext, request: ToolBrokerRequest) -> ToolBrokerResult:
@@ -81,6 +84,7 @@ class StudioBroker:
 
 
 def _plan(config: Values, row: Values, args: Values) -> Payload:
+    """Prepare an inert version-checked action for subsequent human review."""
     params = json_record(args.get("parameters"), "parameters")
     bounded(params, 4096)
     return {

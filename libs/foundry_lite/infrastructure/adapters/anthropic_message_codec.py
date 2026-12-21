@@ -31,11 +31,6 @@ def build_anthropic_payload(
     """Compile one governed request into the current Anthropic Messages API body."""
 
     route = _required_route(request)
-    if request.tools != tuple(tool.name for tool in request.tool_schemas):
-        raise _validation(
-            "Anthropic tool definitions require typed schemas, not name-only tools",
-            "tool_schema_required",
-        )
     messages = _compiled_messages(request, route, media_resolver)
     if not messages or not any(message["role"] == "user" for message in messages):
         raise _validation("Anthropic Messages API requires at least one user message", "user_message_required")
@@ -49,18 +44,28 @@ def build_anthropic_payload(
         payload["system"] = system
     if route.capabilities.get("sampling_parameters") is not False:
         payload["temperature"] = request.temperature
-    if request.tools:
-        payload["tools"] = [
-            {"name": wire_name(i, tool), "description": tool.description, "input_schema": dict(tool.parameters)}
-            for i, tool in enumerate(request.tool_schemas)
-        ]
-        payload["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
+    _add_tools(request, payload)
     if request.response_schema:
         payload["output_config"] = {"format": {"type": "json_schema", "schema": _response_schema(request)}}
     if request.thinking_mode != "provider_default":
         payload["thinking"] = {"type": request.thinking_mode}
     _guard_request_size(payload)
     return payload
+
+
+def _add_tools(request: ModelRequest, payload: dict[str, object]) -> None:
+    """Require one typed schema per approved tool and disable concurrent tool calls."""
+    if request.tools != tuple(tool.name for tool in request.tool_schemas):
+        raise _validation(
+            "Anthropic tool definitions require typed schemas, not name-only tools",
+            "tool_schema_required",
+        )
+    if request.tools:
+        payload["tools"] = [
+            {"name": wire_name(i, tool), "description": tool.description, "input_schema": dict(tool.parameters)}
+            for i, tool in enumerate(request.tool_schemas)
+        ]
+        payload["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
 
 
 def _compiled_messages(

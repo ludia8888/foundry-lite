@@ -26,6 +26,8 @@ from foundry_lite.domain.errors import ConflictDetected, NotFound, PermissionDen
 
 @dataclass(frozen=True)
 class Journal:
+    """Project authorized session state from immutable encrypted events."""
+
     repository: AipStudioRepository
     catalog: ResourceCatalogService
     store: PromptArtifactStore
@@ -34,6 +36,7 @@ class Journal:
     def read_session_binding(
         self, conn: TransactionContext, ctx: RequestContext, session_id: str
     ) -> tuple[StudioSession, access.Binding]:
+        """Reject an inaccessible owner, changed permission scope or mismatched file pin."""
         row = self.repository.get_session(
             transaction=conn, tenant_id=ctx.tenant_id, actor_user_id=ctx.actor_user_id, session_id=session_id
         )
@@ -55,6 +58,7 @@ class Journal:
     def playback(
         self, conn: TransactionContext, ctx: RequestContext, row: StudioSession, through: int | None = None
     ) -> list[Payload]:
+        """Verify the requested history prefix and recheck each distinct source before returning it."""
         sequence = row["revision"] if through is None else number(through, "through", 1, row["revision"])
         events = self.repository.list_events(
             transaction=conn, tenant_id=ctx.tenant_id, session_id=row["id"], through=sequence
@@ -78,6 +82,7 @@ class Journal:
     def record_event(
         self, conn: TransactionContext, row: StudioSession, step: Step, writes: EncryptedWrites, now: str
     ) -> StudioEvent:
+        """Conditionally advance the revision and insert its encrypted event atomically."""
         previous = row["revision"]
         if previous >= MAX_EVENTS:
             raise ValidationFailed("Start a new session to continue")
@@ -103,6 +108,8 @@ class Journal:
 
 @dataclass(frozen=True)
 class Step:
+    """A pending journal transition with separately specified public usage and private contents."""
+
     name: str
     status: str
     run_id: str | None
@@ -111,6 +118,7 @@ class Step:
 
 
 def session_view(row: StudioSession, history: list[Payload], binding: access.Binding) -> Payload:
+    """Reconstruct the status and active run at the selected point in time."""
     info = summary(row)
     latest = history[-1]
     if len(history) < row["revision"]:
@@ -134,6 +142,7 @@ def session_view(row: StudioSession, history: list[Payload], binding: access.Bin
 def run_trace(
     repo: AiRunRepository, conn: TransactionContext, ctx: RequestContext, session_id: str, run_id: str
 ) -> Payload:
+    """Read telemetry only from the named session and the authenticated actor's ledger."""
     ledger = repo.ledger_for_run(transaction=conn, tenant_id=ctx.tenant_id, ai_run_id=run_id)
     if not ledger:
         return {}
@@ -144,6 +153,7 @@ def run_trace(
 
 
 def _trace_summary(ledger: AiRunLedgerSnapshot) -> Payload:
+    """Expose timing and counts without raw model requests or hidden deliberations."""
     run = ledger["run"]
     return {
         "traceId": run["trace_id"],

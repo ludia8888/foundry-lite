@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import insert, select
 from sqlalchemy.engine import Engine
 
 from foundry_lite.application.ports.aip_studio_repository import (
@@ -14,7 +14,9 @@ from foundry_lite.application.ports.aip_studio_repository import (
     StudioVersion,
     StudioVersionSummary,
 )
+from foundry_lite.application.state_transitions import STUDIO_SESSION_TRANSITIONS
 from foundry_lite.infrastructure import schema as db
+from foundry_lite.infrastructure.repositories.status_cas import cas_status_update
 
 
 class SqlAlchemyAipStudioRepository:
@@ -77,26 +79,29 @@ class SqlAlchemyAipStudioRepository:
         return [cast(StudioRelease, dict(row)) for row in rows]
 
     def save_session(self, *, transaction: Any, record: StudioSession, previous_revision: int | None) -> bool:
+        """Append a known revision only for the same owner and an allowed state change."""
         t = db.aip_studio_sessions
         if previous_revision is None:
+            if record["revision"] != 1 or record["status"] != "open":
+                return False
             transaction.execute(insert(db.aip_studio_sessions).values({**record, "tenant_id": record["tenant_id"]}))
             return True
-        query = (
-            update(db.aip_studio_sessions)
-            .where(
-                t.c.tenant_id == record["tenant_id"],
-                t.c.id == record["id"],
-                t.c.actor_user_id == record["actor_user_id"],
-                t.c.revision == previous_revision,
-            )
-            .values(
-                status=record["status"],
-                revision=record["revision"],
-                updated_at=record["updated_at"],
-                active_run_id=record["active_run_id"],
-            )
+        transition = STUDIO_SESSION_TRANSITIONS.get(record["status"])
+        if transition is None or record["revision"] != previous_revision + 1:
+            return False
+        return cas_status_update(
+            transaction,
+            t,
+            tenant_id=record["tenant_id"],
+            row_id=record["id"],
+            transition=transition,
+            conditions=(t.c.actor_user_id == record["actor_user_id"], t.c.revision == previous_revision),
+            values={
+                "revision": record["revision"],
+                "updated_at": record["updated_at"],
+                "active_run_id": record["active_run_id"],
+            },
         )
-        return bool(transaction.execute(query).rowcount == 1)
 
     def get_session(
         self, *, transaction: Any, tenant_id: str, actor_user_id: str, session_id: str

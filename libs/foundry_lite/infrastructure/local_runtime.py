@@ -43,7 +43,6 @@ from foundry_lite.application.ports.dataset_storage import DatasetStorageAdapter
 from foundry_lite.application.ports.external_media_reader import ExternalMediaReader
 from foundry_lite.application.ports.media_processor import MediaProcessorAdapter
 from foundry_lite.application.ports.media_storage import MediaStorageAdapter
-from foundry_lite.application.ports.model_registry_repository import ModelCatalogSeed
 from foundry_lite.application.ports.ontology_repository import PropertyClassificationRow
 from foundry_lite.application.ports.search_adapter import SearchAdapter
 from foundry_lite.application.ports.secret_provider import SecretProvider
@@ -128,8 +127,6 @@ from foundry_lite.infrastructure.adapters.asr_processor import _faster_whisper_a
 from foundry_lite.infrastructure.adapters.fake_citation_source_verifier import FakeCitationSourceVerifier
 from foundry_lite.infrastructure.adapters.fake_context_provider import FakeContextProvider
 from foundry_lite.infrastructure.adapters.fake_tool_executor import FakeToolExecutor
-from foundry_lite.infrastructure.adapters.local_chat_config import local_endpoints
-from foundry_lite.infrastructure.adapters.local_chat_model import LocalChatModels
 from foundry_lite.infrastructure.adapters.local_embedding import (
     FASTEMBED_MODEL_VERSION,
     _fastembed_embedding_engine,
@@ -161,6 +158,15 @@ from foundry_lite.infrastructure.local_database_url import local_database_url, l
 from foundry_lite.infrastructure.local_file_boundary_composition import (
     LocalFileBoundaryAdapters,
     local_file_boundary_adapters,
+)
+from foundry_lite.infrastructure.local_model_profiles import (
+    ModelCatalogSeed,
+    additional_seeds,
+    fake_model_catalog_seed,
+    with_local_profiles,
+)
+from foundry_lite.infrastructure.local_model_profiles import (
+    anthropic_model_catalog_seed as _anthropic_model_catalog_seed,
 )
 from foundry_lite.infrastructure.postgres_rls import install_postgres_rls_tenant_context
 from foundry_lite.infrastructure.protected_runtime_host import require_protected_runtime_host
@@ -221,11 +227,6 @@ from foundry_lite.security.policy import ActionRoleProvider, ClassificationProvi
 
 _RUNTIME_PROFILE_ENV = "FOUNDRY_LITE_RUNTIME_PROFILE"
 _KAFKA_SUBSCRIPTIONS_ENV = "FOUNDRY_LITE_KAFKA_SUBSCRIPTIONS_JSON"
-_ANTHROPIC_MODEL_ENV = "FOUNDRY_LITE_ANTHROPIC_MODEL"
-_ANTHROPIC_AUTH_REFERENCE_ENV = "FOUNDRY_LITE_ANTHROPIC_SECRET_REF"
-_ANTHROPIC_REGION_ENV = "FOUNDRY_LITE_ANTHROPIC_REGION"
-_DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5"
-_LOCAL_FAKE_AUTH_REFERENCE = "local-fake-reference"
 _PROTECTED_REQUIRED_ADAPTER_PROFILES: Mapping[str, frozenset[str]] = {
     "action_file_scanner": frozenset({"clamav"}),
     "dataset_storage": frozenset({"s3-storage", "iceberg"}),
@@ -652,9 +653,7 @@ def _shared_runtime(
         media_repository,
         media.media_storage,
     )
-    endpoints = local_endpoints(os.environ, is_protected=runtime_profile.is_protected)
-    if endpoints:
-        language_model = LocalChatModels(language_model, endpoints)
+    language_model = with_local_profiles(language_model, is_protected=runtime_profile.is_protected)
     notification_policy_repository = SqlAlchemyActionNotificationPolicyRepository(
         engine,
         fallback=action_notification_recipient_directory_adapter(is_protected=runtime_profile.is_protected),
@@ -821,11 +820,7 @@ def _aip_dependencies(composition: _RuntimeComposition) -> AipDependencies:
         citation_source_verifier=composition.shared.citation_source_verifier,
         tool_executor=FakeToolExecutor(),
         model_catalog_seed=_language_model_catalog_seed(composition.profiles.language_model),
-        extra_model_seeds=(
-            composition.shared.language_model.seeds
-            if isinstance(composition.shared.language_model, LocalChatModels)
-            else ()
-        ),
+        extra_model_seeds=additional_seeds(composition.shared.language_model),
         trained_model_inference_port=_trained_model_inference_adapter(composition.profile),
         governed_release=build_governed_release_dependencies(
             engine,
@@ -890,66 +885,7 @@ def _language_model_catalog_seed(profile: str) -> ModelCatalogSeed:
     profile = _env_profile(os.environ, "FOUNDRY_LITE_LANGUAGE_MODEL_PROFILE", profile)
     if profile == "anthropic":
         return _anthropic_model_catalog_seed()
-    return _fake_model_catalog_seed()
-
-
-def _anthropic_model_catalog_seed() -> ModelCatalogSeed:
-    provider_model_id = os.getenv(_ANTHROPIC_MODEL_ENV, _DEFAULT_ANTHROPIC_MODEL).strip()
-    if not provider_model_id:
-        raise ValueError(f"{_ANTHROPIC_MODEL_ENV} cannot be blank")
-    return ModelCatalogSeed(
-        provider_id="anthropic-direct-provider",
-        provider_type="anthropic",
-        profile_name="anthropic",
-        region=os.getenv(_ANTHROPIC_REGION_ENV, "global").strip() or "global",
-        secret_ref=os.getenv(_ANTHROPIC_AUTH_REFERENCE_ENV, "anthropic_api_key").strip() or "anthropic_api_key",
-        retention_policy="anthropic_api_account_policy",
-        training_policy="anthropic_api_account_policy",
-        model_id=f"anthropic:{provider_model_id}",
-        provider_model_id=provider_model_id,
-        revision=provider_model_id,
-        lifecycle="stable",
-        capabilities_json={
-            "streaming": True,
-            "image_input": True,
-            "pdf_input": True,
-            "structured_outputs": True,
-            "sampling_parameters": not provider_model_id.startswith("claude-sonnet-5"),
-        },
-        context_limit=1_000_000 if provider_model_id.startswith("claude-sonnet-5") else 200_000,
-        output_limit=128_000 if provider_model_id.startswith("claude-sonnet-5") else 64_000,
-        pricing_json={},
-        allowed_classifications=("public", "internal"),
-        aliases=("default-completion", "gpt-governed", "document-vlm"),
-    )
-
-
-def _fake_model_catalog_seed() -> ModelCatalogSeed:
-    return ModelCatalogSeed(
-        provider_id="local-fake-provider",
-        provider_type="local-fake",
-        profile_name="fake-language-model",
-        region="us-east-1",
-        secret_ref=_LOCAL_FAKE_AUTH_REFERENCE,
-        retention_policy="zero_retention",
-        training_policy="no_train",
-        model_id="local-fake-model",
-        provider_model_id="local-fake-echo",
-        revision="2026-06-25",
-        lifecycle="stable",
-        capabilities_json={
-            "streaming": True,
-            "native_tools": False,
-            "image_input": True,
-            "pdf_input": True,
-            "structured_outputs": True,
-        },
-        context_limit=8192,
-        output_limit=1024,
-        pricing_json={"input_per_1k": 0.002, "output_per_1k": 0.006, "currency": "USD"},
-        allowed_classifications=("public", "internal"),
-        aliases=("default-completion", "gpt-governed", "document-vlm"),
-    )
+    return fake_model_catalog_seed()
 
 
 def _dataset_storage_adapter(storage_profile: str, object_storage_root: Path) -> DatasetStorageAdapter:

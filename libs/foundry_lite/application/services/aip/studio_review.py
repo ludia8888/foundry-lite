@@ -25,6 +25,7 @@ def request_review(
     history: list[Payload],
     target: int | None,
 ) -> Step:
+    """Submit a proposal from a published answer without applying an object edit."""
     if not pin.release or row["origin"] not in {"manager", "assist", "workshop"}:
         raise PermissionDenied("Only published application sessions can request review")
     if row["status"] not in {"open", "completed"}:
@@ -59,6 +60,7 @@ def _candidate(history: list[Payload], target: int) -> Payload:
 
 
 def _configured(pin: Binding, tool: Values, plan: Values) -> bool:
+    """Require that the selected plan corresponds to a tool on this pinned agent."""
     return any(
         item["kind"] == "action"
         and item["name"] == tool["name"]

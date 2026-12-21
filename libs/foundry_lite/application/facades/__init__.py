@@ -25,6 +25,7 @@ from foundry_lite.application.facades.resource_workspace import ResourceWorkspac
 from foundry_lite.application.facades.source_workspace import SourceWorkspace
 from foundry_lite.application.facades.sql_objects import SqlObjects
 from foundry_lite.application.facades.sql_worksheets import SqlWorksheets
+from foundry_lite.application.facades.studio import AipStudio
 from foundry_lite.application.facades.supply_chain_demo import SupplyChainDemo
 from foundry_lite.application.facades.transform_pipeline import TransformPipeline
 from foundry_lite.application.facades.virtual_tables import VirtualTableGateway
@@ -36,6 +37,7 @@ from foundry_lite.application.services.ontology_mcp_gateway import OntologyMcpGa
 
 __all__ = [
     "ActionGateway",
+    "AipStudio",
     "AipWorkspace",
     "AuthGateway",
     "CodeRepositories",

@@ -114,6 +114,12 @@ def _private_history(repo: AipStudioRepository, engine: Engine) -> None:
         assert repo.list_events(transaction=conn, tenant_id=TENANT, session_id="session1", through=1) == [event]
         assert repo.list_events(transaction=conn, tenant_id="other", session_id="session1", through=2) == []
 
+        invalid: StudioSession = {**active, "revision": 3}
+        assert not repo.save_session(transaction=conn, record=invalid, previous_revision=2)
+        cancelled: StudioSession = {**invalid, "status": "cancelled", "active_run_id": None}
+        assert repo.save_session(transaction=conn, record=cancelled, previous_revision=2)
+        assert not repo.save_session(transaction=conn, record={**first, "revision": 4}, previous_revision=3)
+
 
 def test_aip_studio_repository_sqlite() -> None:
     engine = create_engine("sqlite:///:memory:", future=True)

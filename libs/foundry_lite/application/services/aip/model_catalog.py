@@ -78,22 +78,29 @@ def model_choices(
     choices = []
     for alias in aliases:
         model = by_id.get(alias.model_id)
-        if not model or model.lifecycle in {"sunset", "deprecated"} or alias.status != "enabled":
+        if not model or not _active(model, alias):
             continue
         provider = by_provider.get(model.provider_id)
-        if (
-            not provider
-            or provider.status != "active"
-            or provider.profile_name not in adapter.supported_provider_profiles
-        ):
-            continue
-        revision = alias.version or model.revision
-        if isinstance(adapter, _RoutedModels) and not adapter.accepts_pin(
-            alias.alias, model.model_id, revision, provider.profile_name
-        ):
+        if not provider or not _servable(adapter, alias, model, provider):
             continue
         choices.append(_choice(alias, model, provider))
     return tuple(sorted(choices, key=lambda item: (item.is_test, item.alias != "default-completion", item.alias)))
+
+
+def _active(model: ModelRecord, alias: ModelAliasRecord) -> bool:
+    """Treat an expired model as unavailable even while the alias remains enabled."""
+    return model.lifecycle not in {"sunset", "deprecated"} and alias.status == "enabled"
+
+
+def _servable(
+    adapter: LanguageModelAdapter, alias: ModelAliasRecord, model: ModelRecord, provider: ModelProviderRecord
+) -> bool:
+    """Match the live adapter and exact revision before advertising a registered model."""
+    if provider.status != "active" or provider.profile_name not in adapter.supported_provider_profiles:
+        return False
+    return not isinstance(adapter, _RoutedModels) or adapter.accepts_pin(
+        alias.alias, model.model_id, alias.version or model.revision, provider.profile_name
+    )
 
 
 def _choice(alias: ModelAliasRecord, model: ModelRecord, provider: ModelProviderRecord) -> ModelChoice:

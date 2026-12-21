@@ -5,17 +5,22 @@ from __future__ import annotations
 from dataclasses import asdict
 
 from foundry_lite.application.ports import TransactionContext
-from foundry_lite.application.ports.aip_studio_repository import StudioRelease, StudioVersion
-from foundry_lite.application.ports.resource_catalog_repository import ResourceRow
 from foundry_lite.application.services.aip import studio_access as access
 from foundry_lite.application.services.aip.model_catalog import ModelChoice, select_model
 from foundry_lite.application.services.aip.model_gateway import ModelGatewayService
-from foundry_lite.application.services.aip.studio_agent_definition import check_definition
-from foundry_lite.application.services.aip.studio_documents import Draft, Publication, file_view, proof, read_history
+from foundry_lite.application.services.aip.studio_documents import (
+    Draft,
+    Publication,
+    command_id,
+    file_view,
+    proof,
+    read_history,
+    release_record,
+    snapshot_record,
+)
 from foundry_lite.application.services.aip.studio_validation import Payload, number, text
 from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.resource_catalog_commands import execute_once
-from foundry_lite.application.services.resource_catalog_payloads import stable_request_hash
 from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
 from foundry_lite.application.services.runtime_service import RuntimeService
 from foundry_lite.application.services.workspace_identity import require_workspace_user
@@ -24,6 +29,8 @@ from foundry_lite.domain.errors import ConflictDetected, ValidationFailed
 
 
 class StudioService(CoreService):
+    """Versioned authoring under Compass permissions, optimistic revisions and command receipts."""
+
     required_dependencies = ("engine", "aip_studio_repository")
     required_collaborators = ("runtime_service", "resource_catalog_service", "model_gateway_service")
     runtime_service: RuntimeService
@@ -31,6 +38,7 @@ class StudioService(CoreService):
     model_gateway_service: ModelGatewayService
 
     def list_documents(self, ctx: RequestContext) -> Payload:
+        """Resolve the caller's accessible drafts and publications on demand."""
         require_workspace_user(ctx)
         with self.engine.begin() as conn:
             return {"items": access.visible_files(self.resource_catalog_service, conn, ctx)}
@@ -38,6 +46,7 @@ class StudioService(CoreService):
     def get_document(
         self, ctx: RequestContext, ref: str, *, version: int | None = None, before: int | None = None
     ) -> Payload:
+        """Read one file, its authorized definition and navigable version history."""
         require_workspace_user(ctx)
         catalog = self.resource_catalog_service
         repo = self.aip_studio_repository
@@ -55,6 +64,7 @@ class StudioService(CoreService):
             }
 
     def _publications(self, conn: TransactionContext, ctx: RequestContext, pinned: access.Binding) -> list[Payload]:
+        """Return only visible releases descended from the current draft."""
         if pinned.release:
             return []
         ids = set(
@@ -67,6 +77,7 @@ class StudioService(CoreService):
         return [entry for entry in access.visible_files(self.resource_catalog_service, conn, ctx) if entry["id"] in ids]
 
     def change_document(self, ctx: RequestContext, command: Draft | Publication, *, idempotency_key: str) -> Payload:
+        """Check write availability, replay protection and location permission within one command."""
         require_workspace_user(ctx)
         command.validate()
         action = "publish" if isinstance(command, Publication) else "save"
@@ -104,7 +115,7 @@ class StudioService(CoreService):
     ) -> Payload:
         if isinstance(cmd, Draft):
             model = select_model(choices, text(cmd.definition.get("modelAlias"), "modelAlias"))
-            problems = check_definition(cmd.definition, model, is_publishing=False)
+            problems = cmd.problems(model)
             binding = self._save(conn, ctx, cmd, model, now)
         else:
             problems = []
@@ -131,11 +142,12 @@ class StudioService(CoreService):
             now,
             is_release=False,
         )
-        snapshot = _snapshot(ctx, cmd, row, model, revision, now)
+        snapshot = snapshot_record(ctx, cmd, row, model, revision, now)
         self.aip_studio_repository.insert_version(transaction=conn, record=snapshot)
         return access.Binding(row, snapshot, None)
 
-    def _check_revision(self, conn: TransactionContext, existing: ResourceRow | None, cmd: Draft) -> None:
+    def _check_revision(self, conn: TransactionContext, existing: access.ResourceRow | None, cmd: Draft) -> None:
+        """Reject concurrent editor changes before inserting the next immutable snapshot."""
         revision = 0
         if existing:
             if existing["resource_type"] != access.DRAFT or existing["metadata"].get("studioKind") != cmd.kind:
@@ -152,6 +164,7 @@ class StudioService(CoreService):
         choices: tuple[ModelChoice, ...],
         now: str,
     ) -> access.Binding:
+        """Verify the current source and model pins before linking a new release."""
         catalog = self.resource_catalog_service
         source = access.read_file(catalog, conn, ctx, cmd.source_ref, require_editor=True)
         if source["resource_type"] != access.DRAFT:
@@ -163,7 +176,7 @@ class StudioService(CoreService):
         version = self._next_release(conn, cmd, existing, source)
         pin = draft.snapshot["model_pin"]
         selected = select_model(choices, str(pin["alias"]), expected=pin)
-        check_definition(draft.snapshot["definition"], selected, is_publishing=True)
+        cmd.check_release(draft, selected)
         row = access.save_resource(
             catalog,
             conn,
@@ -174,13 +187,18 @@ class StudioService(CoreService):
             now,
             is_release=True,
         )
-        item = _publication(ctx, cmd, row, source, version, now)
+        item = release_record(ctx, cmd, row, source, version, now)
         self.aip_studio_repository.insert_release(transaction=conn, record=item)
         return access.Binding(row, draft.snapshot, item)
 
     def _next_release(
-        self, conn: TransactionContext, cmd: Publication, existing: ResourceRow | None, source: ResourceRow
+        self,
+        conn: TransactionContext,
+        cmd: Publication,
+        existing: access.ResourceRow | None,
+        source: access.ResourceRow,
     ) -> int:
+        """Prevent overwriting a destination owned by a different source file."""
         last = 0
         if existing:
             binding = access.read_binding(self.aip_studio_repository, conn, existing)
@@ -194,6 +212,7 @@ class StudioService(CoreService):
     def _audit_change(
         self, conn: TransactionContext, ctx: RequestContext, event: str, result: Payload, key: str
     ) -> None:
+        """Record metadata and a delivery receipt in the file transaction."""
         rid = str(result["rid"])
         self.runtime_service._audit(
             conn,
@@ -213,49 +232,8 @@ class StudioService(CoreService):
             access.SURFACE,
             rid,
             result,
-            idempotency_key="studio:" + stable_request_hash({"rid": rid, "key": key}),
+            idempotency_key=command_id(rid, key),
             correlation_id=ctx.request_id,
         )
         if record is None:
             raise ConflictDetected("The file change could not be recorded")
-
-
-def _snapshot(
-    ctx: RequestContext, cmd: Draft, row: ResourceRow, model: ModelChoice, revision: int, now: str
-) -> StudioVersion:
-    payload = {
-        "name": cmd.target.name,
-        "description": cmd.description,
-        "definition": cmd.definition,
-        "model": model.pin(),
-    }
-    return StudioVersion(
-        tenant_id=ctx.tenant_id,
-        resource_id=row["id"],
-        revision=revision,
-        kind=cmd.kind,
-        name=cmd.target.name,
-        description=cmd.description,
-        author_id=ctx.actor_user_id,
-        created_at=now,
-        note=cmd.note,
-        definition=cmd.definition,
-        model_pin=dict(model.pin()),
-        content_hash=stable_request_hash(payload),
-    )
-
-
-def _publication(
-    ctx: RequestContext, cmd: Publication, row: ResourceRow, source: ResourceRow, version: int, now: str
-) -> StudioRelease:
-    return StudioRelease(
-        tenant_id=ctx.tenant_id,
-        resource_id=row["id"],
-        version=version,
-        source_resource_id=source["id"],
-        source_ref=cmd.source_ref,
-        source_revision=cmd.source_revision,
-        author_id=ctx.actor_user_id,
-        created_at=now,
-        note=cmd.note,
-    )

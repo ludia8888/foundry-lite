@@ -21,8 +21,10 @@ from foundry_lite.application.services.aip.fde_runtime import (
     FdeTurnResult,
     fde_turn_request_from_payload,
 )
+from foundry_lite.application.services.aip.model_gateway import ModelGatewayService
 
 __all__ = (
+    "ModelGatewayService",
     "AgentRuntimeRequest",
     "AgentRuntimeResult",
     "AgentRuntimeService",

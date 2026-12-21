@@ -11,15 +11,20 @@ from foundry_lite.application.ports.aip_studio_repository import (
     StudioVersion,
     StudioVersionSummary,
 )
+from foundry_lite.application.ports.resource_catalog_repository import ResourceRow
 from foundry_lite.application.services.aip import studio_agent_definition as agent
+from foundry_lite.application.services.aip.model_catalog import ModelChoice
 from foundry_lite.application.services.aip.studio_access import Binding, Target, require_ref
 from foundry_lite.application.services.aip.studio_validation import Payload, bounded, choice, number, text
-from foundry_lite.application.services.resource_catalog_payloads import resource_payload
+from foundry_lite.application.services.resource_catalog_payloads import resource_payload, stable_request_hash
+from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import ValidationFailed
 
 
 @dataclass(frozen=True)
 class Draft:
+    """Proposed immutable document revision, conditional on the editor's last observed version."""
+
     target: Target
     expected_revision: int
     kind: str
@@ -36,9 +41,15 @@ class Draft:
         text(self.note, "note", maximum=500, is_optional=True)
         bounded(self.definition)
 
+    def problems(self, model: ModelChoice) -> list[str]:
+        """Keep incomplete definitions editable while reporting errors that block publication."""
+        return agent.check_definition(self.definition, model, is_publishing=False)
+
 
 @dataclass(frozen=True)
 class Publication:
+    """Named release of a single checked source revision into a separate Compass file."""
+
     target: Target
     source_ref: str
     source_revision: int
@@ -54,6 +65,15 @@ class Publication:
         number(self.source_revision, "sourceRevision")
         number(self.expected_version, "expectedVersion", 0)
         text(self.note, "note", maximum=500, is_optional=True)
+
+    def check_release(self, binding: Binding, selected: ModelChoice) -> None:
+        """Repeat validation on the frozen definition at the release boundary."""
+        agent.check_definition(binding.snapshot["definition"], selected, is_publishing=True)
+
+
+def command_id(rid: str, key: str) -> str:
+    """Scope the delivery key to this file without emitting the client's request key."""
+    return "studio:" + stable_request_hash({"rid": rid, "key": key})
 
 
 def version_summary(row: StudioVersionSummary) -> Payload:
@@ -78,6 +98,7 @@ def release_summary(row: StudioRelease) -> Payload:
 
 
 def file_view(binding: Binding, *, can_review_source: bool, is_favorite: bool) -> Payload:
+    """Expose author settings only to callers with source access."""
     snapshot = binding.snapshot
     definition = snapshot["definition"]
     return {
@@ -100,6 +121,7 @@ def file_view(binding: Binding, *, can_review_source: bool, is_favorite: bool) -
 def read_history(
     repo: AipStudioRepository, conn: TransactionContext, binding: Binding, before: int | None
 ) -> list[Payload]:
+    """Return draft metadata or publication metadata without copying earlier instructions."""
     row = binding.row
     if binding.release:
         return [
@@ -123,3 +145,46 @@ def proof(snapshot: StudioVersion, binding: Binding) -> Payload:
         "hash": snapshot["content_hash"],
         "path": row["operations_path"],
     }
+
+
+def snapshot_record(
+    ctx: RequestContext, cmd: Draft, row: ResourceRow, model: ModelChoice, revision: int, now: str
+) -> StudioVersion:
+    """Pin model identity and content at save time for reproducible previews."""
+    payload = {
+        "name": cmd.target.name,
+        "description": cmd.description,
+        "definition": cmd.definition,
+        "model": model.pin(),
+    }
+    return StudioVersion(
+        tenant_id=ctx.tenant_id,
+        resource_id=row["id"],
+        revision=revision,
+        kind=cmd.kind,
+        name=cmd.target.name,
+        description=cmd.description,
+        author_id=ctx.actor_user_id,
+        created_at=now,
+        note=cmd.note,
+        definition=cmd.definition,
+        model_pin=dict(model.pin()),
+        content_hash=stable_request_hash(payload),
+    )
+
+
+def release_record(
+    ctx: RequestContext, cmd: Publication, row: ResourceRow, source: ResourceRow, version: int, now: str
+) -> StudioRelease:
+    """Retain the source revision even if the author subsequently saves a new draft."""
+    return StudioRelease(
+        tenant_id=ctx.tenant_id,
+        resource_id=row["id"],
+        version=version,
+        source_resource_id=source["id"],
+        source_ref=cmd.source_ref,
+        source_revision=cmd.source_revision,
+        author_id=ctx.actor_user_id,
+        created_at=now,
+        note=cmd.note,
+    )

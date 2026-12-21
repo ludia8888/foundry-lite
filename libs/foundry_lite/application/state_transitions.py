@@ -224,3 +224,14 @@ def dataset_run_failed_transition(run_kind: str) -> StatusTransition:
     if run_kind == "transform":
         return TRANSFORM_RUN_FAILED
     return MATERIALIZATION_RUN_ABORT_FAILED
+
+
+# Session events advance the revision, including a rating on a completed answer.
+# Cancellation is terminal even when the model returns after a user cancels.
+STUDIO_SESSION_TRANSITIONS = {
+    "running": StatusTransition(("open", "failed"), "running"),
+    "open": StatusTransition(("running", "open"), "open"),
+    "failed": StatusTransition(("running", "failed"), "failed"),
+    "completed": StatusTransition(("running", "completed"), "completed"),
+    "cancelled": StatusTransition(("running", "open", "failed"), "cancelled"),
+}

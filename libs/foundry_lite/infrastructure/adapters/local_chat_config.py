@@ -87,10 +87,15 @@ def _endpoint(entry: object) -> ChatEndpoint:
         raise ValueError
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}", config.revision):
         raise ValueError
+    _validate_limits(config)
+    return config
+
+
+def _validate_limits(config: ChatEndpoint) -> None:
+    """Keep loopback ports unprivileged and reserve context for the input."""
     if type(config.port) is not int or not 1024 <= config.port <= 65535:
         raise ValueError
     if type(config.context) is not int or not 1024 <= config.context <= 262144:
         raise ValueError
     if type(config.output) is not int or not 1 <= config.output < config.context:
         raise ValueError
-    return config

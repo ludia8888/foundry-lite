@@ -43,7 +43,6 @@ from foundry_lite.application.services.aip.logic_runtime import (
     LogicRunResult,
     LogicRuntimeService,
 )
-from foundry_lite.application.services.aip.model_gateway import ModelGatewayService
 from foundry_lite.application.services.aip.runtime_services import (
     AgentRuntimeResult,
     AgentRuntimeService,
@@ -52,6 +51,7 @@ from foundry_lite.application.services.aip.runtime_services import (
     FdePilotService,
     FdeRuntimeService,
     FdeTurnResult,
+    ModelGatewayService,
     fde_turn_request_from_payload,
 )
 from foundry_lite.application.services.aip.tool_broker import ToolSpec

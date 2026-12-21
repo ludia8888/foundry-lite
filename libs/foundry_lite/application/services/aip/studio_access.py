@@ -7,7 +7,8 @@ from dataclasses import dataclass
 
 from foundry_lite.application.ports import TransactionContext
 from foundry_lite.application.ports.aip_studio_repository import AipStudioRepository, StudioRelease, StudioVersion
-from foundry_lite.application.ports.resource_catalog_repository import ProjectRole, ResourceRow
+from foundry_lite.application.ports.resource_catalog_repository import ProjectRole
+from foundry_lite.application.ports.resource_catalog_repository import ResourceRow as ResourceRow
 from foundry_lite.application.services import resource_catalog_access as access
 from foundry_lite.application.services.aip.studio_validation import Payload, Values, text
 from foundry_lite.application.services.resource_browser import visible_projects
@@ -27,6 +28,8 @@ EDITORS = ("editor", "owner")
 
 @dataclass(frozen=True)
 class Target:
+    """User-selected destination. A missing project selects the current user's home."""
+
     ref: str
     name: str
     project_id: str | None
@@ -35,6 +38,8 @@ class Target:
 
 @dataclass(frozen=True)
 class Binding:
+    """A readable resource and the immutable definition authorized for one requested version."""
+
     row: ResourceRow
     snapshot: StudioVersion
     release: StudioRelease | None
@@ -49,6 +54,7 @@ class Binding:
 
 
 def require_ref(ref: str) -> None:
+    """Restrict references to a single path component shared by the catalog and client router."""
     if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{2,95}", ref):
         raise ValidationFailed("Invalid AIP file reference")
 
@@ -61,6 +67,7 @@ def path_for(kind: str, ref: str, *, is_release: bool) -> str:
 
 
 def visible_files(catalog: ResourceCatalogService, conn: TransactionContext, ctx: RequestContext) -> list[Payload]:
+    """List published resources a user can read and draft resources they can edit."""
     repo = catalog.resource_catalog_repository
     projects = visible_projects(repo, conn, ctx)
     roles = {row["id"]: role for row, role in projects if can_read(role)}
@@ -95,6 +102,7 @@ def read_file(
     *,
     require_editor: bool = False,
 ) -> ResourceRow:
+    """Resolve a live file and enforce project membership even on an idempotent replay."""
     row = file_row(catalog, conn, ctx, ref)
     if not row or row["resource_type"] not in {DRAFT, PUBLISHED}:
         raise NotFound("AIP resource not found")
@@ -107,6 +115,7 @@ def read_file(
 def source_visible(
     catalog: ResourceCatalogService, conn: TransactionContext, ctx: RequestContext, binding: Binding
 ) -> bool:
+    """Check source access independently from the right to use a published agent."""
     if binding.release is None:
         return True
     try:
@@ -119,6 +128,7 @@ def source_visible(
 def read_binding(
     repo: AipStudioRepository, conn: TransactionContext, row: ResourceRow, version: int | None = None
 ) -> Binding:
+    """Resolve a release to its pinned source without substituting the newest draft."""
     source_id = row["id"]
     revision = version
     release = None
@@ -135,6 +145,7 @@ def read_binding(
 
 
 def lock_request(catalog: ResourceCatalogService, conn: TransactionContext, ctx: RequestContext, key: str) -> None:
+    """Serialize commands with the same tenant and request key."""
     text(key, "Idempotency-Key", maximum=160)
     catalog.resource_catalog_repository.lock_source(
         transaction=conn, tenant_id=ctx.tenant_id, source_surface="aip-studio-command", source_ref=key
@@ -150,6 +161,7 @@ def write_location(
     *,
     source: ResourceRow | None = None,
 ) -> ResourceRow | None:
+    """Lock projects and source references in a stable order, then recheck both locations."""
     prior = file_row(catalog, conn, ctx, target.ref)
     repo = catalog.resource_catalog_repository
     project_id = target.project_id or (prior and prior["project_id"])
@@ -166,14 +178,22 @@ def write_location(
     if source and source != read_file(catalog, conn, ctx, source["source_ref"], require_editor=True):
         raise ConflictDetected("Source moved during publication")
     current = file_row(catalog, conn, ctx, target.ref)
+    folder_id = _stable_folder(current, prior, project_id, target)
+    access.require_parent_folder(catalog, conn, ctx, project_id, folder_id)
+    return current
+
+
+def _stable_folder(
+    current: ResourceRow | None, prior: ResourceRow | None, project_id: str, target: Target
+) -> str | None:
+    """Check the location again under the project and source locks."""
     if prior != current or (current and current["project_id"] != project_id):
         raise ConflictDetected("File moved to a different location")
     if current:
         require_active(current["status"])
         if target.folder_id is not None and target.folder_id != current["folder_id"]:
             raise ConflictDetected("File moved to a different folder")
-    access.require_parent_folder(catalog, conn, ctx, project_id, current["folder_id"] if current else target.folder_id)
-    return current
+    return current["folder_id"] if current else target.folder_id
 
 
 def save_resource(
@@ -187,6 +207,7 @@ def save_resource(
     *,
     is_release: bool,
 ) -> ResourceRow:
+    """Register or update the Compass entry in the same transaction as the new version."""
     repo = catalog.resource_catalog_repository
     if not prior:
         project = access.resource_project_id(catalog, conn, ctx, target.project_id, now)
