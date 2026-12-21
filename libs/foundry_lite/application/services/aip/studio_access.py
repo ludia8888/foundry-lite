@@ -151,6 +151,8 @@ def read_binding(
 
 def channel_available(row: ResourceRow, origin: str) -> bool:
     """Check published chatbot visibility against the live resource for every Assist request."""
+    if origin == "threads":
+        return row["resource_type"] == PUBLISHED and row["metadata"].get("studioKind") == "chatbot"
     if origin != "assist":
         return True
     return (
@@ -163,8 +165,8 @@ def channel_available(row: ResourceRow, origin: str) -> bool:
 def require_channel(pin: Binding, origin: str, *, is_starting: bool = False) -> None:
     """Point new Assist sessions to the latest version and retain existing conversations while enabled."""
     if not channel_available(pin.row, origin):
-        raise PermissionDenied("Chatbot is unavailable in AIP Assist")
-    if origin == "assist" and is_starting and pin.version != pin.row["metadata"].get("publishedVersion"):
+        raise PermissionDenied("Chatbot is unavailable in this workspace")
+    if origin in {"assist", "threads"} and is_starting and pin.version != pin.row["metadata"].get("publishedVersion"):
         raise ConflictDetected("Start a conversation with the latest published chatbot")
 
 

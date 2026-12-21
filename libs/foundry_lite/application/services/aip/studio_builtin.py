@@ -16,11 +16,13 @@ from foundry_lite.application.services.aip.model_catalog import ModelChoice, sel
 from foundry_lite.application.services.aip.studio_events import StartSession
 from foundry_lite.application.services.aip.studio_help import SCREENS
 from foundry_lite.application.services.aip.studio_validation import Payload
+from foundry_lite.application.services.aip.thread_settings import DEFAULT_PROMPT, THREADS
 from foundry_lite.application.services.resource_catalog_payloads import stable_request_hash
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import ConflictDetected, NotFound, PermissionDenied, ValidationFailed
 
 MODES = {
+    THREADS: ("AIP Threads", "선택한 문서와 모델을 사용해 질문합니다."),
     "_assist": ("AIP Assist", "현재 앱에 맞는 사용법과 개발 방법을 안내합니다."),
     "_platform": ("Platform Documentation Assist", "제품 사용법과 업무 절차를 안내합니다."),
     "_developer": ("Developer Assist", "API, 도구, SDK와 개발 흐름을 안내합니다."),
@@ -46,11 +48,19 @@ def resource(ctx: RequestContext, ref: str) -> access.ResourceRow:
         status="active",
         created_at=EDITION,
         updated_at=EDITION,
-        metadata={"studioKind": "chatbot", "publishedVersion": 1, "assistEnabled": True, "isBuiltin": True},
+        metadata={"studioKind": "chatbot", "publishedVersion": 1, "assistEnabled": ref != THREADS, "isBuiltin": True},
     )
 
 
 def _definition(ref: str, model: ModelChoice, screen: str) -> Payload:
+    if ref == THREADS:
+        return {
+            "modelAlias": model.alias,
+            "systemPrompt": DEFAULT_PROMPT,
+            "citations": True,
+            "maxOutputTokens": min(768, model.output_limit),
+            "placeholder": "Ask a question…",
+        }
     return {
         "modelAlias": model.alias,
         "systemPrompt": (
@@ -115,7 +125,10 @@ def start(
     models: tuple[ModelChoice, ...],
 ) -> access.Binding:
     """Record an immutable application and model pin. No prompt overrides, arbitrary app names or file access."""
-    if cmd.origin != "assist" or cmd.version != 1 or cmd.inputs or cmd.preview_definition is not None:
+    if cmd.ref == THREADS and cmd.screen_id:
+        raise PermissionDenied("Choose documents instead of an application")
+    expected = "threads" if cmd.ref == THREADS else "assist"
+    if cmd.origin != expected or cmd.version != 1 or cmd.inputs or cmd.preview_definition is not None:
         raise PermissionDenied("Invalid assistance context")
     pin = describe(ctx, cmd.ref, models, screen=cmd.screen_id or "home", alias=cmd.model_alias)
     repo.insert_version(transaction=conn, record=pin.snapshot)

@@ -18,9 +18,10 @@ from foundry_lite.application.ports.aip_studio_repository import (
 from foundry_lite.application.state_transitions import STUDIO_SESSION_TRANSITIONS
 from foundry_lite.infrastructure import schema as db
 from foundry_lite.infrastructure.repositories.status_cas import cas_status_update
+from foundry_lite.infrastructure.repositories.thread_repository import ThreadQueries
 
 
-class SqlAlchemyAipStudioRepository:
+class SqlAlchemyAipStudioRepository(ThreadQueries):
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
 
@@ -124,7 +125,10 @@ class SqlAlchemyAipStudioRepository:
     ) -> list[StudioSession]:
         t = db.aip_studio_sessions
         query = select(t).where(
-            t.c.tenant_id == tenant_id, t.c.actor_user_id == actor_user_id, t.c.resource_id == resource_id
+            t.c.tenant_id == tenant_id,
+            t.c.actor_user_id == actor_user_id,
+            t.c.resource_id == resource_id,
+            t.c.status != "deleted",
         )
         rows = transaction.execute(query.order_by(t.c.updated_at.desc(), t.c.id).limit(limit)).mappings()
         return [cast(StudioSession, dict(row)) for row in rows]

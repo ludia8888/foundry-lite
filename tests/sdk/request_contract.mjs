@@ -945,6 +945,11 @@ const studioPost = (path, body) => ({
   path, body, method: "POST",
   headers: { "Content-Type": "application/json", "Idempotency-Key": studioWrite.idempotencyKey },
 });
+const threadDelete = { expectedRevision: 2 };
+await expectSdkCall("aip.threads.list", () => client.aip.threads.list(), { path: "/api/aip/threads" });
+await expectSdkCall("aip.threads.documents", () => client.aip.threads.documents(), { path: "/api/aip/threads/documents" });
+await expectSdkCall("aip.threads.delete", () => client.aip.threads.delete("s/1", threadDelete, studioWrite), studioPost("/api/aip/threads/s%2F1/delete", threadDelete));
+assertMissingIdempotencyFailFast("aip.threads.delete", () => client.aip.threads.delete("s/1", threadDelete), "aip.studio");
 const studioDraft = {
   name: "Orders", kind: "agent", expectedRevision: 0,
   definition: { modelAlias: "default-completion", systemPrompt: "Check the order" },

@@ -10,6 +10,7 @@ from foundry_lite.application.ports.aip_studio_repository import AipStudioReposi
 from foundry_lite.application.ports.prompt_artifact_store import PromptArtifactStore
 from foundry_lite.application.services.aip import studio_access as access
 from foundry_lite.application.services.aip import studio_builtin as builtin
+from foundry_lite.application.services.aip import thread_history
 from foundry_lite.application.services.aip.model_catalog import ModelChoice
 from foundry_lite.application.services.aip.studio_context import ContextReader
 from foundry_lite.application.services.aip.studio_events import (
@@ -56,7 +57,7 @@ class Journal:
         row = self.repository.get_session(
             transaction=conn, tenant_id=ctx.tenant_id, actor_user_id=ctx.actor_user_id, session_id=session_id
         )
-        if row is None:
+        if row is None or row["status"] == "deleted":
             raise NotFound("Session not found")
         if row["access_hash"] != scope_hash(ctx):
             raise PermissionDenied("Access changed. Start a new session.")
@@ -73,6 +74,7 @@ class Journal:
         ):
             raise ConflictDetected("Session file changed")
         access.require_channel(pin, row["origin"])
+        thread_history.require_current(self, conn, ctx, row, pin)
         return row, pin
 
     def playback(
@@ -104,7 +106,7 @@ class Journal:
     ) -> StudioEvent:
         """Conditionally advance the revision and insert its encrypted event atomically."""
         previous = row["revision"]
-        if previous >= MAX_EVENTS:
+        if previous >= MAX_EVENTS and step.status != "deleted":
             raise ValidationFailed("Start a new session to continue")
         row["revision"] = previous + 1
         row["status"] = step.status

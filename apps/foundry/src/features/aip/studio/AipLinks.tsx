@@ -1,6 +1,17 @@
-import { Bot, MessagesSquare, PanelsTopLeft, ArrowUpRight } from "lucide-react";
+import {
+  Bot,
+  MessageCircleMore,
+  MessagesSquare,
+  PanelsTopLeft,
+  ArrowUpRight,
+} from "lucide-react";
 import { Link } from "react-router";
-import { builderHome, managerHome, chatbotHome } from "@/lib/aip-paths";
+import {
+  builderHome,
+  managerHome,
+  chatbotHome,
+  threadsHome,
+} from "@/lib/aip-paths";
 
 export function AipLinks() {
   return (
@@ -11,6 +22,7 @@ export function AipLinks() {
       {[
         { path: builderHome, label: "Agent Builder", Icon: Bot },
         { path: managerHome, label: "Agent Manager", Icon: PanelsTopLeft },
+        { path: threadsHome, label: "AIP Threads", Icon: MessageCircleMore },
         { path: chatbotHome, label: "Chatbot Studio", Icon: MessagesSquare },
       ].map(({ path, label, Icon }) => (
         <Link

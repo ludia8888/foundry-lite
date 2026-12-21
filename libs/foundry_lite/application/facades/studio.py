@@ -42,3 +42,12 @@ class AipStudio:
         self, command: StartSession | SessionCommand, *, ctx: RequestContext, idempotency_key: str
     ) -> Payload:
         return self._sessions.change_session(ctx, command, idempotency_key=idempotency_key)
+
+    def list_threads(self, *, ctx: RequestContext) -> Payload:
+        return self._sessions.list_threads(ctx)
+
+    def list_thread_documents(self, *, ctx: RequestContext) -> Payload:
+        return self._sessions.list_thread_documents(ctx)
+
+    def delete_thread(self, session_id: str, revision: int, *, ctx: RequestContext, idempotency_key: str) -> Payload:
+        return self._sessions.delete_thread(ctx, session_id, revision, idempotency_key=idempotency_key)

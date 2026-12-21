@@ -67,7 +67,8 @@ class StartConversation(BaseModel):
     model_alias: str = Field(default="", alias="modelAlias", max_length=200)
     preview_definition: JsonObject | None = Field(default=None, alias="previewDefinition")
     is_initial_deferred: bool = Field(default=False, alias="deferInitial")
-    origin: Literal["preview", "manager", "workshop", "assist", "evals"]
+    thread: JsonObject | None = None
+    origin: Literal["preview", "manager", "workshop", "assist", "evals", "threads"]
 
 
 class ConversationEvent(BaseModel):
@@ -116,3 +117,24 @@ class SessionView(BaseModel):
     kind: str
     events: list[JsonObject]
     is_historical: bool = Field(alias="isHistorical")
+
+
+class ThreadIndex(BaseModel):
+    threads: list[JsonObject]
+
+
+class ThreadCatalog(BaseModel):
+    documents: list[JsonObject]
+    sets: list[JsonObject]
+    embedding_model: str | None = Field(alias="embeddingModel")
+
+
+class ThreadRemoval(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_revision: int = Field(alias="expectedRevision", ge=1, le=128)
+
+
+class DeletedThread(BaseModel):
+    id: str
+    is_deleted: bool = Field(alias="isDeleted")
+    deleted_at: str = Field(alias="deletedAt")

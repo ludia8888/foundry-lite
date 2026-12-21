@@ -759,6 +759,43 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "aip.threads.list",
+      "route": "GET /api/aip/threads",
+      "productArea": "aip-threads",
+      "sdkSurface": "aip.threads.list",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Encrypted first questions are visible only to the session owner, subject to expiration, document and project access.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "aip.threads.documents",
+      "route": "GET /api/aip/threads/documents",
+      "productArea": "aip-threads",
+      "sdkSurface": "aip.threads.documents",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Committed native PDF heads and available media sets constrained by current tenant and classification.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "aip.threads.delete",
+      "route": "POST /api/aip/threads/{session_id}/delete",
+      "requiresIdempotencyKey": true,
+      "productArea": "aip-threads",
+      "sdkSurface": "aip.threads.delete",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Idempotency-Key and observed revision guard irreversible removal from the workspace, while audit records remain.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "aip.builder.validate",
       "route": "POST /api/aip/builder/validate",
       "productArea": "aip-builder",

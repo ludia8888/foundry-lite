@@ -164,7 +164,7 @@ function Composer({
     const message = text.trim();
     set("");
     void chat.change({ operation: "message", message }).then((ok) => {
-      if (!ok) set(message);
+      if (ok === false) set(message);
     });
   }
   return (

@@ -14,6 +14,7 @@ from foundry_lite_api.schemas_aip_studio import (
     AssistReceipt,
     AssistSettings,
     ConversationEvent,
+    DeletedThread,
     DocumentIndex,
     DocumentReceipt,
     DocumentView,
@@ -23,6 +24,9 @@ from foundry_lite_api.schemas_aip_studio import (
     SessionIndex,
     SessionView,
     StartConversation,
+    ThreadCatalog,
+    ThreadIndex,
+    ThreadRemoval,
 )
 
 router = APIRouter()
@@ -130,6 +134,7 @@ def start_studio_session(
             preview_definition=payload.preview_definition,
             screen_id=payload.screen_id,
             model_alias=payload.model_alias,
+            thread=payload.thread,
         )
         return runtime.foundry.studio.change_session(command, ctx=_ctx(request), idempotency_key=idempotency_key)
     except FoundryLiteError as exc:
@@ -160,5 +165,36 @@ def change_studio_session(
             session_id, payload.expected_revision, payload.operation, payload.message, payload.target, payload.rating
         )
         return runtime.foundry.studio.change_session(command, ctx=_ctx(request), idempotency_key=idempotency_key)
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.get("/api/aip/threads", response_model=ThreadIndex)
+def list_threads(request: Request) -> JsonObject:
+    try:
+        return runtime.foundry.studio.list_threads(ctx=_ctx(request))
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.get("/api/aip/threads/documents", response_model=ThreadCatalog)
+def list_thread_documents(request: Request) -> JsonObject:
+    try:
+        return runtime.foundry.studio.list_thread_documents(ctx=_ctx(request))
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
+@router.post("/api/aip/threads/{session_id}/delete", response_model=DeletedThread)
+def delete_thread(
+    request: Request,
+    session_id: str,
+    payload: ThreadRemoval,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=160),
+) -> JsonObject:
+    try:
+        return runtime.foundry.studio.delete_thread(
+            session_id, payload.expected_revision, ctx=_ctx(request), idempotency_key=idempotency_key
+        )
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc

@@ -215,6 +215,17 @@ export const SCREENS: readonly ScreenDef[] = [
     isPinnedToRail: false,
   },
   {
+    id: "aip-threads",
+    title: "AIP Threads",
+    route: "/workspace/threads",
+    icon: MessagesSquare,
+    group: "apps",
+    description: "PDF와 업무 챗봇에 질문하고 원문 확인",
+    status: "partial",
+    isImplemented: true,
+    isPinnedToRail: false,
+  },
+  {
     id: "chatbot-studio",
     title: "Chatbot Studio",
     route: "/workspace/chatbot-studio",

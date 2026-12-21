@@ -27,6 +27,7 @@ import { IconButton, Issue } from "./common";
 import { ChatPanel } from "./ChatPanel";
 import { useVisitedChatbot } from "./ChatbotHome";
 import { ChatbotUsage } from "./ChatbotUsage";
+import { PdfConfiguration } from "../threads/Documents";
 
 const tabs = [
   ["Chatbot configuration", PanelLeft],
@@ -353,10 +354,17 @@ function Context({ editor }: { editor: Editor }) {
           <input
             type="checkbox"
             checked={!!d.searchDocuments}
+            disabled={!!d.pdfContext?.versionIds.length}
             onChange={(e) => configure({ searchDocuments: e.target.checked })}
           />
           Document context
         </label>
+        {!d.searchDocuments && (
+          <PdfConfiguration
+            value={d.pdfContext}
+            configure={(pdfContext) => configure({ pdfContext })}
+          />
+        )}
         <label className="aip-check">
           <input
             type="checkbox"

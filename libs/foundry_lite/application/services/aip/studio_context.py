@@ -16,7 +16,7 @@ from foundry_lite.application.ports.context_provider import (
     ContextRetrievalRequest,
     RetrievedContextItem,
 )
-from foundry_lite.application.services.aip import studio_help
+from foundry_lite.application.services.aip import studio_help, thread_documents, thread_retrieval
 from foundry_lite.application.services.aip.retrieval_orchestrator import RetrievalContentSearch, RetrievalOrchestrator
 from foundry_lite.application.services.aip.studio_agent_definition import property_list, variables
 from foundry_lite.application.services.aip.studio_validation import (
@@ -99,6 +99,7 @@ class ContextReader:
     policy: PolicyService
     content: RetrievalContentSearch
     verifier: CitationSourceVerifier
+    pdfs: thread_documents.ThreadDocuments
 
     def build(self, ctx: RequestContext, definition: Values, inputs: Values) -> SessionContext:
         """Bind declared inputs and execute the ordered pre-run calculations once."""
@@ -231,6 +232,9 @@ class ContextReader:
 
     def _verify_document(self, ctx: RequestContext, pin: Values) -> None:
         """Recheck a previously used content unit against the authoritative version and hash."""
+        if str(pin.get("method", "")).startswith("thread_pdf_"):
+            # The journal checks the full PDF manifest before any history is returned.
+            return
         if pin.get("method") == "workspace_guide":
             studio_help.verify(pin)
             return
@@ -260,6 +264,8 @@ def display_source(item: RetrievedContextItem) -> Payload:
         data["object"] = json.loads(item.text)
     elif item.kind == "document":
         data["excerpt"] = item.text[:1200]
+        if item.retrieval_method.startswith("thread_pdf_"):
+            data.update(thread_retrieval.projection(item))
         if item.retrieval_method == "workspace_guide":
             data["guide"] = studio_help.details(item.source_ref)
     return data

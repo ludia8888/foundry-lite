@@ -1,6 +1,7 @@
 /** Construct Studio paths from server-owned file types and safe references. */
 export const builderHome = "/workspace/agent-builder";
 export const managerHome = "/workspace/agent-manager";
+export const threadsHome = "/workspace/threads";
 export const chatbotHome = "/workspace/chatbot-studio";
 
 export function studioPath(kind: string, ref: string, path?: string | null) {
@@ -14,7 +15,7 @@ export function studioPath(kind: string, ref: string, path?: string | null) {
 }
 
 export function isStudio(path: string) {
-  return [builderHome, managerHome, chatbotHome].some(
+  return [builderHome, managerHome, chatbotHome, threadsHome].some(
     (base) => path === base || path.startsWith(base + "/"),
   );
 }

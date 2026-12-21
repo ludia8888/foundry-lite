@@ -15,6 +15,8 @@ export default defineConfig(() => {
 
   return {
     plugins: [react(), tailwindcss()],
+    // 첫 PDF 열기나 내보내기 도중 개발 서버가 새 종속성을 발견해 브라우저를 다시 불러오지 않도록 한다.
+    optimizeDeps: { include: ["pdfjs-dist", "pdf-lib"] },
     resolve: {
       alias: {
         "@": path.resolve(import.meta.dirname, "./src"),

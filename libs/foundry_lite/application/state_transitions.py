@@ -229,6 +229,7 @@ def dataset_run_failed_transition(run_kind: str) -> StatusTransition:
 # Session events advance the revision, including a rating on a completed answer.
 # Cancellation is terminal even when the model returns after a user cancels.
 STUDIO_SESSION_TRANSITIONS = {
+    "deleted": StatusTransition(("open", "failed", "completed", "cancelled"), "deleted"),
     "running": StatusTransition(("open", "failed"), "running"),
     "open": StatusTransition(("running", "open"), "open"),
     "failed": StatusTransition(("running", "failed"), "failed"),

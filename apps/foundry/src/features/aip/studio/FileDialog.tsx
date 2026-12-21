@@ -83,7 +83,8 @@ export function FileDialog({ kind, source, copy, close }: Options) {
   );
   const release = releases.find((f) => f.sourceRef === existing);
   const [name, setName] = useState(
-    (release?.displayName ?? source?.name ?? "") + (copy ? " copy" : ""),
+    (release?.displayName ?? source?.name ?? "") +
+      (copy && source ? " copy" : ""),
   );
   const [description, setDescription] = useState(source?.description ?? "");
   const [note, setNote] = useState("");
@@ -172,7 +173,9 @@ export function FileDialog({ kind, source, copy, close }: Options) {
       detail={
         isPublishing
           ? "현재 저장된 버전을 별도 파일로 공개합니다. 선택한 프로젝트 권한이 적용됩니다."
-          : "파일 이름과 저장할 프로젝트를 선택하세요."
+          : copy && !source
+            ? "개인 대화를 제외한 모델 지침과 문서 설정을 프로젝트 초안으로 저장합니다. 다른 사용자는 문서 읽기 권한이 필요합니다."
+            : "파일 이름과 저장할 프로젝트를 선택하세요."
       }
       onClose={() => {
         if (!busy) close();

@@ -128,6 +128,7 @@ def _private_history(repo: AipStudioRepository, engine: Engine) -> None:
             transaction=conn, tenant_id=TENANT, actor_user_id="alice", resource_id="published"
         ) == [active]
         _signals(repo, conn)
+        _threads(repo, conn, first, event)
         for tenant, user in ((TENANT, "bob"), ("other", "alice")):
             assert (
                 repo.get_session(transaction=conn, tenant_id=tenant, actor_user_id=user, session_id="session1") is None
@@ -157,3 +158,24 @@ def test_aip_studio_repository_sqlite() -> None:
 @skip_if_no_postgres
 def test_aip_studio_repository_postgresql(postgres_fixture: PostgresFixture) -> None:
     _contract(postgres_fixture.engine)
+
+
+def _threads(repo: AipStudioRepository, conn: Connection, first: StudioSession, event: StudioEvent) -> None:
+    thread: StudioSession = {**first, "id": "thread1", "resource_id": "guide:_threads", "origin": "threads"}
+    assert not repo.list_threads(transaction=conn, tenant_id=TENANT, actor_user_id="alice")
+    assert repo.save_session(transaction=conn, record=thread, previous_revision=None)
+    repo.insert_event(transaction=conn, record={**event, "session_id": "thread1", "event_type": "userMessage"})
+    actual = repo.list_threads(transaction=conn, tenant_id=TENANT, actor_user_id="alice")
+    assert actual == [{**thread, "message_count": 1}]
+    assert not repo.list_threads(transaction=conn, tenant_id="other", actor_user_id="alice")
+    assert not repo.list_threads(transaction=conn, tenant_id=TENANT, actor_user_id="bob")
+    assert not repo.thread_sets(transaction=conn, tenant_id=TENANT, classifications=("internal",))
+    assert not repo.thread_pages(transaction=conn, tenant_id=TENANT, derivative_ids=("none",), limit=50)
+    assert not repo.thread_pdfs(
+        transaction=conn, tenant_id=TENANT, classifications=("public",), spec_hash="unknown", version_ids=()
+    )
+    assert repo.save_session(
+        transaction=conn, record={**thread, "revision": 2, "status": "deleted"}, previous_revision=1
+    )
+    assert not repo.list_threads(transaction=conn, tenant_id=TENANT, actor_user_id="alice")
+    assert not repo.save_session(transaction=conn, record={**thread, "revision": 3}, previous_revision=2)

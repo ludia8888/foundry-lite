@@ -20,10 +20,27 @@ export type AipAgentInterface = {
   outputFields?: AipParameter[]; citations?: boolean; welcomeMessage?: string;
   suggestions?: string[]; placeholder?: string;
 };
+export type AipPdfContext = { versionIds: string[]; mode: "full" | "relevant" };
+export type AipThreadOptions = {
+  retention?: "24h" | "indefinite"; instructions?: string; temperature?: number; pdfContext?: AipPdfContext;
+};
+export type AipThreadPdf = {
+  versionId: string; title: string; path: string; version: number; setId: string; setName: string;
+  pages: number; characters: number; byteSize: number; createdAt: string;
+  classification: "public" | "internal"; isSupported: boolean;
+};
+export type AipThreadCatalog = {
+  documents: AipThreadPdf[]; embeddingModel: string | null;
+  sets: Array<{ id: string; namespace: string; name: string; classification: "public" | "internal" }>;
+};
+export type AipThreadInfo = AipSessionInfo & {
+  title: string; name: string; messageCount: number; model: AipModelPin; retention: "24h" | "indefinite";
+};
+export type AipDeletedThread = { id: string; isDeleted: boolean; deletedAt: string };
 export type AipAgentDefinition = AipAgentInterface & {
   systemPrompt: string; initialMessage?: string; modelAlias: string;
   variables?: AipVariable[]; tools?: AipAgentTool[]; temperature?: number;
-  maxOutputTokens?: number; searchDocuments?: boolean;
+  maxOutputTokens?: number; searchDocuments?: boolean; pdfContext?: AipPdfContext;
 };
 export type AipFileTarget = {
   name: string; note?: string; projectId?: string | null; folderId?: string | null;
@@ -51,7 +68,7 @@ export type AipStudioFile = {
   | { canReviewSource: true; definition: AipAgentDefinition }
   | { canReviewSource: false; definition: AipAgentInterface & { hasInitialMessage: boolean } }
 );
-export type AipSessionOrigin = "preview" | "manager" | "workshop" | "assist" | "evals";
+export type AipSessionOrigin = "preview" | "manager" | "workshop" | "assist" | "evals" | "threads";
 export type AipAssistSettings = { expectedVersion: number; expectedRevision: number; isEnabled: boolean };
 export type AipAssistReceipt = {
   rid: string; projectId: string; version: number; assistRevision: number; assistEnabled: boolean;
@@ -77,7 +94,7 @@ export type AipInputs = Record<string, string | number | boolean>;
 export type AipStartSession = {
   version: number; inputs?: AipInputs; origin: AipSessionOrigin;
   deferInitial?: boolean; previewDefinition?: AipAgentDefinition;
-  screenId?: string; modelAlias?: string;
+  screenId?: string; modelAlias?: string; thread?: AipThreadOptions;
 };
 export type AipRating = "positive" | "negative" | "clear";
 export type AipSessionOperation =
@@ -89,6 +106,7 @@ export type AipSessionChange = { expectedRevision: number } & AipSessionOperatio
 export type AipSessionSource = {
   contextId: string; ref: string; version: string; hash: string; score: number; method: string;
   kind: string; excerpt?: string;
+  pdf?: { title: string; page: number; versionId: string };
   guide?: { title: string; screenId: string; officialUrl: string };
   object?: {
     objectId: string; objectType: string; objectVersion: number; properties: Record<string, unknown>;
@@ -112,6 +130,7 @@ export type AipSessionEvent = {
     | "sessionCancelled" | "reviewRequested";
   summary: { status: AipSessionStatus } & Record<string, unknown>;
   data: {
+    thread?: AipThreadOptions; pdfDocuments?: AipThreadPdf[]; pdfMode?: "full" | "relevant";
     inputs?: AipInputs; variables?: Record<string, unknown>; isPreviewOfChanges?: boolean; message?: string;
     reviewId?: string; proposalId?: string; actionType?: string; applied?: false;
     reason?: string; target?: number; rating?: AipRating;
@@ -136,6 +155,11 @@ function studioCommand(payload: unknown, options: AipWriteOptions): RequestInit 
 """.strip("\n").splitlines()
 
 DECLARATIONS = """
+    threads: {
+      list(): Promise<{ threads: AipThreadInfo[] }>;
+      documents(): Promise<AipThreadCatalog>;
+      delete(id: string, payload: { expectedRevision: number }, options: AipWriteOptions): Promise<AipDeletedThread>;
+    };
     studio: {
       list(): Promise<{ items: ResourceItem[] }>;
       get(ref: string, options?: { version?: number; before?: number }): Promise<AipStudioFile>;
@@ -151,6 +175,12 @@ DECLARATIONS = """
 """.strip("\n").splitlines()
 
 IMPLEMENTATION = """
+      threads: {
+        list: () => request<{ threads: AipThreadInfo[] }>("/api/aip/threads"),
+        documents: () => request<AipThreadCatalog>("/api/aip/threads/documents"),
+        delete: (sessionId, payload, options) => request<AipDeletedThread>(
+          "/api/aip/threads/" + encodeURIComponent(sessionId) + "/delete", studioCommand(payload, options)),
+      },
       studio: {
         list: () => request<{ items: ResourceItem[] }>("/api/aip/studio/files"),
         get: (ref, options) => {

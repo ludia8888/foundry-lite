@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type {
   AipInputs,
   AipModelChoice,
@@ -14,6 +14,7 @@ import {
   RotateCcw,
   SendHorizontal,
   Variable,
+  UserRound,
 } from "lucide-react";
 import { Busy, IconButton, Issue } from "./common";
 import { Messages } from "./Messages";
@@ -28,6 +29,8 @@ export type PanelProps = ConversationProps & {
   isViewer?: boolean;
   model?: AipModelChoice;
   hint?: string;
+  welcome?: ReactNode;
+  onPending?: (busy: boolean) => void;
   boundInputs?: AipInputs;
   onSession?: (id: string) => void;
 };
@@ -48,6 +51,10 @@ export function ChatPanel(props: PanelProps) {
   const { file, isViewer, model, hint, unavailable, boundInputs } = props;
   const chat = useConversation(props);
   const { view, busy } = chat;
+  const { onPending } = props;
+  useEffect(() => {
+    onPending?.(busy);
+  }, [onPending, busy]);
   const d = file.definition;
   const fields = d.inputs ?? [];
   const [values, update] = useState<AipInputs>(() =>
@@ -86,10 +93,12 @@ export function ChatPanel(props: PanelProps) {
         String(parameters[p.name]).trim() === ""),
   );
   const guide = d.suggestions?.filter((v) => v.trim()) ?? [];
-  const visible = !!view && view.events.some((e) => e.type === "userMessage");
+  const visible =
+    !!chat.sending ||
+    (!!view && view.events.some((e) => e.type === "userMessage"));
   useEffect(() => {
     if (bottom.current) bottom.current.scrollIntoView({ block: "end" });
-  }, [view?.session.revision]);
+  }, [view?.session.revision, chat.sending]);
   const notify = useRef(props.onSession);
   notify.current = props.onSession;
   useEffect(() => {
@@ -125,7 +134,7 @@ export function ChatPanel(props: PanelProps) {
             : { operation: "message", message: sent },
         )
       : await chat.start(parameters, initial ? undefined : sent);
-    if (!ok && !initial) write(sent);
+    if (ok === false && !initial) write(sent);
     if (ok) box.current?.focus();
   }
   const viewer = isViewer || !file.canReviewSource;
@@ -185,7 +194,8 @@ export function ChatPanel(props: PanelProps) {
         )}
         <Issue error={chat.error} onClose={() => chat.report(null)} />
         <div className={"bot-scroll" + (!visible ? " not-started" : "")}>
-          {!visible && (
+          {!visible && props.welcome}
+          {!visible && !props.welcome && (
             <div className="bot-hello">
               <Bot size={35} strokeWidth={1.5} />
               <h2>{file.name}</h2>
@@ -194,18 +204,30 @@ export function ChatPanel(props: PanelProps) {
           )}
           {visible && (
             <div className="aip-messages">
-              <Messages
-                view={view}
-                chat={chat}
-                onSteps={
-                  viewer
-                    ? undefined
-                    : (seq) => {
-                        inspect(seq);
-                        select("info");
-                      }
-                }
-              />
+              {view && (
+                <Messages
+                  view={view}
+                  chat={chat}
+                  onSteps={
+                    viewer
+                      ? undefined
+                      : (seq) => {
+                          inspect(seq);
+                          select("info");
+                        }
+                  }
+                />
+              )}
+              {chat.sending && (
+                <article className="aip-msg user" data-sending="true">
+                  <div>
+                    <UserRound size={14} />
+                    <strong>You</strong>
+                    <time>보내는 중…</time>
+                  </div>
+                  <p>{chat.sending}</p>
+                </article>
+              )}
               <div ref={bottom} />
             </div>
           )}

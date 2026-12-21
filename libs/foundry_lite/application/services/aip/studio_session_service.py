@@ -9,6 +9,7 @@ from foundry_lite.application.primitives import _now
 from foundry_lite.application.services.aip import studio_access as access
 from foundry_lite.application.services.aip import studio_plan as plan
 from foundry_lite.application.services.aip import studio_preview as preview
+from foundry_lite.application.services.aip import thread_documents, thread_history
 from foundry_lite.application.services.aip.studio_context import ContextReader
 from foundry_lite.application.services.aip.studio_events import (
     EncryptedWrites,
@@ -47,6 +48,7 @@ class StudioSessionService(SessionCollaborators, CoreService):
         "prompt_artifact_store",
         "policy",
         "citation_source_verifier",
+        "embedding_model_adapter",
     )
     required_collaborators = (
         "resource_catalog_service",
@@ -67,6 +69,9 @@ class StudioSessionService(SessionCollaborators, CoreService):
             self.policy,
             self.content_retrieval_service,
             self.citation_source_verifier,
+            thread_documents.ThreadDocuments(
+                self.engine, self.aip_studio_repository, self.policy, self.embedding_model_adapter
+            ),
         )
         return Journal(self.aip_studio_repository, self.resource_catalog_service, self.prompt_artifact_store, reader)
 
@@ -83,7 +88,9 @@ class StudioSessionService(SessionCollaborators, CoreService):
                 "sessions": [
                     summary(row)
                     for row in rows
-                    if row["access_hash"] == current and access.channel_available(resource, row["origin"])
+                    if row["origin"] != "threads"
+                    and row["access_hash"] == current
+                    and access.channel_available(resource, row["origin"])
                 ]
             }
 
@@ -279,3 +286,39 @@ class StudioSessionService(SessionCollaborators, CoreService):
         )
         if delivery is None:
             raise ConflictDetected("Session event could not be recorded")
+
+    def list_threads(self, ctx: RequestContext) -> Payload:
+        """List the current user's active and accessible document or published chatbot conversations."""
+        require_workspace_user(ctx)
+        with self.engine.begin() as conn:
+            return thread_history.index(self._journal(), conn, ctx)
+
+    def list_thread_documents(self, ctx: RequestContext) -> Payload:
+        """Offer committed native PDFs and eligible media sets within the caller's clearance."""
+        require_workspace_user(ctx)
+        return self._journal().reader.pdfs.catalog(ctx)
+
+    def delete_thread(self, ctx: RequestContext, session_id: str, revision: int, *, idempotency_key: str) -> Payload:
+        """Close one private conversation to playback and further messages. Keep append-only evidence."""
+        require_workspace_user(ctx)
+        self.runtime_service._require_write_traffic_open(
+            ctx, operation="aip.threads.delete", resource_type="aip_session", resource_id=session_id
+        )
+        command = thread_history.DeleteThread(session_id, revision)
+        with pending_writes(self.prompt_artifact_store) as writes, self.engine.begin() as conn:
+            access.lock_request(self.resource_catalog_service, conn, ctx, idempotency_key)
+
+            def remove(tx: TransactionContext, actor: RequestContext, now: str) -> Payload:
+                row = command.read(self._journal(), tx, actor)
+                self._append(tx, actor, row, Step("threadDeleted", "deleted", None, {}, {}), writes)
+                return {"id": row["id"], "isDeleted": True, "deletedAt": now}
+
+            return execute_once(
+                self.resource_catalog_service,
+                conn,
+                ctx,
+                "aip.threads.delete",
+                idempotency_key,
+                {**asdict(command), "scope": scope_hash(ctx)},
+                remove,
+            )

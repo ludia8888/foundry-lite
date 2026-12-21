@@ -30,6 +30,7 @@ from foundry_lite.application.services.aip.studio_validation import (
     number,
     text,
 )
+from foundry_lite.application.services.aip.thread_settings import validate_options
 from foundry_lite.application.services.resource_catalog_payloads import stable_request_hash
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import ConflictDetected, ExternalSystemError, PermissionDenied, ValidationFailed
@@ -49,6 +50,7 @@ class StartSession:
     preview_definition: Payload | None = None
     screen_id: str = ""
     model_alias: str = ""
+    thread: Payload | None = None
 
     def validate(self) -> None:
         number(self.version, "version")
@@ -61,7 +63,9 @@ class StartSession:
             if self.origin != "preview":
                 raise PermissionDenied("You cannot override published settings")
             bounded(self.preview_definition)
-        choice(self.origin, {"preview", "manager", "workshop", "assist", "evals"}, "origin")
+        choice(self.origin, {"preview", "manager", "workshop", "assist", "evals", "threads"}, "origin")
+        bounded(self.thread, 54000)
+        validate_options(self.origin, self.ref, self.thread)
 
 
 @dataclass(frozen=True)

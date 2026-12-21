@@ -76,7 +76,72 @@ class StudioSignal(TypedDict):
     summary: dict[str, object]
 
 
+class ThreadPdf(TypedDict):
+    """One native PDF processed with the complete page-text processor specification."""
+
+    version_id: str
+    version: int
+    content_hash: str
+    set_id: str
+    namespace: str
+    set_name: str
+    path: str
+    committed_at: str
+    byte_size: int
+    classification: str
+    version_envelope: dict[str, object]
+    derivative_envelope: dict[str, object]
+    derivative_id: str
+    pages: int
+    characters: int
+
+
+class ThreadPage(TypedDict):
+    """A committed text page read by its tenant, derivative and version."""
+
+    unit_id: str
+    version_id: str
+    derivative_id: str
+    page: int
+    text: str
+    text_hash: str
+    security_envelope: dict[str, object]
+
+
+class ThreadRow(StudioSession):
+    message_count: int
+
+
+class ThreadSet(TypedDict):
+    id: str
+    namespace: str
+    name: str
+    classification: str
+
+
 class AipStudioRepository(Protocol):
+    def thread_sets(
+        self, *, transaction: TransactionContext, tenant_id: str, classifications: tuple[str, ...]
+    ) -> list[ThreadSet]: ...
+
+    def thread_pdfs(
+        self,
+        *,
+        transaction: TransactionContext,
+        tenant_id: str,
+        classifications: tuple[str, ...],
+        spec_hash: str,
+        version_ids: tuple[str, ...],
+    ) -> list[ThreadPdf]: ...
+
+    def thread_pages(
+        self, *, transaction: TransactionContext, tenant_id: str, derivative_ids: tuple[str, ...], limit: int
+    ) -> list[ThreadPage]: ...
+
+    def list_threads(
+        self, *, transaction: TransactionContext, tenant_id: str, actor_user_id: str, limit: int = 100
+    ) -> list[ThreadRow]: ...
+
     def session_signals(
         self, *, transaction: TransactionContext, tenant_id: str, resource_id: str, since: str, limit: int
     ) -> list[StudioSignal]: ...

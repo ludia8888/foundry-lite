@@ -493,6 +493,7 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
     }
     assert ts_surface["aip"] == {
         "models": ["list"],
+        "threads": ["list", "documents", "delete"],
         "studio": [
             "list",
             "get",

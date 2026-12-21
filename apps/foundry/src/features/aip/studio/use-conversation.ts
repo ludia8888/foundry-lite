@@ -19,6 +19,7 @@ export type ConversationProps = {
   previewDefinition?: AipAgentDefinition;
   screenId?: string;
   modelAlias?: string;
+  thread?: AipStartSession["thread"];
   unavailable?: boolean;
   onSave?: () => Promise<boolean>;
   onHide?: () => void;
@@ -39,6 +40,7 @@ export function useConversation(props: ConversationProps) {
   const [view, store] = useState<AipSessionView | undefined>(initial);
   const [error, report] = useState<unknown>(null);
   const [pending, mark] = useState("");
+  const [sending, remember] = useState<{ text: string; revision: number }>();
   const [waiting, wait] = useState(0);
   const epoch = useRef(0);
   const locked = useRef(false);
@@ -64,6 +66,9 @@ export function useConversation(props: ConversationProps) {
   const id = view?.session.id;
   const running = view?.session.status === "running";
   const busy = !!pending || running;
+  useEffect(() => {
+    if (!pending) remember(undefined);
+  }, [pending]);
   useEffect(
     () => () => {
       epoch.current++;
@@ -95,6 +100,7 @@ export function useConversation(props: ConversationProps) {
         ) {
           accept(recent);
           if (recent.session.status !== "running") {
+            // A successful poll can beat the POST. Retire its draft and ignore the late acknowledgement.
             epoch.current++;
             mark("");
             locked.current = false;
@@ -121,6 +127,8 @@ export function useConversation(props: ConversationProps) {
     locked.current = true;
     const payload = { ...cmd, expectedRevision: source.session.revision };
     const key = cmd.operation === "cancel" ? cancelKeys : keys;
+    if (cmd.operation === "message")
+      remember({ text: cmd.message, revision: source.session.revision });
     mark(cmd.operation);
     report(null);
     try {
@@ -129,16 +137,29 @@ export function useConversation(props: ConversationProps) {
         payload,
         key.key(cmd.operation, [source.session.id, payload]),
       );
-      if (epoch.current !== rev) return false;
+      if (epoch.current !== rev) return;
       key.reset();
       accept(result);
       return true;
     } catch (e) {
-      if (epoch.current !== rev) return false;
+      if (epoch.current !== rev) return;
       report(e);
       try {
         const current = await studio.session(source.session.id);
-        if (epoch.current === rev) accept(current);
+        if (epoch.current === rev) {
+          accept(current);
+          if (
+            current.session.revision > source.session.revision &&
+            current.events.some(
+              (e) =>
+                e.sequence === source.session.revision + 1 &&
+                e.type === "userMessage" &&
+                cmd.operation === "message" &&
+                e.data.message === cmd.message,
+            )
+          )
+            return true;
+        }
       } catch {
         if (epoch.current === rev) store(undefined);
       }
@@ -150,7 +171,7 @@ export function useConversation(props: ConversationProps) {
       }
     }
   }
-  async function start(inputs: AipInputs, message?: string): Promise<boolean> {
+  async function start(inputs: AipInputs, message?: string) {
     if (locked.current || props.unavailable || props.dirty) return false;
     const rev = ++epoch.current;
     const request: AipStartSession = {
@@ -160,9 +181,11 @@ export function useConversation(props: ConversationProps) {
       deferInitial: true,
       screenId: props.screenId,
       modelAlias: props.modelAlias,
+      thread: props.thread,
       previewDefinition:
         origin === "preview" ? props.previewDefinition : undefined,
     };
+    remember(message ? { text: message, revision: 1 } : undefined);
     mark("start");
     locked.current = true;
     report(null);
@@ -172,7 +195,7 @@ export function useConversation(props: ConversationProps) {
         request,
         keys.key("start", [ref, request]),
       );
-      if (epoch.current !== rev) return false;
+      if (epoch.current !== rev) return;
       keys.reset();
       accept(next);
       if (next.session.revision === 1 && hasFirstMessage(file)) {
@@ -185,7 +208,8 @@ export function useConversation(props: ConversationProps) {
       }
       return true;
     } catch (e) {
-      if (epoch.current === rev) report(e);
+      if (epoch.current !== rev) return;
+      report(e);
       return false;
     } finally {
       if (epoch.current === rev) {
@@ -200,6 +224,7 @@ export function useConversation(props: ConversationProps) {
     keys.reset();
     cancelKeys.reset();
     store(undefined);
+    remember(undefined);
     mark("");
     report(null);
     props.onReset?.();
@@ -213,6 +238,11 @@ export function useConversation(props: ConversationProps) {
     running,
     waiting,
     pending,
+    sending:
+      (pending === "start" || pending === "message") &&
+      (view?.session.revision ?? 1) === sending?.revision
+        ? sending.text
+        : undefined,
     error,
     report,
   };

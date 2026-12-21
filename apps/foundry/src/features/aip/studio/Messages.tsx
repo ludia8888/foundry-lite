@@ -20,12 +20,14 @@ import {
   UserRound,
   Wrench,
 } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router";
 import { SCREENS } from "@/lib/screens";
 import { CodeView, Copy, IconButton, Modal, timeLabel } from "./common";
 import { SafeMarkdown } from "./PromptEditor";
 import type { Chat } from "./use-conversation";
+
+const PdfReader = lazy(() => import("../threads/PdfReader"));
 
 export function Source({
   item,
@@ -40,7 +42,9 @@ export function Source({
   const [open, toggle] = useState(false);
   const title = object
     ? object.objectType + " · " + object.objectId
-    : (item.guide?.title ?? item.ref);
+    : item.pdf
+      ? item.pdf.title + " · " + item.pdf.page + "쪽"
+      : (item.guide?.title ?? item.ref);
   const destination = SCREENS.find((s) => s.id === item.guide?.screenId);
   return (
     <>
@@ -54,7 +58,16 @@ export function Source({
         {number && <b>{number}</b>}
         <span>{title}</span>
       </button>
-      {open && (
+      {open && item.pdf && (
+        <Suspense fallback={<span>PDF 여는 중…</span>}>
+          <PdfReader
+            {...item.pdf}
+            excerpt={item.excerpt}
+            close={() => toggle(false)}
+          />
+        </Suspense>
+      )}
+      {open && !item.pdf && (
         <Modal
           title={title}
           detail={

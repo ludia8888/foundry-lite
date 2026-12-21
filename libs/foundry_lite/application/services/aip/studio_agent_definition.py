@@ -18,6 +18,7 @@ from foundry_lite.application.services.aip.studio_validation import (
     sampling,
     text,
 )
+from foundry_lite.application.services.aip.thread_settings import selection
 from foundry_lite.domain.errors import ValidationFailed
 
 _AGENT_FIELDS = {
@@ -37,6 +38,7 @@ _AGENT_FIELDS = {
     "placeholder",
     "citations",
     "searchDocuments",
+    "pdfContext",
 }
 _VARIABLE_FIELDS = {"name", "kind", "objectType", "input", "property", "source", "limit", "linkType", "properties"}
 _TOOL_FIELDS = {"kind", "name", "objectType", "actionType", "description", "properties"}
@@ -63,6 +65,7 @@ def check_definition(definition: Payload, model: ModelChoice, *, is_publishing: 
     json_record(definition, "Agent configuration", fields=_AGENT_FIELDS)
     sampling(definition, model.output_limit)
     declared = {str(i["name"]) for i in parameters(definition)}
+    selection(definition)
     _check_presentation(definition)
     system, initial = prompts(definition)
     problems = []

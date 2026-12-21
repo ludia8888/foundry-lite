@@ -7,6 +7,7 @@ from dataclasses import replace
 from foundry_lite.application.services.aip.model_catalog import ModelChoice, select_model
 from foundry_lite.application.services.aip.studio_access import Binding
 from foundry_lite.application.services.aip.studio_validation import Payload, json_record, text
+from foundry_lite.application.services.aip.thread_settings import THREADS, customize
 from foundry_lite.application.services.resource_catalog_payloads import stable_request_hash
 from foundry_lite.domain.errors import PermissionDenied
 
@@ -23,6 +24,8 @@ def pin_preview(
 
 def restore_preview(binding: Binding, history: list[Payload], *, is_client_view: bool = False) -> Binding:
     state = json_record(history[0]["data"], "session")
+    if binding.row["source_ref"] == THREADS:
+        return thread_pin(binding, json_record(state.get("thread", {}), "thread"))
     change = state.pop("preview", None)
     if change is None:
         return binding
@@ -38,4 +41,15 @@ def _temporary(binding: Binding, change: Payload) -> Binding:
     snapshot["definition"] = json_record(change["definition"], "draft")
     snapshot["model_pin"] = json_record(change["model"], "model")
     snapshot["content_hash"] = stable_request_hash({"base": snapshot["content_hash"], "preview": change})
+    return replace(binding, snapshot=snapshot)
+
+
+def thread_pin(binding: Binding, options: Payload) -> Binding:
+    """A private model-mode prompt exists only in the encrypted first event."""
+    if binding.row["source_surface"] != "builtin" or binding.row["source_ref"] != THREADS:
+        return binding
+    snapshot = binding.snapshot.copy()
+    definition = customize(snapshot["definition"], options)
+    snapshot["definition"] = definition
+    snapshot["content_hash"] = stable_request_hash({"base": snapshot["content_hash"], "settings": definition})
     return replace(binding, snapshot=snapshot)

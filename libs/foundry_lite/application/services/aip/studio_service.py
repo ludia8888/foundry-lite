@@ -6,6 +6,7 @@ from dataclasses import asdict
 
 from foundry_lite.application.ports import TransactionContext
 from foundry_lite.application.services.aip import studio_access as access
+from foundry_lite.application.services.aip import thread_documents
 from foundry_lite.application.services.aip.model_catalog import ModelChoice, select_model
 from foundry_lite.application.services.aip.model_gateway import ModelGatewayService
 from foundry_lite.application.services.aip.studio_documents import (
@@ -34,7 +35,7 @@ from foundry_lite.domain.errors import ConflictDetected, ValidationFailed
 class StudioService(CoreService):
     """Versioned authoring under Compass permissions, optimistic revisions and command receipts."""
 
-    required_dependencies = ("engine", "aip_studio_repository")
+    required_dependencies = ("engine", "aip_studio_repository", "policy")
     required_collaborators = ("runtime_service", "resource_catalog_service", "model_gateway_service")
     runtime_service: RuntimeService
     resource_catalog_service: ResourceCatalogService
@@ -137,6 +138,7 @@ class StudioService(CoreService):
         if isinstance(cmd, Draft):
             model = select_model(choices, text(cmd.definition.get("modelAlias"), "modelAlias"))
             problems = cmd.problems(model)
+            thread_documents.require_documents(self.aip_studio_repository, conn, ctx, self.policy, cmd.definition)
             binding = self._save(conn, ctx, cmd, model, now)
         else:
             problems = []
@@ -198,6 +200,9 @@ class StudioService(CoreService):
         pin = draft.snapshot["model_pin"]
         selected = select_model(choices, str(pin["alias"]), expected=pin)
         cmd.check_release(draft, selected)
+        thread_documents.require_documents(
+            self.aip_studio_repository, conn, ctx, self.policy, draft.snapshot["definition"]
+        )
         row = access.save_resource(
             catalog,
             conn,

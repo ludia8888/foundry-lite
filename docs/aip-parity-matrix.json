@@ -36,7 +36,9 @@
     "chatbot-studio/session-logging": "https://www.palantir.com/docs/foundry/chatbot-studio/session-logging/",
     "assist/overview": "https://www.palantir.com/docs/foundry/assist/overview/",
     "assist/agents-in-aip-assist": "https://www.palantir.com/docs/foundry/assist/agents-in-aip-assist/",
-    "assist/application-integrations": "https://www.palantir.com/docs/foundry/assist/application-integrations/"
+    "assist/application-integrations": "https://www.palantir.com/docs/foundry/assist/application-integrations/",
+    "threads/overview": "https://www.palantir.com/docs/foundry/threads/overview/",
+    "threads/getting-started": "https://www.palantir.com/docs/foundry/threads/getting-started/"
   },
   "capabilities": [
     {
@@ -236,6 +238,55 @@
       ],
       "route": "/",
       "visualComparison": "Compared the public navigation, mode selector and chatbot discovery examples to local 1440×850 and 390×844 captures. Assist opens beside the left rail, using the current theme. The local selector combines the three help modes and a searchable chatbot list."
+    },
+    {
+      "id": "threads",
+      "status": "partial",
+      "sources": [
+        "threads/overview",
+        "threads/getting-started",
+        "chatbot-studio/retrieval-context",
+        "chatbot-studio/citations"
+      ],
+      "behavior": "Use model mode or a published chatbot. Add native PDFs from authorized media sets. Choose full text or relevant chunks. Verify answer references on a specific page. Reuse a configuration or upgrade it to a chatbot. Export an exchange, change theme, search private history and remove a thread.",
+      "implementation": [
+        "apps/foundry/src/features/aip/threads/ThreadsPage.tsx",
+        "apps/foundry/src/features/aip/threads/Configuration.tsx",
+        "apps/foundry/src/features/aip/threads/Documents.tsx",
+        "apps/foundry/src/features/aip/threads/ThreadUpload.tsx",
+        "apps/foundry/src/features/aip/threads/PdfReader.tsx",
+        "apps/foundry/src/features/aip/threads/ThreadRoom.tsx",
+        "apps/foundry/src/features/aip/threads/History.tsx",
+        "apps/foundry/src/features/aip/threads/export.ts",
+        "apps/foundry/src/features/aip/threads/threads.css",
+        "apps/foundry/src/features/aip/studio/ChatbotEditor.tsx",
+        "apps/foundry/src/features/aip/studio/Messages.tsx",
+        "libs/foundry_lite/application/services/aip/thread_settings.py",
+        "libs/foundry_lite/application/services/aip/thread_documents.py",
+        "libs/foundry_lite/application/services/aip/thread_retrieval.py",
+        "libs/foundry_lite/application/services/aip/thread_history.py",
+        "libs/foundry_lite/application/services/aip/studio_session_service.py",
+        "libs/foundry_lite/infrastructure/repositories/thread_repository.py",
+        "apps/api/foundry_lite_api/routers/aip_studio.py",
+        "scripts/sdk_generator/aip_studio.py"
+      ],
+      "evidence": [
+        "tests/integration/test_aip_threads.py",
+        "tests/unit/test_thread_retrieval.py",
+        "tests/unit/test_thread_settings.py",
+        "tests/contracts/test_aip_studio_repository_contract.py",
+        "tests/e2e-foundry/aip-threads-flow.spec.ts",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "observed": "A browser run against the opt-in local Qwen3-4B-Instruct-2507 returned a 14-day window for a synthetic Korean return-policy PDF and cited page two. The cited original opened on page two. One inference took about 110 seconds on the shared CPU. Browser coverage exercises an uploaded two-page native PDF, selection of page two in an authenticated viewer, theme, locked configuration, history, export, deletion, conversion to a chatbot and reuse after publication. Service tests exercise media classification, tenant and version isolation, withdrawal during inference, expiry, idempotency and outbox rollback. The default test model labels provided material separately from model-selected citations.",
+      "gaps": [
+        "Model and chatbot availability follows the local installation. Retrieval uses lexical ranking or hybrid local embeddings when configured, without a claim of matching a specific hosted embedding model. The 4096-character windows overlap by 512 characters and stop at page boundaries.",
+        "Selection is limited to eight versions, 600 pages and one million characters, with a 24-item full-text budget shared with other context. The document picker shows up to 200 recent heads processed with the complete native PDF spec. Media sets use the tenant's classification policy. A private chat does not grant document access.",
+        "Unpublished prompts and selected pages are pinned in encrypted events. Expiry after 24 hours of inactivity and explicit deletion close user access, retaining encrypted records for audit. History shows the most recent 100 candidates. Defaults are local to this browser and account. PDF transcript pages are rendered images. No microphone, OCR, or arbitrary external model endpoints.",
+        "Execution evidence shows selected sources, model use and timing. The product does not display private model deliberation. Page citations are validated against the selected native PDF and text manifest. They do not identify exact bounding boxes or establish that a claim is true."
+      ],
+      "route": "/workspace/threads",
+      "visualComparison": "Compared the public three-column thread, retrieval mode, model and chatbot selector, upload and citation examples with local desktop and narrow browser captures. The full-screen workspace keeps its own header and iconography, Korean instructions, adaptive history drawer and a local page viewer."
     }
   ]
 }

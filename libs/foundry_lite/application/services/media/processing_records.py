@@ -108,3 +108,8 @@ def record_processing_failure_evidence_error(primary: Exception, cleanup_error: 
         operation="mediaProcessingRunFailureRecord",
         cleanup_error=cleanup_error,
     )
+
+
+def pdf_text_spec_hash() -> str:
+    """Canonical specification for extracting every page, without an arbitrary page selection."""
+    return _canonical_spec_hash(ProcessorSpec("pdf_text_v1", "1.0"))

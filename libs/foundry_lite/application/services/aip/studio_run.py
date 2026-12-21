@@ -97,12 +97,19 @@ def previous_messages(events: list[Payload]) -> tuple[ModelMessage, ...]:
 
 def evidence(ctx: RequestContext, turn: PendingTurn, reader: ContextReader) -> tuple[RetrievedContextItem, ...]:
     """Reconstruct the pinned object projection and retrieve optional per-message documents."""
-    if turn.binding.row["source_surface"] == "builtin":
+    if turn.binding.row["source_surface"] == "builtin" and turn.binding.row["source_ref"] != "_threads":
         return reader.help_topics(ctx, turn.binding.row["source_ref"], turn.binding.snapshot["note"], turn.message)
     pins = tuple(
         object_item(json_record(item["object"], "object"), f"{ctx.tenant_id}:internal")
         for item in records(turn.state, "sources")
     )
+    if turn.state.get("pdfDocuments"):
+        limit = number(
+            turn.binding.snapshot["definition"].get("maxOutputTokens", min(turn.model.output_limit, 512)),
+            "maxOutputTokens",
+        )
+        budget = min(12000, turn.model.context_limit - limit) - sum(item.token_estimate for item in pins)
+        return (*pins, *reader.pdfs.retrieve(ctx, turn.state, turn.message, len(pins), budget))
     if turn.binding.snapshot["definition"].get("searchDocuments"):
         return (*pins, *reader.documents(ctx, turn.message, turn.version))
     return pins

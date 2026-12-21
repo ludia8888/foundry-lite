@@ -18,7 +18,7 @@ from foundry_lite.application.services.aip.studio_events import (
     session_row,
 )
 from foundry_lite.application.services.aip.studio_journal import Step
-from foundry_lite.application.services.aip.studio_preview import pin_preview
+from foundry_lite.application.services.aip.studio_preview import pin_preview, thread_pin
 from foundry_lite.application.services.aip.studio_run import PendingTurn, previous_messages, prompt_message
 from foundry_lite.application.services.aip.studio_validation import Payload, json_record
 from foundry_lite.domain.context import RequestContext
@@ -91,10 +91,19 @@ def start(
     if pin.kind not in {"agent", "chatbot"}:
         raise ValidationFailed("Choose a conversational agent")
     pin, preview = pin_preview(pin, cmd.preview_definition, intent.models)
+    pin = thread_pin(pin, cmd.thread or {})
     config = pin.snapshot["definition"]
     check_definition(config, _model(intent, pin), is_publishing=True)
     row = session_row(ctx, pin, cmd, now)
-    state = {**reader.build(ctx, config, cmd.inputs).payload(), **preview}
+    context = reader.build(ctx, config, cmd.inputs)
+    model = _model(intent, pin)
+    available = min(12000, model.context_limit - int(str(config.get("maxOutputTokens", 512)))) - sum(
+        item.token_estimate for item in context.evidence.values()
+    )
+    docs = reader.pdfs.initialize(ctx, config, len(context.evidence), available)
+    state = {**context.payload(), **preview, **docs}
+    if cmd.origin == "threads":
+        state["thread"] = {"retention": "24h", **(cmd.thread or {})}
     initial = str(config.get("initialMessage", "")).strip()
     message = prompt_message(initial, state) if initial and not cmd.is_initial_deferred else ""
     return row, state, message, pin
