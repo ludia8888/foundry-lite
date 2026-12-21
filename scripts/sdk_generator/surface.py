@@ -244,7 +244,8 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
         aip=(
             OperationClientSurface("models", ("list",)),
             OperationClientSurface(
-                "studio", ("list", "get", "save", "publish", "monitoring", "sessions", "start", "session", "update")
+                "studio",
+                ("list", "get", "save", "publish", "setAssist", "monitoring", "sessions", "start", "session", "update"),
             ),
             OperationClientSurface("builder", ("validate", "run")),
             OperationClientSurface("agent", ("run",)),

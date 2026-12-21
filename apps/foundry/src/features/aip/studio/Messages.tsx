@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
+import { SCREENS } from "@/lib/screens";
 import { CodeView, Copy, IconButton, Modal, timeLabel } from "./common";
 import { SafeMarkdown } from "./PromptEditor";
 import type { Chat } from "./use-conversation";
@@ -37,7 +38,10 @@ export function Source({
 }) {
   const { object } = item;
   const [open, toggle] = useState(false);
-  const title = object ? object.objectType + " · " + object.objectId : item.ref;
+  const title = object
+    ? object.objectType + " · " + object.objectId
+    : (item.guide?.title ?? item.ref);
+  const destination = SCREENS.find((s) => s.id === item.guide?.screenId);
   return (
     <>
       <button
@@ -90,7 +94,34 @@ export function Source({
               </Link>
             </>
           ) : (
-            <p className="aip-excerpt">{item.excerpt}</p>
+            <>
+              <p className="aip-excerpt">{item.excerpt}</p>
+              {item.guide && (
+                <div className="aip-row wrap">
+                  {destination && (
+                    <Link
+                      to={destination.route}
+                      className="aip-btn"
+                      onClick={() => toggle(false)}
+                    >
+                      {destination.title} 열기
+                    </Link>
+                  )}
+                  {item.guide.officialUrl.startsWith(
+                    "https://www.palantir.com/docs/foundry/",
+                  ) && (
+                    <a
+                      className="aip-link"
+                      href={item.guide.officialUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      공식 가이드 <ArrowUpRight size={13} />
+                    </a>
+                  )}
+                </div>
+              )}
+            </>
           )}
           <details>
             <summary>

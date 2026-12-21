@@ -53,6 +53,7 @@ const APP_TILE_COLORS: Record<string, string> = {
 };
 
 interface NavSidebarProps {
+  onOpenAssist:()=>void;
   isOpen: boolean;
   onClose: () => void;
   onOpenSearch: () => void;
@@ -150,7 +151,7 @@ function SectionLabel({
  * Home/Search/Notifications/What's New → Recent/Files/Applications
  * → APPLICATIONS (컬러 타일 + View all) → FILES (즐겨찾기) → AIP Assist/Support/Account.
  */
-export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
+export function NavSidebar({ isOpen, onClose, onOpenSearch,onOpenAssist }: NavSidebarProps) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { favorites, isLoading, error, toggleFavorite } =
@@ -369,7 +370,7 @@ export function NavSidebar({ isOpen, onClose, onOpenSearch }: NavSidebarProps) {
             icon={<Sparkles className="size-4" />}
             label="AIP Assist"
             isActive={pathname === "/aip" || pathname.startsWith("/aip/")}
-            onClick={() => handleNavigate("/aip")}
+            onClick={onOpenAssist}
           />
           <SidebarRow
             icon={<HelpCircle className="size-4" />}

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Header, Query, Request
 from foundry_lite.application.services.aip.studio_access import Target
-from foundry_lite.application.services.aip.studio_documents import Draft, Publication
+from foundry_lite.application.services.aip.studio_documents import AssistExposure, Draft, Publication
 from foundry_lite.application.services.aip.studio_events import SessionCommand, StartSession
 from foundry_lite.domain.errors import FoundryLiteError
 
@@ -11,6 +11,8 @@ from foundry_lite_api.errors import _handle_error
 from foundry_lite_api.request_context import _ctx
 from foundry_lite_api.schema_types import JsonObject
 from foundry_lite_api.schemas_aip_studio import (
+    AssistReceipt,
+    AssistSettings,
     ConversationEvent,
     DocumentIndex,
     DocumentReceipt,
@@ -81,6 +83,20 @@ def publish_studio_file(
         raise _handle_error(exc, request) from exc
 
 
+@router.post("/api/aip/studio/files/{ref}/assist", response_model=AssistReceipt)
+def set_studio_assist(
+    request: Request,
+    ref: str,
+    payload: AssistSettings,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=160),
+) -> JsonObject:
+    try:
+        cmd = AssistExposure(ref, payload.expected_version, payload.expected_revision, payload.is_enabled)
+        return runtime.foundry.studio.set_assist(cmd, idempotency_key=idempotency_key, ctx=_ctx(request))
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
 @router.get("/api/aip/studio/files/{ref}/monitoring", response_model=Monitoring)
 def get_studio_monitoring(request: Request, ref: str, days: int = Query(30, ge=1, le=90)) -> JsonObject:
     try:
@@ -112,6 +128,8 @@ def start_studio_session(
             payload.origin,
             is_initial_deferred=payload.is_initial_deferred,
             preview_definition=payload.preview_definition,
+            screen_id=payload.screen_id,
+            model_alias=payload.model_alias,
         )
         return runtime.foundry.studio.change_session(command, ctx=_ctx(request), idempotency_key=idempotency_key)
     except FoundryLiteError as exc:

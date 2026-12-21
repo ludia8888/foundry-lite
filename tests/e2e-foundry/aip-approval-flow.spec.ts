@@ -186,6 +186,7 @@ test("AIP action proposal can be approved and executed from the Foundry UI", asy
   const sidebar = page.locator("aside");
   await expect(sidebar).toBeVisible();
   await sidebar.getByRole("button", { name: "AIP Assist" }).click();
+  await page.getByRole("complementary", { name: "AIP Assist" }).getByRole("link", { name: "AIP 홈" }).click();
   await expect(page).toHaveURL(/\/aip$/);
   await expect(page.locator("body")).not.toContainText("AIP Assist — 백엔드 미지원");
   await page.getByRole("tab", { name: "자동화 만들기", exact: true }).click();

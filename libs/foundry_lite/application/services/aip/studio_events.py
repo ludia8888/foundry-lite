@@ -47,10 +47,16 @@ class StartSession:
     origin: str
     is_initial_deferred: bool = False
     preview_definition: Payload | None = None
+    screen_id: str = ""
+    model_alias: str = ""
 
     def validate(self) -> None:
         number(self.version, "version")
         bounded(self.inputs, 32768)
+        if (self.screen_id or self.model_alias) and not self.ref.startswith("_"):
+            raise PermissionDenied("Only built-in modes accept application or model choices")
+        text(self.screen_id, "screenId", maximum=60, is_optional=True)
+        text(self.model_alias, "modelAlias", maximum=200, is_optional=True)
         if self.preview_definition is not None:
             if self.origin != "preview":
                 raise PermissionDenied("You cannot override published settings")

@@ -133,3 +133,12 @@
 .bot-scroll .aip-msg:not(.user)>.aip-markdown{padding:12px;background:var(--canvas);border-radius:3px}
 .bot-steps details>summary{cursor:pointer;color:var(--muted)}
 .bot-steps section p{overflow-wrap:anywhere}
+
+.bot-release{border:1px solid var(--edge);border-radius:5px}
+.bot-release .bot-wide{background:var(--canvas);border-radius:5px 5px 0 0;border:0;border-bottom:1px solid var(--edge)}
+.bot-release>.aip-row{padding:12px 12px 5px;color:var(--blue);font-weight:550}
+.bot-release>p{padding:0 12px 13px}
+.bot-switch{border-radius:20px;width:34px;height:19px;background:#9ca9ba;position:relative}
+.bot-switch i{position:absolute;top:2px;left:2px;height:15px;width:15px;border-radius:100%;background:white;box-shadow:0 1px 3px #17202c57}
+.bot-switch[aria-checked=true]{background:var(--blue)}
+.bot-switch[aria-checked=true] i{left:17px}

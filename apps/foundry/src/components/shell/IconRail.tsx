@@ -4,7 +4,15 @@ import {
   usePinnedApps,
   manageFavorites,
 } from "./application-pins";
-import { Grid3x3, Home, Menu, Search, Star, FolderClosed } from "lucide-react";
+import {
+  Sparkles,
+  Grid3x3,
+  Home,
+  Menu,
+  Search,
+  Star,
+  FolderClosed,
+} from "lucide-react";
 import { NavLink, useLocation } from "react-router";
 
 import {
@@ -16,6 +24,8 @@ import { SCREENS } from "@/lib/screens";
 import { cn } from "@/lib/utils";
 
 interface IconRailProps {
+  onAssist: () => void;
+  assistOpen: boolean;
   onToggleSidebar: () => void;
   onOpenSearch: () => void;
 }
@@ -47,7 +57,12 @@ function RailButton({
 }
 
 /** 좌측 끝 고정 다크 아이콘 레일 — Palantir 전 앱 공통 글로벌 네비게이션. */
-export function IconRail({ onToggleSidebar, onOpenSearch }: IconRailProps) {
+export function IconRail({
+  onToggleSidebar,
+  onOpenSearch,
+  onAssist,
+  assistOpen,
+}: IconRailProps) {
   const { pathname } = useLocation();
   const { pins, isPinned } = usePinnedApps();
   const pinnedScreens = [
@@ -118,6 +133,16 @@ export function IconRail({ onToggleSidebar, onOpenSearch }: IconRailProps) {
           </NavLink>
         ))}
       </div>
+      <button
+        type="button"
+        aria-label="AIP Assist 열기"
+        onClick={onAssist}
+        aria-expanded={assistOpen}
+      >
+        <RailButton label="AIP Assist (⌘⇧U)" isActive={assistOpen}>
+          <Sparkles className="size-4 text-cyan-300" />
+        </RailButton>
+      </button>
     </nav>
   );
 }

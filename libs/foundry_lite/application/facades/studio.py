@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from foundry_lite.application.services.aip.studio_documents import Draft, Publication
+from foundry_lite.application.services.aip.studio_documents import AssistExposure, Draft, Publication
 from foundry_lite.application.services.aip.studio_events import SessionCommand, StartSession
 from foundry_lite.application.services.aip.studio_service import StudioService
 from foundry_lite.application.services.aip.studio_session_service import StudioSessionService
@@ -17,6 +17,9 @@ class AipStudio:
 
     def list_documents(self, *, ctx: RequestContext) -> Payload:
         return self._studio.list_documents(ctx)
+
+    def set_assist(self, cmd: AssistExposure, *, idempotency_key: str, ctx: RequestContext) -> Payload:
+        return self._studio.set_assist(ctx, cmd, idempotency_key=idempotency_key)
 
     def get_monitoring(self, ref: str, *, ctx: RequestContext, days: int = 30) -> Payload:
         return self._studio.get_monitoring(ctx, ref, days)

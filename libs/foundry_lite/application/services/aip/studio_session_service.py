@@ -33,7 +33,7 @@ from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.resource_catalog_commands import execute_once
 from foundry_lite.application.services.workspace_identity import require_workspace_user
 from foundry_lite.domain.context import RequestContext
-from foundry_lite.domain.errors import ConflictDetected, FoundryLiteError, PermissionDenied
+from foundry_lite.domain.errors import ConflictDetected, FoundryLiteError, NotFound, PermissionDenied
 
 
 class StudioSessionService(SessionCollaborators, CoreService):
@@ -74,12 +74,18 @@ class StudioSessionService(SessionCollaborators, CoreService):
         """Return the current user's sessions whose authorization scope still matches."""
         require_workspace_user(ctx)
         with self.engine.begin() as conn:
-            resource = access.read_file(self.resource_catalog_service, conn, ctx, ref)
+            resource = self._journal().resource(conn, ctx, ref)
             rows = self.aip_studio_repository.list_sessions(
                 transaction=conn, tenant_id=ctx.tenant_id, actor_user_id=ctx.actor_user_id, resource_id=resource["id"]
             )
             current = scope_hash(ctx)
-            return {"sessions": [summary(row) for row in rows if row["access_hash"] == current]}
+            return {
+                "sessions": [
+                    summary(row)
+                    for row in rows
+                    if row["access_hash"] == current and access.channel_available(resource, row["origin"])
+                ]
+            }
 
     def get_session(self, ctx: RequestContext, session_id: str, *, through: int | None = None) -> Payload:
         """Authorize the file and replay the selected history prefix with live evidence checks."""
@@ -138,7 +144,7 @@ class StudioSessionService(SessionCollaborators, CoreService):
                 lambda tx, actor, now: self._apply(tx, actor, intent, now),
             )
             row, binding = self._journal().read_session_binding(conn, ctx, str(receipt["sessionId"]))
-            if row["resource_ref"] != receipt["ref"] or binding.row["project_id"] != receipt["projectId"]:
+            if row["resource_ref"] != receipt["ref"] or binding.project_id != receipt["projectId"]:
                 raise ConflictDetected("The session resource moved")
         return receipt, intent.pending
 
@@ -167,7 +173,7 @@ class StudioSessionService(SessionCollaborators, CoreService):
         return {
             "sessionId": row["id"],
             "ref": row["resource_ref"],
-            "projectId": pin.row["project_id"],
+            "projectId": pin.project_id,
             "revision": row["revision"],
         }
 
@@ -175,8 +181,8 @@ class StudioSessionService(SessionCollaborators, CoreService):
         self, conn: TransactionContext, ctx: RequestContext, intent: plan.Intent, cmd: StartSession, now: str
     ) -> tuple[StudioSession, access.Binding]:
         """Read the selected revision and persist the initial authorized context."""
-        resource = access.read_file(self.resource_catalog_service, conn, ctx, cmd.ref)
-        pin = access.read_binding(self.aip_studio_repository, conn, resource, cmd.version)
+        pin = self._journal().open_binding(conn, ctx, cmd, intent.models)
+        access.require_channel(pin, cmd.origin, is_starting=True)
         row, state, initial, pin = plan.start(ctx, self._journal().reader, intent, pin, cmd, now)
         self._append(conn, ctx, row, Step("sessionCreated", "open", None, state, {}), intent.writes)
         if initial:
@@ -214,7 +220,11 @@ class StudioSessionService(SessionCollaborators, CoreService):
         """Discard a cancelled result and accept only the currently reserved run."""
         with pending_writes(self.prompt_artifact_store) as writes, self.engine.begin() as conn:
             access.lock_request(self.resource_catalog_service, conn, ctx, turn.run_id)
-            row, _ = self._journal().read_session_binding(conn, ctx, turn.session_id)
+            try:
+                row, _ = self._journal().read_session_binding(conn, ctx, turn.session_id)
+            except (PermissionDenied, NotFound, ConflictDetected):
+                self._drop_revoked(conn, ctx, turn, writes)
+                return
             if row["status"] == "cancelled":
                 return
             if row["active_run_id"] != turn.run_id or row["status"] != "running":
@@ -222,6 +232,16 @@ class StudioSessionService(SessionCollaborators, CoreService):
             trace = run_trace(self.ai_run_repository, conn, ctx, row["id"], turn.run_id)
             step = Step(result.event_type, result.status, turn.run_id, {**result.data, "trace": trace}, result.usage)
             self._append(conn, ctx, row, step, writes)
+
+    def _drop_revoked(
+        self, conn: TransactionContext, ctx: RequestContext, turn: PendingTurn, writes: EncryptedWrites
+    ) -> None:
+        """Close only the actor's reserved run after revocation, without storing its response or reopening the file."""
+        row = self.aip_studio_repository.get_session(
+            transaction=conn, tenant_id=ctx.tenant_id, actor_user_id=ctx.actor_user_id, session_id=turn.session_id
+        )
+        if row and row["status"] == "running" and row["active_run_id"] == turn.run_id:
+            self._append(conn, ctx, row, Step("sessionCancelled", "cancelled", turn.run_id, {}, {}), writes)
 
     def _append(
         self, conn: TransactionContext, ctx: RequestContext, row: StudioSession, step: Step, writes: EncryptedWrites

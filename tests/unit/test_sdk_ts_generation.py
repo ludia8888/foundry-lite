@@ -493,7 +493,18 @@ def test_sdk_package_output_matches_the_ontology_client_surface() -> None:
     }
     assert ts_surface["aip"] == {
         "models": ["list"],
-        "studio": ["list", "get", "save", "publish", "monitoring", "sessions", "start", "session", "update"],
+        "studio": [
+            "list",
+            "get",
+            "save",
+            "publish",
+            "setAssist",
+            "monitoring",
+            "sessions",
+            "start",
+            "session",
+            "update",
+        ],
         "builder": ["validate", "run"],
         "agent": ["run"],
         "fde": ["catalog", "run", "approveMcpConfirmation"],

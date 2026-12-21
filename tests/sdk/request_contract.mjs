@@ -956,12 +956,14 @@ await expectSdkCall("aip.studio.list", () => client.aip.studio.list(), { path: s
 await expectSdkCall("aip.studio.get", () => client.aip.studio.get("file/1", { version: 3, before: 4 }), { path: studioFile + "?version=3&before=4" });
 await expectSdkCall("aip.studio.save", () => client.aip.studio.save("file/1", studioDraft, studioWrite), studioPost(studioFile + "/versions", studioDraft));
 await expectSdkCall("aip.studio.publish", () => client.aip.studio.publish("file/1", studioPublish, studioWrite), studioPost(studioFile + "/publish", studioPublish));
+const assistPayload = { expectedVersion: 1, expectedRevision: 0, isEnabled: true };
+await expectSdkCall("aip.studio.setAssist", () => client.aip.studio.setAssist("file/1", assistPayload, studioWrite), studioPost(studioFile + "/assist", assistPayload));
 await expectSdkCall("aip.studio.monitoring", () => client.aip.studio.monitoring("file/1", 7), { path: studioFile + "/monitoring?days=7" });
 await expectSdkCall("aip.studio.sessions", () => client.aip.studio.sessions("file/1"), { path: studioFile + "/sessions" });
 await expectSdkCall("aip.studio.start", () => client.aip.studio.start("file/1", studioStart, studioWrite), studioPost(studioFile + "/sessions", studioStart));
 await expectSdkCall("aip.studio.session", () => client.aip.studio.session("s/1", 2), { path: studioSession + "?through=2" });
 await expectSdkCall("aip.studio.update", () => client.aip.studio.update("s/1", studioChange, studioWrite), studioPost(studioSession + "/events", studioChange));
-for (const method of ["save", "publish", "start", "update"]) {
+for (const method of ["save", "publish", "setAssist", "start", "update"]) {
   assertMissingIdempotencyFailFast("aip.studio." + method, () => client.aip.studio[method]("file/1", {}), "aip.studio");
 }
 await expectSdkCall(

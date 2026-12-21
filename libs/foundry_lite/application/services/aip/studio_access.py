@@ -45,6 +45,11 @@ class Binding:
     release: StudioRelease | None
 
     @property
+    def project_id(self) -> str | None:
+        """Built-in help belongs to the authenticated workspace and has no Compass project."""
+        return None if self.row["source_surface"] == "builtin" else self.row["project_id"]
+
+    @property
     def version(self) -> int | None:
         return self.release["version"] if self.release else None
 
@@ -142,6 +147,25 @@ def read_binding(
     if not snapshot or snapshot["kind"] != row["metadata"].get("studioKind"):
         raise NotFound("AIP version unavailable")
     return Binding(row, snapshot, release)
+
+
+def channel_available(row: ResourceRow, origin: str) -> bool:
+    """Check published chatbot visibility against the live resource for every Assist request."""
+    if origin != "assist":
+        return True
+    return (
+        row["resource_type"] == PUBLISHED
+        and row["metadata"].get("studioKind") == "chatbot"
+        and row["metadata"].get("assistEnabled") is True
+    )
+
+
+def require_channel(pin: Binding, origin: str, *, is_starting: bool = False) -> None:
+    """Point new Assist sessions to the latest version and retain existing conversations while enabled."""
+    if not channel_available(pin.row, origin):
+        raise PermissionDenied("Chatbot is unavailable in AIP Assist")
+    if origin == "assist" and is_starting and pin.version != pin.row["metadata"].get("publishedVersion"):
+        raise ConflictDetected("Start a conversation with the latest published chatbot")
 
 
 def lock_request(catalog: ResourceCatalogService, conn: TransactionContext, ctx: RequestContext, key: str) -> None:

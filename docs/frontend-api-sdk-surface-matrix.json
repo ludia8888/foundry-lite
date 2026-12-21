@@ -746,6 +746,19 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "aip.studio.setAssist",
+      "route": "POST /api/aip/studio/files/{ref}/assist",
+      "requiresIdempotencyKey": true,
+      "productArea": "aip-studio",
+      "sdkSurface": "aip.studio.setAssist",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Editor-only discovery for the current published chatbot. Validate Idempotency-Key, exposure revision and release version. Audit and outbox in the same transaction.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "aip.builder.validate",
       "route": "POST /api/aip/builder/validate",
       "productArea": "aip-builder",

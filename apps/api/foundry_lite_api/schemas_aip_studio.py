@@ -63,6 +63,8 @@ class StartConversation(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     version: int = Field(ge=1, lt=2147483647)
     inputs: JsonObject = Field(default_factory=dict)
+    screen_id: str = Field(default="", alias="screenId", max_length=60)
+    model_alias: str = Field(default="", alias="modelAlias", max_length=200)
     preview_definition: JsonObject | None = Field(default=None, alias="previewDefinition")
     is_initial_deferred: bool = Field(default=False, alias="deferInitial")
     origin: Literal["preview", "manager", "workshop", "assist", "evals"]
@@ -75,6 +77,21 @@ class ConversationEvent(BaseModel):
     message: str = Field(default="", max_length=8000)
     target: int | None = Field(default=None, ge=1, le=128)
     rating: Literal["positive", "negative", "clear", ""] = ""
+
+
+class AssistSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_version: int = Field(alias="expectedVersion", ge=1, lt=2147483647)
+    expected_revision: int = Field(alias="expectedRevision", ge=0, lt=2147483647)
+    is_enabled: bool = Field(alias="isEnabled")
+
+
+class AssistReceipt(BaseModel):
+    rid: str
+    project_id: str = Field(alias="projectId")
+    version: int
+    assist_revision: int = Field(alias="assistRevision")
+    assist_enabled: bool = Field(alias="assistEnabled")
 
 
 class Monitoring(BaseModel):

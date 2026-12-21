@@ -16,6 +16,7 @@ from foundry_lite.application.ports.context_provider import (
     ContextRetrievalRequest,
     RetrievedContextItem,
 )
+from foundry_lite.application.services.aip import studio_help
 from foundry_lite.application.services.aip.retrieval_orchestrator import RetrievalContentSearch, RetrievalOrchestrator
 from foundry_lite.application.services.aip.studio_agent_definition import property_list, variables
 from foundry_lite.application.services.aip.studio_validation import (
@@ -191,6 +192,10 @@ class ContextReader:
             ctx, object_type
         )
 
+    def help_topics(self, ctx: RequestContext, ref: str, screen: str, message: str) -> tuple[RetrievedContextItem, ...]:
+        """Help queries use local authored guides only. No search is made against private documents."""
+        return studio_help.guides(f"{ctx.tenant_id}:internal", ref, screen, message)
+
     def documents(self, ctx: RequestContext, query: str, version: str) -> tuple[RetrievedContextItem, ...]:
         """Retrieve bounded document text using the authenticated tenant's internal partition."""
         request = ContextRetrievalRequest(
@@ -226,6 +231,9 @@ class ContextReader:
 
     def _verify_document(self, ctx: RequestContext, pin: Values) -> None:
         """Recheck a previously used content unit against the authoritative version and hash."""
+        if pin.get("method") == "workspace_guide":
+            studio_help.verify(pin)
+            return
         request = CitationSourceVerificationRequest(
             "content_unit", str(pin["ref"]), str(pin["version"]), str(pin["hash"])
         )
@@ -252,6 +260,8 @@ def display_source(item: RetrievedContextItem) -> Payload:
         data["object"] = json.loads(item.text)
     elif item.kind == "document":
         data["excerpt"] = item.text[:1200]
+        if item.retrieval_method == "workspace_guide":
+            data["guide"] = studio_help.details(item.source_ref)
     return data
 
 

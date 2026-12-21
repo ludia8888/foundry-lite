@@ -97,6 +97,8 @@ def previous_messages(events: list[Payload]) -> tuple[ModelMessage, ...]:
 
 def evidence(ctx: RequestContext, turn: PendingTurn, reader: ContextReader) -> tuple[RetrievedContextItem, ...]:
     """Reconstruct the pinned object projection and retrieve optional per-message documents."""
+    if turn.binding.row["source_surface"] == "builtin":
+        return reader.help_topics(ctx, turn.binding.row["source_ref"], turn.binding.snapshot["note"], turn.message)
     pins = tuple(
         object_item(json_record(item["object"], "object"), f"{ctx.tenant_id}:internal")
         for item in records(turn.state, "sources")

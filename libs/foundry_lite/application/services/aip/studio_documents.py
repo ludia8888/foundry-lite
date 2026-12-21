@@ -13,6 +13,7 @@ from foundry_lite.application.ports.aip_studio_repository import (
 )
 from foundry_lite.application.ports.resource_catalog_repository import ResourceRow
 from foundry_lite.application.services.aip import studio_agent_definition as agent
+from foundry_lite.application.services.aip import studio_builtin as builtin
 from foundry_lite.application.services.aip.model_catalog import ModelChoice
 from foundry_lite.application.services.aip.studio_access import Binding, Target, require_ref
 from foundry_lite.application.services.aip.studio_validation import Payload, bounded, choice, number, text
@@ -44,6 +45,23 @@ class Draft:
     def problems(self, model: ModelChoice) -> list[str]:
         """Keep incomplete definitions editable while reporting errors that block publication."""
         return agent.check_definition(self.definition, model, is_publishing=False)
+
+
+@dataclass(frozen=True)
+class AssistExposure:
+    """Version-checked discovery control for one published chatbot, independent of draft editing."""
+
+    ref: str
+    expected_version: int
+    expected_revision: int
+    is_enabled: bool
+
+    def validate(self) -> None:
+        require_ref(self.ref)
+        number(self.expected_version, "expectedVersion")
+        number(self.expected_revision, "expectedRevision", 0)
+        if type(self.is_enabled) is not bool:
+            raise ValidationFailed("Expected isEnabled")
 
 
 @dataclass(frozen=True)
@@ -116,6 +134,14 @@ def file_view(binding: Binding, *, can_review_source: bool, is_favorite: bool) -
         "canReviewSource": can_review_source,
         "model": snapshot["model_pin"],
     }
+
+
+def built_in_view(ctx: RequestContext, ref: str, models: tuple[ModelChoice, ...], version: int | None) -> Payload:
+    """Project public mode descriptions without creating a Compass resource on a read."""
+    if version not in (None, 1):
+        raise ValidationFailed("Unknown workspace mode version")
+    binding = builtin.describe(ctx, ref, models)
+    return {**file_view(binding, can_review_source=False, is_favorite=False), "history": [], "publications": []}
 
 
 def read_history(

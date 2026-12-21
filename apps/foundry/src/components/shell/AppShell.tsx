@@ -1,5 +1,5 @@
 import { isStudio } from "@/lib/aip-paths";
-import { Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 
 import { LoadingState } from "@/components/shared/LoadingState";
@@ -18,6 +18,8 @@ import {
 import { ManageFavorites } from "./ManageFavorites";
 import { TopBar } from "@/components/shell/TopBar";
 
+const AssistPanel = lazy(() => import("@/features/aip/studio/AssistPanel"));
+
 /** Global Navigation 앱 셸: 다크 아이콘 레일 + 확장 사이드바 + 상단 툴바 + 콘텐츠. */
 export function AppShell() {
   const nav = useNavigationModel();
@@ -29,6 +31,14 @@ export function AppShell() {
 }
 
 function WorkspaceShell() {
+  const [assist, showAssist] = useState(false);
+  function openAssist() {
+    setIsSidebarOpen(false);
+    setIsSearchOpen(false);
+    setIsPortalOpen(false);
+    manage(false);
+    showAssist(true);
+  }
   const [managing, manage] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -53,8 +63,23 @@ function WorkspaceShell() {
       window.removeEventListener(manageEvent, favorites);
     };
   }, []);
+  const { pathname, search } = useLocation();
+  const isImmersiveBuilder =
+    isStudio(pathname) ||
+    pathname === "/pipelines" ||
+    pathname.startsWith("/pipelines/") ||
+    pathname === "/document-intelligence" ||
+    pathname.startsWith("/document-intelligence/");
   const overlays = (
     <>
+      {assist && (
+        <Suspense fallback={null}>
+          <AssistPanel
+            onClose={() => showAssist(false)}
+            immersive={isImmersiveBuilder}
+          />
+        </Suspense>
+      )}
       {managing ? <ManageFavorites onClose={() => manage(false)} /> : null}
       {isPortalOpen && (
         <ApplicationsPortal onClose={() => setIsPortalOpen(false)} />
@@ -72,14 +97,6 @@ function WorkspaceShell() {
       />
     </>
   );
-  const { pathname, search } = useLocation();
-  const isImmersiveBuilder =
-    isStudio(pathname) ||
-    pathname === "/pipelines" ||
-    pathname.startsWith("/pipelines/") ||
-    pathname === "/document-intelligence" ||
-    pathname.startsWith("/document-intelligence/");
-
   useEffect(() => {
     createRecentVisit(pathname, search);
     setIsSidebarOpen(false);
@@ -91,8 +108,24 @@ function WorkspaceShell() {
         event.key === "Escape" &&
         !isSearchOpen &&
         !document.querySelector("[role=dialog]")
-      )
+      ) {
+        if (!isSidebarOpen && assist) showAssist(false);
         setIsSidebarOpen(false);
+      }
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.shiftKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === "u" &&
+        !document.querySelector("[role=dialog]")
+      ) {
+        event.preventDefault();
+        if (!event.repeat) {
+          if (assist) showAssist(false);
+          else openAssist();
+        }
+        return;
+      }
       if (
         (event.metaKey || event.ctrlKey) &&
         !event.altKey &&
@@ -108,10 +141,11 @@ function WorkspaceShell() {
     }
     document.addEventListener("keydown", toggle);
     return () => document.removeEventListener("keydown", toggle);
-  }, [isSearchOpen]);
+  }, [isSearchOpen, assist, isSidebarOpen]);
 
   const sidebar = (
     <NavSidebar
+      onOpenAssist={openAssist}
       isOpen={isSidebarOpen}
       onClose={() => setIsSidebarOpen(false)}
       onOpenSearch={() => setIsSearchOpen(true)}
@@ -144,6 +178,8 @@ function WorkspaceShell() {
   return (
     <div className="flex h-full">
       <IconRail
+        assistOpen={assist}
+        onAssist={() => (assist ? showAssist(false) : openAssist())}
         onToggleSidebar={() => setIsSidebarOpen((previous) => !previous)}
         onOpenSearch={() => setIsSearchOpen(true)}
       />

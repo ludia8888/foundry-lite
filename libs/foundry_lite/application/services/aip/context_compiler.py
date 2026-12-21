@@ -135,7 +135,7 @@ def _compile_system_content(request: ContextCompileRequest) -> str:
     sections = {
         "platform_safety_policy": request.platform_safety_policy,
         "agent_instruction": request.agent_instruction,
-        "application_state": _json_block(request.state_json),
+        "application_state": _prompt_block(request.state_json),
         "tool_definitions": _tool_section(request.tool_definitions),
         "retrieved_context": _context_section(request.retrieved_context),
         "citation_mapping": _citation_mapping_section(request.retrieved_context),
@@ -177,7 +177,7 @@ def _context_section(items: tuple[RetrievedContextItem, ...]) -> str:
         }
         for item in items
     ]
-    return _json_block({"untrusted_context": rows})
+    return _prompt_block({"untrusted_context": rows})
 
 
 def _citation_mapping_section(items: tuple[RetrievedContextItem, ...]) -> str:
@@ -228,6 +228,17 @@ def _hash_tool_manifest(tools: tuple[ToolDefinition, ...]) -> str:
 
 def _message_dict(message: ModelMessage) -> dict[str, str]:
     return {"role": message.role, "content": message.content}
+
+
+_PROMPT_ESCAPES = {
+    code: f"\\u{code:04x}" for code in (*range(0x7F, 0xA0), *range(0x2028, 0x202F), *range(0x2066, 0x206A))
+}
+
+
+def _prompt_block(value: object) -> str:
+    """Keep natural language readable, escaping controls, direction overrides and non-JSON line breaks."""
+    data = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return data.encode("utf-8", "backslashreplace").decode("utf-8").translate(_PROMPT_ESCAPES)
 
 
 def _json_block(value: object) -> str:

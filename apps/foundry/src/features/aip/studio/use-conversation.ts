@@ -17,6 +17,8 @@ export type ConversationProps = {
   initial?: AipSessionView;
   dirty?: boolean;
   previewDefinition?: AipAgentDefinition;
+  screenId?: string;
+  modelAlias?: string;
   unavailable?: boolean;
   onSave?: () => Promise<boolean>;
   onHide?: () => void;
@@ -156,6 +158,8 @@ export function useConversation(props: ConversationProps) {
       origin,
       inputs,
       deferInitial: true,
+      screenId: props.screenId,
+      modelAlias: props.modelAlias,
       previewDefinition:
         origin === "preview" ? props.previewDefinition : undefined,
     };

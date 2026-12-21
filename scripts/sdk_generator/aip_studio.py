@@ -52,6 +52,10 @@ export type AipStudioFile = {
   | { canReviewSource: false; definition: AipAgentInterface & { hasInitialMessage: boolean } }
 );
 export type AipSessionOrigin = "preview" | "manager" | "workshop" | "assist" | "evals";
+export type AipAssistSettings = { expectedVersion: number; expectedRevision: number; isEnabled: boolean };
+export type AipAssistReceipt = {
+  rid: string; projectId: string; version: number; assistRevision: number; assistEnabled: boolean;
+};
 export type AipStudioUsage = {
   sessions: number; users: number; responses: number; failures: number;
   inputTokens: number; outputTokens: number; helpful: number; unhelpful: number;
@@ -73,6 +77,7 @@ export type AipInputs = Record<string, string | number | boolean>;
 export type AipStartSession = {
   version: number; inputs?: AipInputs; origin: AipSessionOrigin;
   deferInitial?: boolean; previewDefinition?: AipAgentDefinition;
+  screenId?: string; modelAlias?: string;
 };
 export type AipRating = "positive" | "negative" | "clear";
 export type AipSessionOperation =
@@ -84,6 +89,7 @@ export type AipSessionChange = { expectedRevision: number } & AipSessionOperatio
 export type AipSessionSource = {
   contextId: string; ref: string; version: string; hash: string; score: number; method: string;
   kind: string; excerpt?: string;
+  guide?: { title: string; screenId: string; officialUrl: string };
   object?: {
     objectId: string; objectType: string; objectVersion: number; properties: Record<string, unknown>;
   };
@@ -135,6 +141,7 @@ DECLARATIONS = """
       get(ref: string, options?: { version?: number; before?: number }): Promise<AipStudioFile>;
       save(ref: string, payload: AipDraft, options: AipWriteOptions): Promise<AipStudioReceipt>;
       publish(ref: string, payload: AipPublication, options: AipWriteOptions): Promise<AipStudioReceipt>;
+      setAssist(ref: string, payload: AipAssistSettings, options: AipWriteOptions): Promise<AipAssistReceipt>;
       monitoring(ref: string, days?: number): Promise<AipStudioMonitoring>;
       sessions(ref: string): Promise<{ sessions: AipSessionInfo[] }>;
       start(ref: string, payload: AipStartSession, options: AipWriteOptions): Promise<AipSessionView>;
@@ -157,6 +164,8 @@ IMPLEMENTATION = """
           "/api/aip/studio/files/" + encodeURIComponent(ref) + "/versions", studioCommand(payload, options)),
         publish: (ref, payload, options) => request<AipStudioReceipt>(
           "/api/aip/studio/files/" + encodeURIComponent(ref) + "/publish", studioCommand(payload, options)),
+        setAssist: (ref, payload, options) => request<AipAssistReceipt>(
+          "/api/aip/studio/files/" + encodeURIComponent(ref) + "/assist", studioCommand(payload, options)),
         monitoring: (ref, days = 30) => request<AipStudioMonitoring>(
           "/api/aip/studio/files/" + encodeURIComponent(ref) + "/monitoring?days=" + encodeURIComponent(days)),
         sessions: (ref) => request<{ sessions: AipSessionInfo[] }>(

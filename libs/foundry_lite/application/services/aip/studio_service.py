@@ -9,8 +9,10 @@ from foundry_lite.application.services.aip import studio_access as access
 from foundry_lite.application.services.aip.model_catalog import ModelChoice, select_model
 from foundry_lite.application.services.aip.model_gateway import ModelGatewayService
 from foundry_lite.application.services.aip.studio_documents import (
+    AssistExposure,
     Draft,
     Publication,
+    built_in_view,
     command_id,
     file_view,
     proof,
@@ -65,6 +67,8 @@ class StudioService(CoreService):
     ) -> Payload:
         """Read one file, its authorized definition and navigable version history."""
         require_workspace_user(ctx)
+        if ref.startswith("_"):
+            return built_in_view(ctx, ref, self.model_gateway_service.list_models(ctx), version)
         catalog = self.resource_catalog_service
         repo = self.aip_studio_repository
         with self.engine.begin() as conn:
@@ -225,6 +229,55 @@ class StudioService(CoreService):
         if last != cmd.expected_version:
             raise ConflictDetected("Published version changed", details={"currentVersion": last})
         return number(last + 1, "version")
+
+    def set_assist(self, ctx: RequestContext, cmd: AssistExposure, *, idempotency_key: str) -> Payload:
+        """Change discoverability without republishing or granting access to any file."""
+        require_workspace_user(ctx)
+        cmd.validate()
+        self.runtime_service._require_write_traffic_open(
+            ctx, operation="aip.studio.assist", resource_type=access.SURFACE, resource_id=cmd.ref
+        )
+        catalog = self.resource_catalog_service
+        with self.engine.begin() as conn:
+            access.lock_request(catalog, conn, ctx, idempotency_key)
+            result = execute_once(
+                catalog,
+                conn,
+                ctx,
+                "aip.studio.change",
+                idempotency_key,
+                {"operation": "assist", "change": asdict(cmd)},
+                lambda tx, actor, now: self._set_exposure(tx, actor, cmd, idempotency_key, now),
+            )
+            current = access.read_file(catalog, conn, ctx, cmd.ref, require_editor=True)
+            if result["projectId"] != current["project_id"] or result["rid"] != current["rid"]:
+                raise ConflictDetected("AIP file location changed")
+            return result
+
+    def _set_exposure(
+        self, conn: TransactionContext, ctx: RequestContext, cmd: AssistExposure, key: str, now: str
+    ) -> Payload:
+        """Serialize the exposure switch with simultaneous publish and permission changes."""
+        catalog = self.resource_catalog_service
+        resource = access.read_file(catalog, conn, ctx, cmd.ref, require_editor=True)
+        target = access.Target(cmd.ref, resource["display_name"], resource["project_id"], resource["folder_id"])
+        locked = access.write_location(catalog, conn, ctx, target, now)
+        if locked != resource or not locked:
+            raise ConflictDetected("Refresh the published chatbot")
+        pin = access.read_binding(self.aip_studio_repository, conn, locked)
+        if pin.kind != "chatbot" or not pin.release:
+            raise ValidationFailed("Only published chatbots can be enabled for AIP Assist")
+        revision = locked["metadata"].get("assistRevision", 0)
+        if revision != cmd.expected_revision or pin.version != cmd.expected_version:
+            raise ConflictDetected("Assist settings or published version changed. Refresh and try again.")
+        metadata = {
+            "assistRevision": number(cmd.expected_revision + 1, "assistRevision"),
+            "assistEnabled": cmd.is_enabled,
+        }
+        access.save_resource(catalog, conn, ctx, target, locked, metadata, now, is_release=True)
+        result = {"rid": locked["rid"], "projectId": locked["project_id"], "version": pin.version, **metadata}
+        self._audit_change(conn, ctx, "aip.studio.assist.updated", result, key)
+        return result
 
     def _audit_change(
         self, conn: TransactionContext, ctx: RequestContext, event: str, result: Payload, key: str

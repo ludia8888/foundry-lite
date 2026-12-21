@@ -9,10 +9,13 @@ from foundry_lite.application.ports.ai_run_repository import AiRunLedgerSnapshot
 from foundry_lite.application.ports.aip_studio_repository import AipStudioRepository, StudioEvent, StudioSession
 from foundry_lite.application.ports.prompt_artifact_store import PromptArtifactStore
 from foundry_lite.application.services.aip import studio_access as access
+from foundry_lite.application.services.aip import studio_builtin as builtin
+from foundry_lite.application.services.aip.model_catalog import ModelChoice
 from foundry_lite.application.services.aip.studio_context import ContextReader
 from foundry_lite.application.services.aip.studio_events import (
     MAX_EVENTS,
     EncryptedWrites,
+    StartSession,
     event_view,
     scope_hash,
     summary,
@@ -33,6 +36,19 @@ class Journal:
     store: PromptArtifactStore
     reader: ContextReader
 
+    def resource(self, conn: TransactionContext, ctx: RequestContext, ref: str) -> access.ResourceRow:
+        if ref.startswith("_"):
+            return builtin.resource(ctx, ref)
+        return access.read_file(self.catalog, conn, ctx, ref)
+
+    def open_binding(
+        self, conn: TransactionContext, ctx: RequestContext, cmd: StartSession, models: tuple[ModelChoice, ...]
+    ) -> access.Binding:
+        """Resolve approved built-ins separately from the user-managed file namespace."""
+        if cmd.ref.startswith("_"):
+            return builtin.start(self.repository, conn, ctx, cmd, models)
+        return access.read_binding(self.repository, conn, self.resource(conn, ctx, cmd.ref), cmd.version)
+
     def read_session_binding(
         self, conn: TransactionContext, ctx: RequestContext, session_id: str
     ) -> tuple[StudioSession, access.Binding]:
@@ -44,8 +60,11 @@ class Journal:
             raise NotFound("Session not found")
         if row["access_hash"] != scope_hash(ctx):
             raise PermissionDenied("Access changed. Start a new session.")
-        resource = access.read_file(self.catalog, conn, ctx, row["resource_ref"])
-        pin = access.read_binding(self.repository, conn, resource, row["release_version"] or row["source_revision"])
+        resource = self.resource(conn, ctx, row["resource_ref"])
+        if resource["source_surface"] == "builtin":
+            pin = builtin.restore(self.repository, conn, ctx, row)
+        else:
+            pin = access.read_binding(self.repository, conn, resource, row["release_version"] or row["source_revision"])
         if (
             resource["id"] != row["resource_id"]
             or pin.snapshot["resource_id"] != row["source_resource_id"]
@@ -53,6 +72,7 @@ class Journal:
             or pin.version != row["release_version"]
         ):
             raise ConflictDetected("Session file changed")
+        access.require_channel(pin, row["origin"])
         return row, pin
 
     def playback(

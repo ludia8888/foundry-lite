@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { AssistSwitch } from "./AssistSwitch";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
 import type { AipStudioMonitoring, AipStudioUsage } from "@foundry-lite/sdk";
 import {
-  ArrowUpRight,
   ChartColumn,
   RefreshCcw,
   ThumbsDown,
@@ -12,7 +11,7 @@ import {
 } from "lucide-react";
 import { useScreenQuery } from "@/lib/use-screen-query";
 import type { Editor } from "./use-draft";
-import { Busy, IconButton, Issue, fileUrl } from "./common";
+import { Busy, IconButton, Issue } from "./common";
 
 function percent(n: number, total: number) {
   return total === 0 ? "—" : ((100 * n) / total).toFixed(1) + "%";
@@ -52,10 +51,7 @@ export function ChatbotUsage({
             <p>저장한 챗봇을 공개하면 사용처를 확인할 수 있습니다.</p>
           ) : (
             file.publications.map((r) => (
-              <Link className="bot-wide" key={r.id} to={fileUrl(r)}>
-                {r.displayName} · v{Number(r.metadata.publishedVersion)}
-                <ArrowUpRight className="aip-end" size={14} />
-              </Link>
+              <AssistSwitch release={r} key={r.id} refresh={editor.refresh} />
             ))
           )}
         </div>

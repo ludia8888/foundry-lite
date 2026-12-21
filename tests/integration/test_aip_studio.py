@@ -3,7 +3,6 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from pathlib import Path
 from threading import Event
 from typing import Any
 
@@ -17,69 +16,34 @@ from foundry_lite.domain.errors import PermissionDenied
 from foundry_lite.infrastructure import schema as db
 from foundry_lite.infrastructure.adapters.fake_language_model import FakeLanguageModel
 from foundry_lite.infrastructure.repositories.runtime_repository import SqlAlchemyRuntimeRepository
-from foundry_lite_api import runtime
-from foundry_lite_api.main import app
 from sqlalchemy import select
 
 from tests.conftest import prepare_indexed_demo
-
-ROOT = "/api/aip/studio"
-FILES = ROOT + "/files"
-DRAFT = FILES + "/orders-agent"
-SAVE = DRAFT + "/versions"
-PUBLIC = FILES + "/published-orders"
-PUBLISH = PUBLIC + "/publish"
-AUTHOR = {"X-Tenant-ID": "tenant-demo", "X-User-ID": "anna", "X-Roles": "data_engineer"}
-OTHER = {"X-User-ID": "bert", "X-Roles": "viewer"}
-INSTRUCTION = "private-instruction-marker"
-QUESTION = "private-question-marker"
-
-
-@pytest.fixture
-def api(foundry: FoundryLite, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> TestClient:
-    monkeypatch.setenv("FOUNDRY_LITE_HOME", str(tmp_path / "request-runtime"))
-    monkeypatch.setattr(runtime, "foundry", foundry)
-    return TestClient(app, headers=AUTHOR)
-
-
-def write(
-    api: TestClient,
-    path: str,
-    key: str,
-    body: dict | None = None,
-    *,
-    headers: dict | None = None,
-    method: str = "POST",
-    status: int = 200,
-) -> dict:
-    response = api.request(method, path, json=body, headers={"Idempotency-Key": key, **(headers or {})})
-    assert response.status_code == status, response.text
-    assert response.headers["X-Request-ID"]
-    return response.json()
-
-
-def project(api: TestClient) -> tuple[str, str]:
-    pid = write(api, "/api/projects", "project", {"displayName": "Operations"})["project"]["id"]
-    return pid, f"/api/projects/{pid}/grants/user/bert"
-
-
-def draft(revision: int = 0, **overrides: Any) -> dict:
-    return {
-        "kind": "agent",
-        "expectedRevision": revision,
-        "name": "Orders",
-        "description": "Inspect orders",
-        "definition": {"systemPrompt": INSTRUCTION, "modelAlias": "default-completion", **overrides},
-    }
-
-
-def publication(revision: int = 1, version: int = 0) -> dict:
-    return {
-        "sourceRef": "orders-agent",
-        "sourceRevision": revision,
-        "expectedVersion": version,
-        "name": "Published orders",
-    }
+from tests.integration.studio_http import (
+    AUTHOR,
+    CHAT,
+    DRAFT,
+    FILES,
+    INSTRUCTION,
+    OTHER,
+    PREVIEW,
+    PUBLIC,
+    PUBLISH,
+    QUESTION,
+    ROOT,
+    SAVE,
+    START,
+    assert_studio_events,
+    draft,
+    open_path,
+    project,
+    publication,
+    send,
+    write,
+)
+from tests.integration.studio_http import (
+    studio_client as studio_client,
+)
 
 
 def test_published_agent_preserves_revision_access_and_audit(api: TestClient, foundry: FoundryLite) -> None:
@@ -109,7 +73,7 @@ def test_published_agent_preserves_revision_access_and_audit(api: TestClient, fo
     assert api.get(PUBLIC, headers={"X-Tenant-ID": "tenant-other"}).status_code == 404
     with pytest.raises(PermissionDenied):
         foundry.studio.get_document("published-orders", ctx=RequestContext(application_id="some-app"))
-    _proof(foundry, ["saved", "published", "saved", "published"])
+    assert_studio_events(foundry, ["saved", "published", "saved", "published"])
 
 
 def _is_private(api: TestClient, headers: dict) -> bool:
@@ -117,16 +81,6 @@ def _is_private(api: TestClient, headers: dict) -> bool:
     assert response.status_code == 200 and INSTRUCTION not in response.text
     assert not response.json()["canReviewSource"] and response.json()["sourceRef"] is None
     return response.json()["revision"] == 1
-
-
-def _proof(foundry: FoundryLite, events: list[str]) -> None:
-    with foundry.engine.begin() as conn:
-        for table in (db.audit_events, db.outbox_events):
-            rows = conn.execute(select(table).where(table.c.event_type.like("aip.studio.%"))).mappings().all()
-            assert sorted(row["event_type"] for row in rows) == sorted("aip.studio." + e for e in events)
-            assert INSTRUCTION not in str(rows) and QUESTION not in str(rows)
-        commands = conn.execute(select(db.resource_idempotency_records)).mappings().all()
-        assert INSTRUCTION not in str(commands) and QUESTION not in str(commands)
 
 
 def test_replay_cannot_bypass_a_role_change_or_trash(api: TestClient) -> None:
@@ -161,7 +115,7 @@ def test_duplicate_competing_edits_and_delivery_failure(
         write(api, PUBLISH, "release", publication(2), status=409)
     assert api.get(PUBLIC).status_code == 404
     assert write(api, PUBLISH, "release", publication(2))["version"] == 1
-    _proof(foundry, ["saved", "saved", "published"])
+    assert_studio_events(foundry, ["saved", "saved", "published"])
 
 
 def test_incomplete_draft_rejected_at_publish_and_malformed_data_never_saved(api: TestClient) -> None:
@@ -190,19 +144,6 @@ def test_incomplete_draft_rejected_at_publish_and_malformed_data_never_saved(api
         },
         status=400,
     )
-
-
-START = DRAFT + "/sessions"
-PREVIEW = {"version": 1, "origin": "preview"}
-CHAT = {"version": 1, "origin": "manager"}
-
-
-def open_path(result: dict) -> str:
-    return ROOT + "/sessions/" + result["session"]["id"]
-
-
-def send(revision: int, text: str = QUESTION) -> dict:
-    return {"operation": "message", "expectedRevision": revision, "message": text}
 
 
 def test_session_continuation_feedback_and_replay(api: TestClient, foundry: FoundryLite) -> None:

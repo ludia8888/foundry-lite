@@ -33,7 +33,10 @@
     "chatbot-studio/application-state": "https://www.palantir.com/docs/foundry/chatbot-studio/application-state/",
     "chatbot-studio/retrieval-context": "https://www.palantir.com/docs/foundry/chatbot-studio/retrieval-context/",
     "chatbot-studio/citations": "https://www.palantir.com/docs/foundry/chatbot-studio/citations/",
-    "chatbot-studio/session-logging": "https://www.palantir.com/docs/foundry/chatbot-studio/session-logging/"
+    "chatbot-studio/session-logging": "https://www.palantir.com/docs/foundry/chatbot-studio/session-logging/",
+    "assist/overview": "https://www.palantir.com/docs/foundry/assist/overview/",
+    "assist/agents-in-aip-assist": "https://www.palantir.com/docs/foundry/assist/agents-in-aip-assist/",
+    "assist/application-integrations": "https://www.palantir.com/docs/foundry/assist/application-integrations/"
   },
   "capabilities": [
     {
@@ -195,6 +198,44 @@
       ],
       "route": "/workspace/chatbot-studio/",
       "visualComparison": "Compared the public library, configuration, state, chat, context and inspection panels with local Chromium at 1440×850 and 390×844. The narrow layout switches between editing and preview. The local toolbar, steps, wording and icons differ."
+    },
+    {
+      "id": "assist",
+      "status": "partial",
+      "sources": [
+        "assist/overview",
+        "assist/agents-in-aip-assist",
+        "assist/application-integrations",
+        "chatbot-studio/getting-started",
+        "chatbot-studio/citations"
+      ],
+      "behavior": "Open a help panel via workspace navigation or Ctrl/Command + Shift + U. Choose general, platform, developer or published chatbot mode. Continue personal history, verify source links, and control discoverability independently from publication.",
+      "implementation": [
+        "apps/foundry/src/features/aip/studio/AssistPanel.tsx",
+        "apps/foundry/src/features/aip/studio/AssistSwitch.tsx",
+        "apps/foundry/src/features/aip/studio/assist.css",
+        "apps/foundry/src/components/shell/AppShell.tsx",
+        "libs/foundry_lite/application/services/aip/studio_builtin.py",
+        "libs/foundry_lite/application/services/aip/studio_help.py",
+        "libs/foundry_lite/application/services/aip/studio_service.py",
+        "libs/foundry_lite/application/services/aip/studio_session_service.py",
+        "libs/foundry_lite/application/services/aip/context_compiler.py",
+        "apps/api/foundry_lite_api/routers/aip_studio.py"
+      ],
+      "evidence": [
+        "tests/integration/test_aip_assist.py",
+        "tests/unit/test_context_compiler.py",
+        "tests/e2e-foundry/aip-assist-flow.spec.ts",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "observed": "Chromium opens a help session from Projects, follows a cited reference, restores history, toggles a published chatbot and tests the narrow layout. Only a supported app identifier travels with built-in requests. HTTP tests check tenant and actor isolation, authority loss, conflicting writes, request replay, atomic rollback and discarding an in-flight answer after withdrawal.",
+      "gaps": [
+        "Built-in help searches a small local set of original notes, with official references, using topic and active application matching. It is not a full documentation mirror or training corpus.",
+        "External document publication, code attachments to support requests, recommended application pairing and third-party account integration are outside this slice. The mode selector lists chatbots currently visible by project. Data permissions are checked at use.",
+        "Withdrawing a chatbot prevents access to its Assist sessions while disabled. Publication and Agent Manager access remain independent. No change to a deployed system."
+      ],
+      "route": "/",
+      "visualComparison": "Compared the public navigation, mode selector and chatbot discovery examples to local 1440×850 and 390×844 captures. Assist opens beside the left rail, using the current theme. The local selector combines the three help modes and a searchable chatbot list."
     }
   ]
 }
