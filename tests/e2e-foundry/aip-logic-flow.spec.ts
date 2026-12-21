@@ -151,12 +151,30 @@ test("mobile object picker, restricted model inputs and restored trace", async (
   await create(page, "AI 주문 요약");
   await fits(page);
   await page.locator(".lg-mobile-tabs").getByText("Run").click();
+  // The approval flow in the same browser suite can transition the seeded order.
+  const lookup = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/objects/Order/query") &&
+      r.request().method() === "POST",
+  );
   await button(page, "Choose Order").click();
+  const data = (await (await lookup).json()) as {
+    items: Array<{
+      objectId: string;
+      properties: { amount: number; status: string };
+    }>;
+  };
+  const original = data.items.find(
+    (row) => row.objectId === "O-1001",
+  )?.properties;
+  expect(original?.amount).toBe(1200);
+  expect(original?.status).toBeTruthy();
   await field(page, "Find Order").fill("O-1001");
   await button(page, "O-1001").click();
   await button(page, "Run function").click();
+  await expect(answer(page)).toContainText(/echo: 주문 금액 1200(\.0)?, 상태 /);
   await expect(answer(page)).toContainText(
-    /echo: 주문 금액 1200(\.0)?, 상태 PENDING, 금액 분류 HIGH/,
+    "상태 " + original!.status + ", 금액 분류 HIGH",
   );
   await expect(answer(page)).not.toContainText("margin");
   await fits(page);
@@ -174,7 +192,9 @@ test("mobile object picker, restricted model inputs and restored trace", async (
   await page.locator(".lg-mobile-tabs").getByText("Run").click();
   await button(page, "Run history").click();
   await page.locator(".lg-history-row").first().click();
-  await expect(answer(page)).toContainText("PENDING");
+  await expect(answer(page)).toContainText(
+    "상태 " + original!.status + ", 금액 분류 HIGH",
+  );
 });
 
 test("renaming updates scoped expressions, inputs, branch assertions and immutable prompt instructions", async ({
