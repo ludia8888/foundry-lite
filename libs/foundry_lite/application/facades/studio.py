@@ -18,6 +18,9 @@ class AipStudio:
     def list_documents(self, *, ctx: RequestContext) -> Payload:
         return self._studio.list_documents(ctx)
 
+    def get_monitoring(self, ref: str, *, ctx: RequestContext, days: int = 30) -> Payload:
+        return self._studio.get_monitoring(ctx, ref, days)
+
     def get_document(
         self, ref: str, *, ctx: RequestContext, version: int | None = None, before: int | None = None
     ) -> Payload:

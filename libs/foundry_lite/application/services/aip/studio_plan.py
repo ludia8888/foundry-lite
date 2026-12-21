@@ -18,6 +18,7 @@ from foundry_lite.application.services.aip.studio_events import (
     session_row,
 )
 from foundry_lite.application.services.aip.studio_journal import Step
+from foundry_lite.application.services.aip.studio_preview import pin_preview
 from foundry_lite.application.services.aip.studio_run import PendingTurn, previous_messages, prompt_message
 from foundry_lite.application.services.aip.studio_validation import Payload, json_record
 from foundry_lite.domain.context import RequestContext
@@ -51,7 +52,11 @@ def control_step(cmd: SessionCommand, row: StudioSession, history: list[Payload]
     if not any(e["sequence"] == cmd.target and e["type"] == "assistantMessage" for e in history):
         raise ValidationFailed("Select an assistant response")
     return Step(
-        "feedback", row["status"], None, {"target": cmd.target, "rating": cmd.rating, "message": cmd.message}, {}
+        "feedback",
+        row["status"],
+        None,
+        {"target": cmd.target, "rating": cmd.rating, "message": cmd.message},
+        {"target": cmd.target, "rating": cmd.rating},
     )
 
 
@@ -81,17 +86,18 @@ def _retry_message(row: StudioSession, history: list[Payload]) -> str:
 
 def start(
     ctx: RequestContext, reader: ContextReader, intent: Intent, pin: access.Binding, cmd: StartSession, now: str
-) -> tuple[StudioSession, Payload, str]:
+) -> tuple[StudioSession, Payload, str, access.Binding]:
     """Check runnable settings and bind the caller's current data under the selected revision."""
     if pin.kind not in {"agent", "chatbot"}:
         raise ValidationFailed("Choose a conversational agent")
+    pin, preview = pin_preview(pin, cmd.preview_definition, intent.models)
     config = pin.snapshot["definition"]
     check_definition(config, _model(intent, pin), is_publishing=True)
     row = session_row(ctx, pin, cmd, now)
-    state = reader.build(ctx, config, cmd.inputs).payload()
+    state = {**reader.build(ctx, config, cmd.inputs).payload(), **preview}
     initial = str(config.get("initialMessage", "")).strip()
     message = prompt_message(initial, state) if initial and not cmd.is_initial_deferred else ""
-    return row, state, message
+    return row, state, message, pin
 
 
 def reserve_turn(

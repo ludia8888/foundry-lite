@@ -15,12 +15,14 @@ async function newFile(p: Page, label: string, root = builder) {
   await p.goto(root + "/");
   await p
     .getByRole("button", {
-      name: root === builder ? /New agent/ : /New chatbot/,
+      name: root === builder ? /New agent/ : /New AIP Chatbot/,
     })
     .click();
   await textbox(p, "File name").fill(label);
   await button(p, "Save").click();
-  await expect(textbox(p, "Agent name")).toHaveValue(label);
+  if (root === builder)
+    await expect(textbox(p, "Agent name")).toHaveValue(label);
+  else await expect(p.getByRole("heading", { name: label })).toBeVisible();
   await expect(p.getByText("Revision 1", { exact: true })).toBeVisible();
 }
 
@@ -170,37 +172,88 @@ test("concurrent edits preserve local work, versions restore as new drafts", asy
   await second.close();
 });
 
-test("chatbot suggestions, saved favorites and narrow viewport", async ({
+function setting(p: Page, name: string) {
+  return p
+    .getByLabel("Chatbot studio settings")
+    .getByRole("button", { name, exact: true });
+}
+
+test("preview unsaved chatbot settings, inspect real steps, measure sessions and find favorites on mobile", async ({
   page,
 }) => {
   const name = unique("Customer support");
   await newFile(page, name, studio);
-  await textbox(page, "System prompt").fill("Use the selected orders");
-  await page.getByText("Welcome message and suggested prompts").click();
+  const preview = page.getByLabel("Agent preview");
+  const prompt = textbox(page, "System prompt");
+  await prompt.fill("Use the selected orders /");
+  await expect(page.locator(".aip-slash")).toBeVisible();
+  await prompt.press("Escape");
+  await prompt.fill("Use the selected orders");
+  await setting(page, "Conversation settings").click();
   await textbox(page, "Welcome message").fill("Welcome to operations");
-  await textbox(page, "Suggested prompts").fill("Find my order");
+  await textbox(page, "Input placeholder").fill("Ask about orders…");
+  await button(page, "Add suggested prompt").click();
+  await textbox(page, "Suggested prompt 1").fill("Find my order");
+  await expect(preview.getByText("Unsaved preview")).toBeVisible();
+  await expect(
+    preview.getByRole("textbox", { name: "Message" }),
+  ).toHaveAttribute("placeholder", "Ask about orders…");
+  await button(page, "Find my order").click();
+  await expect(
+    preview.getByText("echo: Find my order", { exact: true }),
+  ).toBeVisible();
+  await textbox(page, "Message").fill("Where is it?");
+  await button(page, "Send message").click();
+  await expect(
+    preview.getByText("echo: Find my order Where is it?", { exact: true }),
+  ).toBeVisible();
+  await button(page, "View steps").last().click();
+  await expect(button(page, "Steps")).toHaveAttribute("aria-pressed", "true");
+  await expect(preview.getByText("User query", { exact: true })).toBeVisible();
+  await preview
+    .getByLabel("Response", { exact: true })
+    .selectOption({ index: 0 });
+  await expect(
+    preview.locator("aside").getByText("Find my order", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Revision 1", { exact: true })).toBeVisible();
+  await setting(page, "Monitoring").click();
+  await expect(page.getByText(/미평가 1건/)).toBeVisible();
+  await button(page, "30d").click();
+  await expect(page.getByLabel("Activity measure")).toBeVisible();
   await button(page, "Save").click();
   await expect(page.getByText("Revision 2", { exact: true })).toBeVisible();
   await button(page, "Add favorite").click();
   await expect(button(page, "Remove favorite")).toBeVisible();
   await page.goto(studio);
+  await button(page, "Created by me").click();
+  const file = page.getByRole("link", { name: new RegExp(name) });
+  await expect(file).toBeVisible();
+  await page.getByLabel("Search chatbots").fill("missing-" + name);
+  await expect(file).toHaveCount(0);
+  await page.getByLabel("Search chatbots").fill(name);
+  await button(page, "Recents").click();
+  await expect(file).toBeVisible();
   await button(page, "Favorites").click();
-  await page.getByRole("link", { name, exact: true }).click();
+  await file.click();
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, "Preview").click();
   await expect(
-    page
-      .getByLabel("Agent preview")
-      .getByText("Welcome to operations", { exact: true }),
+    preview.getByText("Welcome to operations", { exact: true }),
   ).toBeVisible();
-  await button(page, "Start session").click();
   await button(page, "Find my order").click();
   await expect(page.getByText("echo: Find my order")).toBeVisible();
-  expect(
-    await page
-      .locator(".aip-workspace")
-      .evaluate((el) => el.scrollWidth <= el.clientWidth),
-  ).toBe(true);
+  await button(page, "New conversation").click();
+  await expect(
+    preview.getByText("Find my order", { exact: true }),
+  ).toBeVisible();
+  for (const selector of [".aip-workspace", ".bot-surface", ".bot-answer"]) {
+    expect(
+      await page
+        .locator(selector)
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+  }
   await page.goto(manager);
   await expect(
     page.getByRole("heading", { name: "Agent Manager" }),

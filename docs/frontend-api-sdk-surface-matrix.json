@@ -734,6 +734,18 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "aip.studio.monitoring",
+      "route": "GET /api/aip/studio/files/{ref}/monitoring",
+      "productArea": "aip-studio",
+      "sdkSurface": "aip.studio.monitoring",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Editor-only aggregate activity by creation date, channel and version without transcript contents, session IDs or user labels.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "aip.builder.validate",
       "route": "POST /api/aip/builder/validate",
       "productArea": "aip-builder",

@@ -559,3 +559,77 @@ def test_session_storage_refuses_replaced_proof(api: TestClient, foundry: Foundr
         changed = {**original, "artifact_hash": "sha256:" + "0" * 64}
         conn.execute(events.update().where(events.c.sequence == 2).values(artifact=changed))
     assert api.get(path + "?through=2").status_code == 409
+
+
+def test_preview_override_is_private_pinned_and_never_writable_into_a_release(
+    api: TestClient, foundry: FoundryLite
+) -> None:
+    write(api, SAVE, "save", {**draft(), "kind": "chatbot"})
+    write(api, PUBLISH, "v1", publication())
+    definition = draft(initialMessage="Try the selected draft")["definition"]
+    definition["systemPrompt"] = "unsaved-private-marker"
+    preview = {**PREVIEW, "deferInitial": True, "previewDefinition": definition}
+    first = write(api, START, "try", preview)
+    assert first["events"][0]["data"]["isPreviewOfChanges"]
+    assert "unsaved-private-marker" not in str(first) and INSTRUCTION not in str(first)
+    path = open_path(first)
+    assert first == api.get(path).json()
+    write(api, SAVE, "save2", {**draft(1, initialMessage="Published later"), "kind": "chatbot"})
+    cmd = {"operation": "initial", "expectedRevision": 1}
+    answer = write(api, path + "/events", "run", cmd)
+    assert answer["events"][-1]["data"]["message"] == "echo: Try the selected draft"
+    assert api.get(DRAFT).json()["revision"] == 2
+    assert api.get(PUBLIC).json()["definition"]["systemPrompt"] == INSTRUCTION
+    write(api, PUBLIC + "/sessions", "unsafe", {**preview, "origin": "manager"}, status=403)
+    write(api, PUBLIC + "/sessions", "pretend", preview, status=403)
+    bad = {**preview, "previewDefinition": {**definition, "modelPin": {"modelId": "pretend"}}}
+    write(api, START, "extra", bad, status=400)
+    with foundry.engine.begin() as conn:
+        for table in (
+            db.aip_studio_events,
+            db.ai_execution_runs,
+            db.audit_events,
+            db.outbox_events,
+            db.resource_idempotency_records,
+        ):
+            assert "unsaved-private-marker" not in str(conn.execute(select(table)).mappings().all())
+
+
+def test_author_usage_counts_people_revisions_and_latest_feedback_without_content(api: TestClient) -> None:
+    pid, grant = project(api)
+    definition = draft(placeholder="Ask me about an order", suggestions=[str(n) for n in range(10)])
+    write(api, SAVE, "save", {**definition, "kind": "chatbot", "projectId": pid})
+    write(api, PUBLISH, "v1", {**publication(), "projectId": pid})
+    write(api, grant, "share", {"role": "viewer"}, method="PUT")
+    url = PUBLIC + "/monitoring?days=7"
+    assert api.get(url, headers=OTHER).status_code == 403
+    assert api.get(PUBLIC + "/monitoring?days=0").status_code == 422
+    assert api.get(PUBLIC, headers=OTHER).json()["definition"]["placeholder"] == "Ask me about an order"
+    write(api, START, "preview", PREVIEW)
+    seen = []
+    for n, actor in enumerate([OTHER, OTHER, AUTHOR]):
+        view = write(api, PUBLIC + "/sessions", "open-" + str(n), CHAT, headers=actor)
+        seen.append(view["session"]["id"])
+    events = ROOT + "/sessions/" + seen[0] + "/events"
+    write(api, events, "ask", send(1), headers=OTHER)
+    for n, rating in enumerate(("negative", "clear", "positive")):
+        rate = {
+            "operation": "feedback",
+            "target": 3,
+            "expectedRevision": 3 + n,
+            "rating": rating,
+            "message": "private-review",
+        }
+        write(api, events, "feedback-" + str(n), rate, headers=OTHER)
+    response = api.get(url)
+    assert response.status_code == 200
+    metrics = response.json()
+    assert len(metrics["daily"]) == 7 and not metrics["isTruncated"]
+    totals = metrics["overall"]
+    assert totals["sessions"] == 3 and totals["users"] == 2
+    assert totals["responses"] == 1 and totals["inputTokens"] > 0
+    assert totals["helpful"] == 1 and totals["unhelpful"] == 0
+    assert metrics["byOrigin"] == [{"origin": "manager", **totals}]
+    assert metrics["byVersion"] == [{"version": 1, **totals}]
+    for value in (QUESTION, "private-review", "bert", "anna", *seen):
+        assert value not in response.text

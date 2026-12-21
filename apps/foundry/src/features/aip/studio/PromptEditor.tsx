@@ -77,7 +77,13 @@ function caretPosition(el: HTMLTextAreaElement) {
   return Math.max(4, Math.min(el.clientHeight - 196, offset + 25));
 }
 
-export function PromptEditor({ editor }: { editor: Editor }) {
+export function PromptEditor({
+  editor,
+  compact = false,
+}: {
+  editor: Editor;
+  compact?: boolean;
+}) {
   const { d, configure } = editor;
   const [slot, set] = useState<Slot>("systemPrompt");
   const [show, setShow] = useState(false);
@@ -161,90 +167,94 @@ export function PromptEditor({ editor }: { editor: Editor }) {
   }
   return (
     <div className="aip-prompt">
-      <div className="aip-tabs">
-        {(["systemPrompt", "initialMessage"] as const).map((k) => (
-          <button
-            key={k}
-            aria-pressed={slot === k}
-            onClick={() => {
-              set(k);
-              open(null);
-            }}
-          >
-            {names[k]}
-            {k === "initialMessage" && d.initialMessage && (
-              <span className="aip-dot" />
-            )}
-          </button>
-        ))}
-        <button
-          className="aip-end aip-prompt-info"
-          aria-label="Prompt help"
-          onClick={() => toggle(true)}
-        >
-          <CircleHelp size={13} />
-          <span>System prompt vs Initial user message</span>
-        </button>
-      </div>
-      <div className="aip-format">
-        <button disabled={show} onClick={() => insert("- ")}>
-          <List size={15} />
-          Bulleted list
-        </button>
-        <i />
-        <IconButton
-          icon={Bold}
-          label="Bold"
-          disabled={show}
-          onClick={() => insert("**", "**")}
-        />
-        <IconButton
-          icon={Italic}
-          label="Italic"
-          disabled={show}
-          onClick={() => insert("_", "_")}
-        />
-        <IconButton
-          icon={CodeXml}
-          label="Inline code"
-          disabled={show}
-          onClick={() =>
-            insert(String.fromCharCode(96), String.fromCharCode(96))
-          }
-        />
-        <IconButton
-          icon={Link2}
-          label="Link"
-          disabled={show}
-          onClick={() => insert("[", "](https://)")}
-        />
-        <IconButton
-          icon={Minus}
-          label="Horizontal rule"
-          disabled={show}
-          onClick={() => insert("\n\n---\n\n")}
-        />
-        <i />
-        <IconButton
-          icon={Blocks}
-          label="Insert reference"
-          disabled={show}
-          onClick={() => {
-            const el = area.current;
-            if (el) {
-              el.focus();
-              slash(el, false);
-            }
-          }}
-        />
-        <IconButton
-          icon={show ? Pencil : Eye}
-          label={show ? "Edit Markdown" : "Preview Markdown"}
-          aria-pressed={show}
-          className="aip-end"
-          onClick={() => setShow(!show)}
-        />
-      </div>
+      {!compact && (
+        <>
+          <div className="aip-tabs">
+            {(["systemPrompt", "initialMessage"] as const).map((k) => (
+              <button
+                key={k}
+                aria-pressed={slot === k}
+                onClick={() => {
+                  set(k);
+                  open(null);
+                }}
+              >
+                {names[k]}
+                {k === "initialMessage" && d.initialMessage && (
+                  <span className="aip-dot" />
+                )}
+              </button>
+            ))}
+            <button
+              className="aip-end aip-prompt-info"
+              aria-label="Prompt help"
+              onClick={() => toggle(true)}
+            >
+              <CircleHelp size={13} />
+              <span>System prompt vs Initial user message</span>
+            </button>
+          </div>
+          <div className="aip-format">
+            <button disabled={show} onClick={() => insert("- ")}>
+              <List size={15} />
+              Bulleted list
+            </button>
+            <i />
+            <IconButton
+              icon={Bold}
+              label="Bold"
+              disabled={show}
+              onClick={() => insert("**", "**")}
+            />
+            <IconButton
+              icon={Italic}
+              label="Italic"
+              disabled={show}
+              onClick={() => insert("_", "_")}
+            />
+            <IconButton
+              icon={CodeXml}
+              label="Inline code"
+              disabled={show}
+              onClick={() =>
+                insert(String.fromCharCode(96), String.fromCharCode(96))
+              }
+            />
+            <IconButton
+              icon={Link2}
+              label="Link"
+              disabled={show}
+              onClick={() => insert("[", "](https://)")}
+            />
+            <IconButton
+              icon={Minus}
+              label="Horizontal rule"
+              disabled={show}
+              onClick={() => insert("\n\n---\n\n")}
+            />
+            <i />
+            <IconButton
+              icon={Blocks}
+              label="Insert reference"
+              disabled={show}
+              onClick={() => {
+                const el = area.current;
+                if (el) {
+                  el.focus();
+                  slash(el, false);
+                }
+              }}
+            />
+            <IconButton
+              icon={show ? Pencil : Eye}
+              label={show ? "Edit Markdown" : "Preview Markdown"}
+              aria-pressed={show}
+              className="aip-end"
+              onClick={() => setShow(!show)}
+            />
+          </div>
+        </>
+      )}
       {show ? (
         <SafeMarkdown
           value={text.replace(
@@ -283,7 +293,9 @@ export function PromptEditor({ editor }: { editor: Editor }) {
             maxLength={slot === "systemPrompt" ? 24000 : 8000}
             placeholder={
               (slot === "systemPrompt"
-                ? "에이전트의 역할과 지켜야 할 규칙을 입력하세요."
+                ? compact
+                  ? "챗봇의 역할과 답변 기준을 적어 주세요."
+                  : "에이전트의 역할과 지켜야 할 규칙을 입력하세요."
                 : "대화를 시작할 때 보낼 첫 질문을 입력하세요.") +
               "\n\n/ 를 입력해 입력값이나 변수를 추가할 수 있습니다."
             }

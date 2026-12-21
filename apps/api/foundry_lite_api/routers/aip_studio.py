@@ -15,6 +15,7 @@ from foundry_lite_api.schemas_aip_studio import (
     DocumentIndex,
     DocumentReceipt,
     DocumentView,
+    Monitoring,
     PublishFile,
     SaveDraft,
     SessionIndex,
@@ -80,6 +81,14 @@ def publish_studio_file(
         raise _handle_error(exc, request) from exc
 
 
+@router.get("/api/aip/studio/files/{ref}/monitoring", response_model=Monitoring)
+def get_studio_monitoring(request: Request, ref: str, days: int = Query(30, ge=1, le=90)) -> JsonObject:
+    try:
+        return runtime.foundry.studio.get_monitoring(ref, days=days, ctx=_ctx(request))
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
 @router.get("/api/aip/studio/files/{ref}/sessions", response_model=SessionIndex)
 def list_studio_sessions(request: Request, ref: str) -> JsonObject:
     try:
@@ -97,7 +106,12 @@ def start_studio_session(
 ) -> JsonObject:
     try:
         command = StartSession(
-            ref, payload.version, payload.inputs, payload.origin, is_initial_deferred=payload.is_initial_deferred
+            ref,
+            payload.version,
+            payload.inputs,
+            payload.origin,
+            is_initial_deferred=payload.is_initial_deferred,
+            preview_definition=payload.preview_definition,
         )
         return runtime.foundry.studio.change_session(command, ctx=_ctx(request), idempotency_key=idempotency_key)
     except FoundryLiteError as exc:

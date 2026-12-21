@@ -10,7 +10,6 @@ import {
   CopyPlus,
   ExternalLink,
   History,
-  ListChecks,
   PanelRight,
   Redo2,
   Save,
@@ -20,6 +19,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { managerHome } from "@/lib/aip-paths";
+import { ChatbotEditor } from "./ChatbotEditor";
 import { AgentFields } from "./AgentFields";
 import { FileDialog, Favorite, type EditableFile } from "./FileDialog";
 import {
@@ -72,6 +72,14 @@ export function Builder({
     document.addEventListener("keydown", shortcut);
     return () => document.removeEventListener("keydown", shortcut);
   }, [editor, busy]);
+  if (file.kind === "chatbot")
+    return (
+      <ChatbotEditor
+        editor={editor}
+        header={BuilderHeader}
+        history={VersionHistory}
+      />
+    );
   return (
     <>
       <BuilderHeader
@@ -154,7 +162,6 @@ export function Builder({
             </div>
           )}
           <div className="aip-edit-body">
-            {file.kind === "chatbot" && <ChatSettings editor={editor} />}
             <PromptEditor editor={editor} />
           </div>
           <div className="aip-problems">
@@ -253,6 +260,7 @@ function BuilderHeader({
   >(null);
   const [note, setNote] = useState("");
   const release = file.publications[0];
+  const chatbot = file.kind === "chatbot";
   const menu = useRef<HTMLDetailsElement>(null);
   const close = () => show(null);
   const showMenu = (value: typeof dialog) => {
@@ -297,7 +305,11 @@ function BuilderHeader({
               </div>
             </details>
             <a
-              href="https://www.palantir.com/docs/foundry/agent-builder/getting-started/"
+              href={
+                file.kind === "chatbot"
+                  ? "https://www.palantir.com/docs/foundry/chatbot-studio/getting-started/"
+                  : "https://www.palantir.com/docs/foundry/agent-builder/getting-started/"
+              }
               rel="noopener noreferrer"
               target="_blank"
               title="공개 사용 안내"
@@ -323,14 +335,39 @@ function BuilderHeader({
             onClick={editor.redo}
           />
           <i />
-          <Link
-            className="aip-btn manager-open"
-            to={release ? fileUrl(release) : managerHome}
-            title="Open in Agent Manager"
-          >
-            <Sparkles size={15} color="#846bea" />
-            <span>Open in Agent Manager</span>
-          </Link>
+          {chatbot ? (
+            <details className="aip-popup bot-view">
+              <summary className="aip-btn">
+                View <ChevronDown size={13} />
+              </summary>
+              <div className="aip-menu">
+                <button
+                  onClick={(event) => {
+                    toggle();
+                    event.currentTarget
+                      .closest("details")
+                      ?.removeAttribute("open");
+                  }}
+                >
+                  {preview ? "Edit" : "View as user"}
+                </button>
+                {file.publications.map((r) => (
+                  <Link key={r.id} to={fileUrl(r)}>
+                    {r.displayName} · v{Number(r.metadata.publishedVersion)}
+                  </Link>
+                ))}
+              </div>
+            </details>
+          ) : (
+            <Link
+              className="aip-btn manager-open"
+              to={release ? fileUrl(release) : managerHome}
+              title="Open in Agent Manager"
+            >
+              <Sparkles size={15} color="#846bea" />
+              <span>Open in Agent Manager</span>
+            </Link>
+          )}
           <div className="aip-pair">
             <IconButton
               icon={Save}
@@ -364,12 +401,14 @@ function BuilderHeader({
             <Share2 size={15} />
             <span>Share</span>
           </button>
-          <IconButton
-            icon={PanelRight}
-            label="Toggle preview"
-            aria-pressed={!preview}
-            onClick={toggle}
-          />
+          {!chatbot && (
+            <IconButton
+              icon={PanelRight}
+              label="Toggle preview"
+              aria-pressed={!preview}
+              onClick={toggle}
+            />
+          )}
         </div>
       </header>
       {dialog === "save" && (
@@ -449,34 +488,5 @@ function BuilderHeader({
         />
       )}
     </>
-  );
-}
-
-function ChatSettings({ editor: { configure, d } }: { editor: Editor }) {
-  return (
-    <details className="aip-chat-setup">
-      <summary>
-        <ListChecks size={15} />
-        Welcome message and suggested prompts
-      </summary>
-      <label>
-        Welcome message
-        <textarea
-          value={d.welcomeMessage ?? ""}
-          maxLength={2000}
-          onChange={(e) => configure({ welcomeMessage: e.target.value })}
-        />
-      </label>
-      <label>
-        Suggested prompts
-        <textarea
-          value={d.suggestions?.join("\n") ?? ""}
-          onChange={(e) =>
-            configure({ suggestions: e.target.value.split("\n").slice(0, 8) })
-          }
-          placeholder="한 줄에 질문 하나씩, 최대 8개"
-        />
-      </label>
-    </details>
   );
 }

@@ -102,7 +102,13 @@ function newItem(slot: Slot, editor: Editor): Item {
   return { name, type: "string", required: true };
 }
 
-export function AgentFields({ editor }: { editor: Editor }) {
+export function AgentFields({
+  editor,
+  slots,
+}: {
+  editor: Editor;
+  slots?: Slot[];
+}) {
   const [active, select] = useState<Selection | null>(null);
   const { d, configure } = editor;
   const section = (slot: Slot) => {
@@ -158,6 +164,22 @@ export function AgentFields({ editor }: { editor: Editor }) {
       </div>
     );
   };
+  if (slots)
+    return (
+      <div className="aip-fields">
+        {slots.map((slot) => (
+          <div key={slot}>{section(slot)}</div>
+        ))}
+        {active && (
+          <FieldEditor
+            key={active.slot + active.index}
+            selection={active}
+            editor={editor}
+            close={() => select(null)}
+          />
+        )}
+      </div>
+    );
   const output = d.completion === "output";
   return (
     <div className="aip-fields">

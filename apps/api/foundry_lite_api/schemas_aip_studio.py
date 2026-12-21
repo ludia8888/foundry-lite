@@ -63,6 +63,7 @@ class StartConversation(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     version: int = Field(ge=1, lt=2147483647)
     inputs: JsonObject = Field(default_factory=dict)
+    preview_definition: JsonObject | None = Field(default=None, alias="previewDefinition")
     is_initial_deferred: bool = Field(default=False, alias="deferInitial")
     origin: Literal["preview", "manager", "workshop", "assist", "evals"]
 
@@ -74,6 +75,17 @@ class ConversationEvent(BaseModel):
     message: str = Field(default="", max_length=8000)
     target: int | None = Field(default=None, ge=1, le=128)
     rating: Literal["positive", "negative", "clear", ""] = ""
+
+
+class Monitoring(BaseModel):
+    since: str = Field(alias="from")
+    through: str
+    is_truncated: bool = Field(alias="isTruncated")
+    limit: int
+    overall: JsonObject
+    daily: list[JsonObject]
+    by_origin: list[JsonObject] = Field(alias="byOrigin")
+    by_version: list[JsonObject] = Field(alias="byVersion")
 
 
 class SessionIndex(BaseModel):

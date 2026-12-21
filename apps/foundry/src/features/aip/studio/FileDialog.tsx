@@ -85,6 +85,7 @@ export function FileDialog({ kind, source, copy, close }: Options) {
   const [name, setName] = useState(
     (release?.displayName ?? source?.name ?? "") + (copy ? " copy" : ""),
   );
+  const [description, setDescription] = useState(source?.description ?? "");
   const [note, setNote] = useState("");
   const [ref] = useState(() => kind + "-" + crypto.randomUUID());
   const [project, setProject] = useState(source?.resource.projectId ?? "");
@@ -148,7 +149,7 @@ export function FileDialog({ kind, source, copy, close }: Options) {
             systemPrompt: "",
             citations: true,
           },
-          description: source?.description ?? "",
+          description,
           expectedRevision: 0,
         };
         const result = await studio.save(
@@ -218,6 +219,17 @@ export function FileDialog({ kind, source, copy, close }: Options) {
             onChange={(e) => setName(e.target.value)}
           />
         </label>
+        {kind === "chatbot" && !isPublishing && (
+          <label>
+            Description
+            <input
+              value={description}
+              maxLength={500}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="챗봇의 역할을 설명해 주세요"
+            />
+          </label>
+        )}
         {!release ? (
           <>
             <label>

@@ -38,7 +38,11 @@ export type StudioMode = "agent" | "manager" | "chatbot";
 export const modes = {
   agent: { name: "Agent Builder", path: builderHome, noun: "agent" },
   manager: { name: "Agent Manager", path: managerHome, noun: "agent" },
-  chatbot: { name: "Chatbot Studio", path: chatbotHome, noun: "chatbot" },
+  chatbot: {
+    name: "AIP Chatbot Studio",
+    path: chatbotHome,
+    noun: "AIP Chatbot",
+  },
 };
 export function fileUrl(item: ResourceItem) {
   return (

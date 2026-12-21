@@ -26,7 +26,14 @@
     "agent-builder/core-concepts": "https://www.palantir.com/docs/foundry/agent-builder/core-concepts/",
     "agent-builder/getting-started": "https://www.palantir.com/docs/foundry/agent-builder/getting-started/",
     "agent-manager/overview": "https://www.palantir.com/docs/foundry/agent-manager/overview/",
-    "agent-manager/session-debugging": "https://www.palantir.com/docs/foundry/agent-manager/session-debugging/"
+    "agent-manager/session-debugging": "https://www.palantir.com/docs/foundry/agent-manager/session-debugging/",
+    "chatbot-studio/overview": "https://www.palantir.com/docs/foundry/chatbot-studio/overview/",
+    "chatbot-studio/core-concepts": "https://www.palantir.com/docs/foundry/chatbot-studio/core-concepts/",
+    "chatbot-studio/getting-started": "https://www.palantir.com/docs/foundry/chatbot-studio/getting-started/",
+    "chatbot-studio/application-state": "https://www.palantir.com/docs/foundry/chatbot-studio/application-state/",
+    "chatbot-studio/retrieval-context": "https://www.palantir.com/docs/foundry/chatbot-studio/retrieval-context/",
+    "chatbot-studio/citations": "https://www.palantir.com/docs/foundry/chatbot-studio/citations/",
+    "chatbot-studio/session-logging": "https://www.palantir.com/docs/foundry/chatbot-studio/session-logging/"
   },
   "capabilities": [
     {
@@ -146,6 +153,48 @@
       ],
       "route": "/workspace/agent-manager/",
       "visualComparison": "Compared the public Manager metadata pane, session table and debugging screenshots including Trace and Logs to local Chromium. The local source preview is the saved configuration, with fields hidden for readers lacking source access."
+    },
+    {
+      "id": "chatbot-studio",
+      "status": "partial",
+      "sources": [
+        "chatbot-studio/overview",
+        "chatbot-studio/core-concepts",
+        "chatbot-studio/getting-started",
+        "chatbot-studio/application-state",
+        "chatbot-studio/retrieval-context",
+        "chatbot-studio/citations",
+        "chatbot-studio/session-logging"
+      ],
+      "behavior": "Search the project library, configure a model, prompt, data, typed state, tools and up to ten starters. Test unsaved edits in a private conversation, inspect each answer, save a version, publish, and monitor its use separately from previews.",
+      "implementation": [
+        "apps/foundry/src/features/aip/studio/ChatbotHome.tsx",
+        "apps/foundry/src/features/aip/studio/ChatbotEditor.tsx",
+        "apps/foundry/src/features/aip/studio/ChatPanel.tsx",
+        "apps/foundry/src/features/aip/studio/ChatPanelInspector.tsx",
+        "apps/foundry/src/features/aip/studio/ChatbotUsage.tsx",
+        "apps/foundry/src/features/aip/studio/PromptEditor.tsx",
+        "apps/foundry/src/features/aip/studio/chatbot.css",
+        "apps/foundry/src/features/aip/studio/use-conversation.ts",
+        "libs/foundry_lite/application/services/aip/studio_preview.py",
+        "libs/foundry_lite/application/services/aip/studio_monitoring.py",
+        "libs/foundry_lite/application/services/aip/studio_session_service.py",
+        "libs/foundry_lite/infrastructure/repositories/aip_studio_repository.py"
+      ],
+      "evidence": [
+        "tests/integration/test_aip_studio.py",
+        "tests/e2e-foundry/aip-studio-flow.spec.ts",
+        "tests/contracts/test_aip_studio_repository_contract.py",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "observed": "Chromium sent a suggested prompt and a follow-up before saving. The test selects each turn and verifies preview metrics, project search, creator, favorites and mobile chat. HTTP tests deny preview injection in a publication, survive draft replacement, aggregate two actors without exposing their messages and check rating changes. A separate loopback inference on a sample order returned the amount and status with one matching citation.",
+      "gaps": [
+        "Editor-only UTC metrics cover up to the most recent 1,000 sessions created in 1–90 days. One remaining latest rating counts per session. No raw transcript export or scheduled telemetry sync.",
+        "Recent chatbots are limited to the current browser tab. References, document retrieval and tools use the local model adapter and explicitly supported inputs. No multimodal upload, custom function generation or Marketplace packaging in Studio.",
+        "Steps show submitted questions, evidence, tool results and measured calls. They exclude private model reasoning. Local inference latency varies with available CPU."
+      ],
+      "route": "/workspace/chatbot-studio/",
+      "visualComparison": "Compared the public library, configuration, state, chat, context and inspection panels with local Chromium at 1440×850 and 390×844. The narrow layout switches between editing and preview. The local toolbar, steps, wording and icons differ."
     }
   ]
 }

@@ -46,10 +46,15 @@ class StartSession:
     inputs: Payload
     origin: str
     is_initial_deferred: bool = False
+    preview_definition: Payload | None = None
 
     def validate(self) -> None:
         number(self.version, "version")
         bounded(self.inputs, 32768)
+        if self.preview_definition is not None:
+            if self.origin != "preview":
+                raise PermissionDenied("You cannot override published settings")
+            bounded(self.preview_definition)
         choice(self.origin, {"preview", "manager", "workshop", "assist", "evals"}, "origin")
 
 

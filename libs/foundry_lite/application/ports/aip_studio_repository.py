@@ -66,7 +66,25 @@ class StudioEvent(TypedDict):
     artifact: dict[str, object]
 
 
+class StudioSignal(TypedDict):
+    session_id: str
+    actor_user_id: str
+    origin: str
+    created_at: str
+    version: int
+    event_type: str
+    summary: dict[str, object]
+
+
 class AipStudioRepository(Protocol):
+    def session_signals(
+        self, *, transaction: TransactionContext, tenant_id: str, resource_id: str, since: str, limit: int
+    ) -> list[StudioSignal]: ...
+
+    def draft_creators(
+        self, *, transaction: TransactionContext, tenant_id: str, resource_ids: list[str]
+    ) -> dict[str, str]: ...
+
     def insert_version(self, *, transaction: TransactionContext, record: StudioVersion) -> None: ...
 
     def get_version(

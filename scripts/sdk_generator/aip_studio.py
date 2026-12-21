@@ -17,7 +17,8 @@ export type AipAgentTool = {
 };
 export type AipAgentInterface = {
   inputs?: AipParameter[]; completion?: "open" | "output"; outputType?: AipScalar | "struct";
-  outputFields?: AipParameter[]; citations?: boolean; welcomeMessage?: string; suggestions?: string[];
+  outputFields?: AipParameter[]; citations?: boolean; welcomeMessage?: string;
+  suggestions?: string[]; placeholder?: string;
 };
 export type AipAgentDefinition = AipAgentInterface & {
   systemPrompt: string; initialMessage?: string; modelAlias: string;
@@ -51,6 +52,17 @@ export type AipStudioFile = {
   | { canReviewSource: false; definition: AipAgentInterface & { hasInitialMessage: boolean } }
 );
 export type AipSessionOrigin = "preview" | "manager" | "workshop" | "assist" | "evals";
+export type AipStudioUsage = {
+  sessions: number; users: number; responses: number; failures: number;
+  inputTokens: number; outputTokens: number; helpful: number; unhelpful: number;
+};
+export type AipStudioMonitoring = {
+  from: string; through: string; isTruncated: boolean; limit: number;
+  overall: AipStudioUsage;
+  daily: (AipStudioUsage & { date: string })[];
+  byOrigin: (AipStudioUsage & { origin: AipSessionOrigin })[];
+  byVersion: (AipStudioUsage & { version: number })[];
+};
 export type AipSessionStatus = "open" | "running" | "failed" | "completed" | "cancelled";
 export type AipSessionInfo = {
   id: string; ref: string; status: AipSessionStatus; origin: AipSessionOrigin; creator: string;
@@ -59,7 +71,8 @@ export type AipSessionInfo = {
 };
 export type AipInputs = Record<string, string | number | boolean>;
 export type AipStartSession = {
-  version: number; inputs?: AipInputs; origin: AipSessionOrigin; deferInitial?: boolean;
+  version: number; inputs?: AipInputs; origin: AipSessionOrigin;
+  deferInitial?: boolean; previewDefinition?: AipAgentDefinition;
 };
 export type AipRating = "positive" | "negative" | "clear";
 export type AipSessionOperation =
@@ -93,7 +106,7 @@ export type AipSessionEvent = {
     | "sessionCancelled" | "reviewRequested";
   summary: { status: AipSessionStatus } & Record<string, unknown>;
   data: {
-    inputs?: AipInputs; variables?: Record<string, unknown>; message?: string;
+    inputs?: AipInputs; variables?: Record<string, unknown>; isPreviewOfChanges?: boolean; message?: string;
     reviewId?: string; proposalId?: string; actionType?: string; applied?: false;
     reason?: string; target?: number; rating?: AipRating;
     output?: AipInputs | null; sources?: AipSessionSource[]; references?: string[];
@@ -122,6 +135,7 @@ DECLARATIONS = """
       get(ref: string, options?: { version?: number; before?: number }): Promise<AipStudioFile>;
       save(ref: string, payload: AipDraft, options: AipWriteOptions): Promise<AipStudioReceipt>;
       publish(ref: string, payload: AipPublication, options: AipWriteOptions): Promise<AipStudioReceipt>;
+      monitoring(ref: string, days?: number): Promise<AipStudioMonitoring>;
       sessions(ref: string): Promise<{ sessions: AipSessionInfo[] }>;
       start(ref: string, payload: AipStartSession, options: AipWriteOptions): Promise<AipSessionView>;
       session(id: string, through?: number): Promise<AipSessionView>;
@@ -143,6 +157,8 @@ IMPLEMENTATION = """
           "/api/aip/studio/files/" + encodeURIComponent(ref) + "/versions", studioCommand(payload, options)),
         publish: (ref, payload, options) => request<AipStudioReceipt>(
           "/api/aip/studio/files/" + encodeURIComponent(ref) + "/publish", studioCommand(payload, options)),
+        monitoring: (ref, days = 30) => request<AipStudioMonitoring>(
+          "/api/aip/studio/files/" + encodeURIComponent(ref) + "/monitoring?days=" + encodeURIComponent(days)),
         sessions: (ref) => request<{ sessions: AipSessionInfo[] }>(
           "/api/aip/studio/files/" + encodeURIComponent(ref) + "/sessions"),
         start: (ref, payload, options) => request<AipSessionView>(

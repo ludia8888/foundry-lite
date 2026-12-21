@@ -10,7 +10,7 @@ from foundry_lite.application.ports.aip_studio_repository import (
 from foundry_lite.infrastructure import schema as db
 from foundry_lite.infrastructure.repositories.aip_studio_repository import SqlAlchemyAipStudioRepository
 from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from tests.contracts.conftest import PostgresFixture, skip_if_no_postgres
 
@@ -48,7 +48,10 @@ def _contract(engine: Engine) -> None:
     with engine.begin() as conn:
         repo.insert_version(transaction=conn, record=draft)
         repo.insert_release(transaction=conn, record=released)
-        repo.insert_version(transaction=conn, record={**draft, "name": "draft two", "revision": 2})
+        repo.insert_version(transaction=conn, record={**draft, "name": "draft two", "revision": 2, "author_id": "bob"})
+        assert repo.draft_creators(transaction=conn, tenant_id=TENANT, resource_ids=["draft"]) == {"draft": "alice"}
+        assert not repo.draft_creators(transaction=conn, tenant_id="other", resource_ids=["draft"])
+        assert not repo.draft_creators(transaction=conn, tenant_id=TENANT, resource_ids=[])
         latest = repo.get_version(transaction=conn, tenant_id=TENANT, resource_id="draft", revision=None)
         assert latest and latest["revision"] == 2
         assert repo.get_version(transaction=conn, tenant_id=TENANT, resource_id="draft", revision=1) == draft
@@ -60,6 +63,26 @@ def _contract(engine: Engine) -> None:
         assert repo.get_release(transaction=conn, tenant_id="other", resource_id="published", version=1) is None
         assert repo.list_releases(transaction=conn, tenant_id=TENANT, resource_id="published") == [released]
     _private_history(repo, engine)
+
+
+def _signals(repo: AipStudioRepository, conn: Connection) -> None:
+    rows = repo.session_signals(transaction=conn, tenant_id=TENANT, resource_id="published", since=NOW, limit=1)
+    assert [r["event_type"] for r in rows] == ["created", "running"]
+    assert rows[0] == {
+        "session_id": "session1",
+        "origin": "manager",
+        "created_at": NOW,
+        "event_type": "created",
+        "summary": {},
+        "version": 1,
+        "actor_user_id": "alice",
+    }
+    for tenant, resource, since in (
+        (TENANT, "draft", NOW),
+        ("other", "published", NOW),
+        (TENANT, "published", "2099-01-01"),
+    ):
+        assert not repo.session_signals(transaction=conn, tenant_id=tenant, resource_id=resource, since=since, limit=1)
 
 
 def _private_history(repo: AipStudioRepository, engine: Engine) -> None:
@@ -104,6 +127,7 @@ def _private_history(repo: AipStudioRepository, engine: Engine) -> None:
         assert repo.list_sessions(
             transaction=conn, tenant_id=TENANT, actor_user_id="alice", resource_id="published"
         ) == [active]
+        _signals(repo, conn)
         for tenant, user in ((TENANT, "bob"), ("other", "alice")):
             assert (
                 repo.get_session(transaction=conn, tenant_id=tenant, actor_user_id=user, session_id="session1") is None

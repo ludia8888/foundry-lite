@@ -8,6 +8,7 @@ from foundry_lite.application.ports import TransactionContext
 from foundry_lite.application.primitives import _now
 from foundry_lite.application.services.aip import studio_access as access
 from foundry_lite.application.services.aip import studio_plan as plan
+from foundry_lite.application.services.aip import studio_preview as preview
 from foundry_lite.application.services.aip.studio_context import ContextReader
 from foundry_lite.application.services.aip.studio_events import (
     EncryptedWrites,
@@ -87,7 +88,7 @@ class StudioSessionService(SessionCollaborators, CoreService):
         with self.engine.begin() as conn:
             row, binding = journal.read_session_binding(conn, ctx, session_id)
             history = journal.playback(conn, ctx, row, through)
-            return session_view(row, history, binding)
+            return session_view(row, history, preview.restore_preview(binding, history, is_client_view=True))
 
     def change_session(
         self, ctx: RequestContext, cmd: StartSession | SessionCommand, *, idempotency_key: str
@@ -160,6 +161,7 @@ class StudioSessionService(SessionCollaborators, CoreService):
                 step = plan.control_step(cmd, row, history)
                 self._append(conn, ctx, row, step, intent.writes)
             else:
+                pin = preview.restore_preview(pin, history)
                 message = plan.new_message(cmd, row, history, pin)
                 self._begin_turn(conn, ctx, intent, row, pin, history, message)
         return {
@@ -175,7 +177,7 @@ class StudioSessionService(SessionCollaborators, CoreService):
         """Read the selected revision and persist the initial authorized context."""
         resource = access.read_file(self.resource_catalog_service, conn, ctx, cmd.ref)
         pin = access.read_binding(self.aip_studio_repository, conn, resource, cmd.version)
-        row, state, initial = plan.start(ctx, self._journal().reader, intent, pin, cmd, now)
+        row, state, initial, pin = plan.start(ctx, self._journal().reader, intent, pin, cmd, now)
         self._append(conn, ctx, row, Step("sessionCreated", "open", None, state, {}), intent.writes)
         if initial:
             self._begin_turn(conn, ctx, intent, row, pin, [{"type": "sessionCreated", "data": state}], initial)

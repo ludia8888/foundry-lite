@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
 import type {
+  AipAgentDefinition,
   AipInputs,
   AipSessionOperation,
   AipSessionOrigin,
@@ -15,6 +16,7 @@ export type ConversationProps = {
   origin: AipSessionOrigin;
   initial?: AipSessionView;
   dirty?: boolean;
+  previewDefinition?: AipAgentDefinition;
   unavailable?: boolean;
   onSave?: () => Promise<boolean>;
   onHide?: () => void;
@@ -146,14 +148,16 @@ export function useConversation(props: ConversationProps) {
       }
     }
   }
-  async function start(inputs: AipInputs) {
-    if (locked.current || props.unavailable || props.dirty) return;
+  async function start(inputs: AipInputs, message?: string): Promise<boolean> {
+    if (locked.current || props.unavailable || props.dirty) return false;
     const rev = ++epoch.current;
     const request: AipStartSession = {
       version: file.version ?? file.revision,
       origin,
       inputs,
       deferInitial: true,
+      previewDefinition:
+        origin === "preview" ? props.previewDefinition : undefined,
     };
     mark("start");
     locked.current = true;
@@ -164,15 +168,21 @@ export function useConversation(props: ConversationProps) {
         request,
         keys.key("start", [ref, request]),
       );
-      if (epoch.current !== rev) return;
+      if (epoch.current !== rev) return false;
       keys.reset();
       accept(next);
       if (next.session.revision === 1 && hasFirstMessage(file)) {
         locked.current = false;
-        await change({ operation: "initial" }, next);
+        return await change({ operation: "initial" }, next);
       }
+      if (message && next.session.revision === 1) {
+        locked.current = false;
+        return await change({ operation: "message", message }, next);
+      }
+      return true;
     } catch (e) {
       if (epoch.current === rev) report(e);
+      return false;
     } finally {
       if (epoch.current === rev) {
         mark("");

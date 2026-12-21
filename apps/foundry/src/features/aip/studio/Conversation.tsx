@@ -199,11 +199,11 @@ function Composer({
       )}
       {canSend &&
         revision <= 3 &&
-        props.file.definition.suggestions?.map((s) => (
+        props.file.definition.suggestions?.map((s, i) => (
           <button
             type="button"
             className="aip-suggestion"
-            key={s}
+            key={i}
             onClick={() =>
               void chat.change({ operation: "message", message: s })
             }
@@ -215,7 +215,7 @@ function Composer({
         <div className="aip-compose-row">
           <textarea
             aria-label="Message"
-            placeholder="메시지 보내기…"
+            placeholder={props.file.definition.placeholder || "메시지 보내기…"}
             disabled={!canSend}
             maxLength={8000}
             rows={2}

@@ -34,6 +34,7 @@ _AGENT_FIELDS = {
     "outputFields",
     "welcomeMessage",
     "suggestions",
+    "placeholder",
     "citations",
     "searchDocuments",
 }
@@ -93,12 +94,13 @@ def _check_output(definition: Values, initial: str, problems: list[str]) -> None
 
 def _check_presentation(definition: Values) -> None:
     text(definition.get("welcomeMessage", ""), "welcomeMessage", maximum=2000, is_optional=True)
+    text(definition.get("placeholder", ""), "placeholder", maximum=300, is_optional=True)
     for flag in ("citations", "searchDocuments"):
         if type(definition.get(flag, False)) is not bool:
             raise ValidationFailed(f"{flag} must be a boolean")
     suggestions = definition.get("suggestions", [])
-    if not isinstance(suggestions, list) or len(suggestions) > 8:
-        raise ValidationFailed("A chatbot supports up to eight suggestions")
+    if not isinstance(suggestions, list) or len(suggestions) > 10:
+        raise ValidationFailed("A chatbot supports up to ten suggestions")
     for item in suggestions:
         text(item, "suggestion", maximum=500)
 
@@ -156,6 +158,15 @@ def public_definition(definition: Values) -> Payload:
     """Project the form and conversation settings without revealing the system prompt."""
     return {
         key: definition[key]
-        for key in ("inputs", "welcomeMessage", "suggestions", "completion", "outputFields", "outputType", "citations")
+        for key in (
+            "inputs",
+            "welcomeMessage",
+            "suggestions",
+            "placeholder",
+            "completion",
+            "outputFields",
+            "outputType",
+            "citations",
+        )
         if key in definition
     } | {"hasInitialMessage": bool(definition.get("initialMessage"))}

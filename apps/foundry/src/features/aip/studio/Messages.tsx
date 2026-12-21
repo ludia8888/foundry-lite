@@ -300,7 +300,11 @@ function Feedback({
   );
 }
 
-export function Messages({ view, chat }: Props) {
+export function Messages({
+  view,
+  chat,
+  onSteps,
+}: Props & { onSteps?: (sequence: number) => void }) {
   return (
     <>
       {view.events.map((event) => {
@@ -332,6 +336,11 @@ export function Messages({ view, chat }: Props) {
               )}
               <Evidence event={event} />
               <div className="aip-msg-actions">
+                {onSteps && (
+                  <button className="aip-btn" onClick={() => onSteps(sequence)}>
+                    View steps
+                  </button>
+                )}
                 <Copy label="Copy response" text={data.message ?? ""} />
                 {chat && view.session.status !== "cancelled" && (
                   <Feedback view={view} event={event} chat={chat} />

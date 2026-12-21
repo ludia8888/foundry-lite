@@ -18,6 +18,7 @@ from foundry_lite.application.services.aip.studio_documents import (
     release_record,
     snapshot_record,
 )
+from foundry_lite.application.services.aip.studio_monitoring import monitoring
 from foundry_lite.application.services.aip.studio_validation import Payload, number, text
 from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.resource_catalog_commands import execute_once
@@ -41,7 +42,23 @@ class StudioService(CoreService):
         """Resolve the caller's accessible drafts and publications on demand."""
         require_workspace_user(ctx)
         with self.engine.begin() as conn:
-            return {"items": access.visible_files(self.resource_catalog_service, conn, ctx)}
+            items = access.visible_files(self.resource_catalog_service, conn, ctx)
+            drafts = [r for r in items if r["resourceType"] == access.DRAFT]
+            if drafts:
+                creators = self.aip_studio_repository.draft_creators(
+                    transaction=conn, tenant_id=ctx.tenant_id, resource_ids=[str(r["id"]) for r in drafts]
+                )
+                for draft in drafts:
+                    info = draft["metadata"]
+                    if isinstance(info, dict):
+                        info["creator"] = creators.get(str(draft["id"]))
+            return {"items": items}
+
+    def get_monitoring(self, ctx: RequestContext, ref: str, days: int) -> Payload:
+        require_workspace_user(ctx)
+        with self.engine.begin() as conn:
+            row = access.read_file(self.resource_catalog_service, conn, ctx, ref, require_editor=True)
+            return monitoring(self.aip_studio_repository, conn, ctx.tenant_id, row["id"], days)
 
     def get_document(
         self, ctx: RequestContext, ref: str, *, version: int | None = None, before: int | None = None

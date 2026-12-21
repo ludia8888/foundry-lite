@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 import { useFoundryLiteClient } from "@foundry-lite/sdk/react";
 import { useScreenQuery } from "@/lib/use-screen-query";
 import { Busy, FileHeader, Issue, type StudioMode } from "./common";
+import { ChatbotHome } from "./ChatbotHome";
 import { Library } from "./Library";
 import { Builder } from "./Builder";
 import { Manager } from "./Manager";
@@ -11,6 +12,7 @@ import "./studio.css";
 import "./editor.css";
 import "./conversation.css";
 import "./inspector.css";
+import "./chatbot.css";
 
 export default function StudioPage({ mode }: { mode: StudioMode }) {
   const { ref, sessionId } = useParams();
@@ -53,6 +55,7 @@ export default function StudioPage({ mode }: { mode: StudioMode }) {
       ? !file.isPublished
       : file.isPublished || file.kind !== mode || !file.canReviewSource);
   function page() {
+    if (!ref && mode === "chatbot") return <ChatbotHome key={key} />;
     if (!ref) return <Library mode={mode} key={key} />;
     if (!file || wrong || doc.error)
       return (

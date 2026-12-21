@@ -45,7 +45,10 @@ class PendingTurn:
     @property
     def version(self) -> str:
         file = self.binding.snapshot
-        return f"studio:{file['resource_id']}:{file['revision']}"
+        base = f"studio:{file['resource_id']}:{file['revision']}"
+        if "preview" in self.state:
+            return base + ":preview:" + file["content_hash"][-16:]
+        return base
 
 
 @dataclass(frozen=True)

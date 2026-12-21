@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from sqlalchemy import insert, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.engine import Engine
 
 from foundry_lite.application.ports.aip_studio_repository import (
     StudioEvent,
     StudioRelease,
     StudioSession,
+    StudioSignal,
     StudioVersion,
     StudioVersionSummary,
 )
@@ -22,6 +23,13 @@ from foundry_lite.infrastructure.repositories.status_cas import cas_status_updat
 class SqlAlchemyAipStudioRepository:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
+
+    def draft_creators(self, *, transaction: Any, tenant_id: str, resource_ids: list[str]) -> dict[str, str]:
+        t = db.aip_studio_versions
+        statement = select(t.c.resource_id, t.c.author_id).where(
+            t.c.tenant_id == tenant_id, t.c.revision == 1, t.c.resource_id.in_(resource_ids)
+        )
+        return {item.resource_id: item.author_id for item in transaction.execute(statement)}
 
     def insert_version(self, *, transaction: Any, record: StudioVersion) -> None:
         transaction.execute(insert(db.aip_studio_versions).values({**record, "tenant_id": record["tenant_id"]}))
@@ -120,6 +128,42 @@ class SqlAlchemyAipStudioRepository:
         )
         rows = transaction.execute(query.order_by(t.c.updated_at.desc(), t.c.id).limit(limit)).mappings()
         return [cast(StudioSession, dict(row)) for row in rows]
+
+    def session_signals(
+        self, *, transaction: Any, tenant_id: str, resource_id: str, since: str, limit: int
+    ) -> list[StudioSignal]:
+        s = db.aip_studio_sessions
+        e = db.aip_studio_events
+        recent = (
+            select(
+                s.c.id,
+                s.c.tenant_id,
+                s.c.actor_user_id,
+                s.c.created_at,
+                s.c.origin,
+                func.coalesce(s.c.release_version, s.c.source_revision).label("version"),
+            )
+            .where(s.c.tenant_id == tenant_id, s.c.resource_id == resource_id, s.c.created_at >= since)
+            .order_by(s.c.created_at.desc(), s.c.id)
+            .limit(limit)
+            .subquery()
+        )
+        query = (
+            select(
+                recent.c.id.label("session_id"),
+                recent.c.actor_user_id,
+                recent.c.origin,
+                recent.c.created_at,
+                recent.c.version,
+                e.c.event_type,
+                e.c.summary,
+            )
+            .select_from(recent)
+            .join(e, (recent.c.tenant_id == e.c.tenant_id) & (recent.c.id == e.c.session_id))
+            .where(e.c.tenant_id == tenant_id)
+            .order_by(recent.c.created_at.desc(), recent.c.id, e.c.sequence)
+        )
+        return [cast(StudioSignal, dict(row)) for row in transaction.execute(query).mappings()]
 
     def insert_event(self, *, transaction: Any, record: StudioEvent) -> None:
         transaction.execute(insert(db.aip_studio_events).values({**record, "tenant_id": record["tenant_id"]}))
