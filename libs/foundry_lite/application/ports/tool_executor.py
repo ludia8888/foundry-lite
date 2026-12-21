@@ -7,7 +7,7 @@ execution to this server-side port under the invoking user's ``RequestContext``.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol, runtime_checkable
 
@@ -40,6 +40,9 @@ class ToolExecutionResult:
     status: ToolExecutionStatus = "succeeded"
     result_ref: str = ""
     error_json: ToolJsonObject | None = None
+
+
+type ReadTool = Callable[[RequestContext, ToolExecutionRequest], ToolExecutionResult]
 
 
 @runtime_checkable

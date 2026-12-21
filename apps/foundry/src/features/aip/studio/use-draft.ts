@@ -155,7 +155,8 @@ export function useDraft(file: EditableFile, refresh: () => Promise<void>) {
     lock.current = true;
     try {
       const other = await client.aip.studio.get(ref, { version });
-      if (!other.canReviewSource) throw Error("이 버전을 열 수 없습니다.");
+      if (other.kind === "logic" || !other.canReviewSource)
+        throw Error("이 버전을 열 수 없습니다.");
       if (version) {
         setStack((s) => ({
           current: editable(other),
@@ -210,6 +211,7 @@ export function useDraft(file: EditableFile, refresh: () => Promise<void>) {
       const next = await client.aip.studio.get(ref, {
         version: receipt.revision,
       });
+      if (next.kind === "logic") throw Error("대화 파일을 선택하세요.");
       accept(next);
       key.reset();
       void refresh();

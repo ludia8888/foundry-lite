@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Bot,
+  Waypoints,
   MessagesSquare,
   PanelsTopLeft,
   Boxes,
@@ -191,6 +192,17 @@ export const SCREENS: readonly ScreenDef[] = [
     status: "current",
     isImplemented: true,
     isPinnedToRail: true,
+  },
+  {
+    id: "aip-logic",
+    title: "AIP Logic",
+    route: "/workspace/logic",
+    icon: Waypoints,
+    group: "apps",
+    description: "AI와 업무 데이터를 블록으로 연결하고 함수 시험하기",
+    status: "partial",
+    isImplemented: true,
+    isPinnedToRail: false,
   },
   {
     id: "agent-builder",

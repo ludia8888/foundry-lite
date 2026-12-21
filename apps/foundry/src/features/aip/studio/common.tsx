@@ -29,6 +29,7 @@ import {
 } from "@foundry-lite/sdk";
 import {
   builderHome,
+  logicHome,
   managerHome,
   chatbotHome,
   studioPath,
@@ -242,6 +243,10 @@ export function AppMenu({ mode }: { mode: StudioMode }) {
             <ArrowUpRight size={13} />
           </Link>
         ))}
+        <Link to={logicHome}>
+          AIP Logic
+          <ArrowUpRight size={13} />
+        </Link>
         <Link to="/aip">AIP 홈</Link>
         <Link to="/">전체 앱</Link>
       </nav>

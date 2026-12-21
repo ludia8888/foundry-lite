@@ -957,6 +957,16 @@ const studioDraft = {
 const studioPublish = { name: "Published", sourceRef: "orders", sourceRevision: 2, expectedVersion: 0 };
 const studioStart = { version: 1, origin: "preview", inputs: { id: "O-1001" }, deferInitial: true };
 const studioChange = { expectedRevision: 1, operation: "initial" };
+const logicPath = "/api/aip/logic/functions/file%2F1/runs";
+const logicRun = "/api/aip/logic/runs/run%2F1";
+const logicInputs = { version: 3, inputs: { order: "A-1" } };
+const logicOperation = { operation: "review", target: 0, expectedRevision: 3 };
+await expectSdkCall("aip.logic.runs", () => client.aip.logic.runs("file/1"), { path: logicPath });
+await expectSdkCall("aip.logic.execute", () => client.aip.logic.execute("file/1", logicInputs, studioWrite), studioPost(logicPath, logicInputs));
+await expectSdkCall("aip.logic.run", () => client.aip.logic.run("run/1"), { path: logicRun });
+await expectSdkCall("aip.logic.update", () => client.aip.logic.update("run/1", logicOperation, studioWrite), studioPost(logicRun + "/operations", logicOperation));
+assertMissingIdempotencyFailFast("aip.logic.execute", () => client.aip.logic.execute("file/1", logicInputs), "aip.studio");
+assertMissingIdempotencyFailFast("aip.logic.update", () => client.aip.logic.update("run/1", logicOperation), "aip.studio");
 await expectSdkCall("aip.studio.list", () => client.aip.studio.list(), { path: studioFiles });
 await expectSdkCall("aip.studio.get", () => client.aip.studio.get("file/1", { version: 3, before: 4 }), { path: studioFile + "?version=3&before=4" });
 await expectSdkCall("aip.studio.save", () => client.aip.studio.save("file/1", studioDraft, studioWrite), studioPost(studioFile + "/versions", studioDraft));

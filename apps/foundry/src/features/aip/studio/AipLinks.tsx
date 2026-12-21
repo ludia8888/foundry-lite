@@ -1,5 +1,6 @@
 import {
   Bot,
+  Waypoints,
   MessageCircleMore,
   MessagesSquare,
   PanelsTopLeft,
@@ -8,6 +9,7 @@ import {
 import { Link } from "react-router";
 import {
   builderHome,
+  logicHome,
   managerHome,
   chatbotHome,
   threadsHome,
@@ -22,6 +24,7 @@ export function AipLinks() {
       {[
         { path: builderHome, label: "Agent Builder", Icon: Bot },
         { path: managerHome, label: "Agent Manager", Icon: PanelsTopLeft },
+        { path: logicHome, label: "AIP Logic", Icon: Waypoints },
         { path: threadsHome, label: "AIP Threads", Icon: MessageCircleMore },
         { path: chatbotHome, label: "Chatbot Studio", Icon: MessagesSquare },
       ].map(({ path, label, Icon }) => (

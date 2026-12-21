@@ -40,7 +40,14 @@
     "threads/overview": "https://www.palantir.com/docs/foundry/threads/overview/",
     "threads/getting-started": "https://www.palantir.com/docs/foundry/threads/getting-started/",
     "workshop-widgets/aip-chatbot": "https://www.palantir.com/docs/foundry/workshop-widgets/aip-chatbot/",
-    "workshop/concepts-variables": "https://www.palantir.com/docs/foundry/workshop/concepts-variables/"
+    "workshop/concepts-variables": "https://www.palantir.com/docs/foundry/workshop/concepts-variables/",
+    "logic/overview": "https://www.palantir.com/docs/foundry/logic/overview/",
+    "logic/core-concepts": "https://www.palantir.com/docs/foundry/logic/core-concepts/",
+    "logic/getting-started": "https://www.palantir.com/docs/foundry/logic/getting-started/",
+    "logic/blocks": "https://www.palantir.com/docs/foundry/logic/blocks/",
+    "logic/execution-mode-settings": "https://www.palantir.com/docs/foundry/logic/execution-mode-settings/",
+    "logic/logic-metrics": "https://www.palantir.com/docs/foundry/logic/logic-metrics/",
+    "logic/staged-writes": "https://www.palantir.com/docs/foundry/logic/staged-writes/"
   },
   "capabilities": [
     {
@@ -336,6 +343,108 @@
       ],
       "route": "/workshop/:sourceRef",
       "visualComparison": "Compared the official configuration, object-set binding and chat examples with the local Workshop inspector and the embedded order conversation. The local version uses a Korean widget palette, a single configuration pane and the shared Studio chat renderer."
+    },
+    {
+      "id": "logic-authoring",
+      "status": "partial",
+      "sources": [
+        "logic/overview",
+        "logic/core-concepts",
+        "logic/getting-started",
+        "logic/blocks"
+      ],
+      "behavior": "Create a function, define typed inputs, compose named blocks with previous outputs and choose the final result. Preview edits, save a new version, add tests and publish a separately versioned function.",
+      "implementation": [
+        "apps/foundry/src/features/aip/logic/LogicLibrary.tsx",
+        "apps/foundry/src/features/aip/logic/LogicPage.tsx",
+        "apps/foundry/src/features/aip/logic/Canvas.tsx",
+        "apps/foundry/src/features/aip/logic/Toolbar.tsx",
+        "apps/foundry/src/features/aip/logic/Sequence.tsx",
+        "apps/foundry/src/features/aip/logic/Palette.tsx",
+        "apps/foundry/src/features/aip/logic/Fields.tsx",
+        "apps/foundry/src/features/aip/logic/Branches.tsx",
+        "apps/foundry/src/features/aip/logic/ModelFields.tsx",
+        "apps/foundry/src/features/aip/logic/LeafFields.tsx",
+        "apps/foundry/src/features/aip/logic/Expressions.tsx",
+        "apps/foundry/src/features/aip/logic/TestsPanel.tsx",
+        "apps/foundry/src/features/aip/logic/bindings.ts",
+        "apps/foundry/src/features/aip/logic/use-function.ts",
+        "libs/foundry_lite/application/services/aip/logic/drafts.py",
+        "libs/foundry_lite/application/services/aip/logic/compiler.py",
+        "libs/foundry_lite/application/services/aip/logic/block_types.py",
+        "libs/foundry_lite/application/services/aip/logic/expressions.py",
+        "libs/foundry_lite/application/services/aip/logic/values.py",
+        "libs/foundry_lite/application/services/aip/logic/operations.py",
+        "libs/foundry_lite/application/services/aip/logic/queries.py",
+        "libs/foundry_lite/application/services/aip/studio_service.py",
+        "libs/foundry_lite/application/services/aip/studio_documents.py",
+        "scripts/sdk_generator/aip_logic.py"
+      ],
+      "evidence": [
+        "tests/unit/test_logic_program.py",
+        "tests/integration/test_aip_logic.py",
+        "tests/e2e-foundry/aip-logic-flow.spec.ts",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "observed": "The browser builds a function from scratch, inserts a variable, undoes and redoes edits, previews, restores a revision and reloads after a concurrent edit. Saved test runs at the exact revision unlock publication. The server also refuses missing, failed, expired, unsaved and superseded test evidence.",
+      "gaps": [
+        "Up to 24 inputs, 48 blocks across five nested levels and 30 saved cases. The local block set includes static model instructions, interpolated tasks, property, variable, conditional, loop, transform, read-only function and proposed action blocks.",
+        "Structured model returns here are limited to a scalar. No complete function type catalog, interactive branch merges, collaborative editing, Automate configuration or public package export.",
+        "Our publisher requires passage of every declared case using the publishing user's saved run history. This implementation-specific rule is separate from the public product's permission model."
+      ],
+      "route": "/workspace/logic",
+      "visualComparison": "Compared the public creation, authoring, Run and unit-test captures in Getting started and the Use LLM, Conditional and Loop illustrations in Blocks with local Chromium views at 1440 × 850 and 390 × 844. The canvas shows a vertical flow, separate input and output cards, insertion controls, right rail and a bottom Run control. The smaller layout separates function, debugger and panel tabs. The starter templates and local form controls differ."
+    },
+    {
+      "id": "logic-runs",
+      "status": "partial",
+      "sources": [
+        "logic/getting-started",
+        "logic/blocks",
+        "logic/execution-mode-settings",
+        "logic/logic-metrics",
+        "logic/staged-writes"
+      ],
+      "behavior": "Run a typed function against authorized data, expand executed blocks, inspect prompt inputs and returned values, and reopen recent runs. Keep effects separate from exploratory executions.",
+      "implementation": [
+        "apps/foundry/src/features/aip/logic/RunPanel.tsx",
+        "apps/foundry/src/features/aip/logic/Debugger.tsx",
+        "apps/foundry/src/features/aip/logic/Panels.tsx",
+        "apps/foundry/src/features/aip/logic/use-runs.ts",
+        "apps/foundry/src/features/aip/logic/InputForm.tsx",
+        "libs/foundry_lite/application/services/aip/logic/service.py",
+        "libs/foundry_lite/application/services/aip/logic/commands.py",
+        "libs/foundry_lite/application/services/aip/logic/completion.py",
+        "libs/foundry_lite/application/services/aip/logic/run_plan.py",
+        "libs/foundry_lite/application/services/aip/logic/execution.py",
+        "libs/foundry_lite/application/services/aip/logic/invocation.py",
+        "libs/foundry_lite/application/services/aip/logic/model_block.py",
+        "libs/foundry_lite/application/services/aip/logic/access.py",
+        "libs/foundry_lite/application/services/aip/logic/function_reads.py",
+        "libs/foundry_lite/application/services/aip/logic/ontology.py",
+        "libs/foundry_lite/application/services/aip/studio_journal.py",
+        "libs/foundry_lite/application/services/aip/logic_runtime.py",
+        "apps/api/foundry_lite_api/routers/aip_logic.py",
+        "apps/api/foundry_lite_api/schemas_aip_logic.py",
+        "libs/foundry_lite/infrastructure/repositories/aip_studio_repository.py"
+      ],
+      "evidence": [
+        "tests/unit/test_logic_program.py",
+        "tests/integration/test_aip_logic.py",
+        "tests/e2e-foundry/aip-logic-flow.spec.ts",
+        "tests/unit/test_tool_broker.py",
+        "tests/unit/test_ontology_functions.py",
+        "tests/contracts/test_aip_studio_repository_contract.py"
+      ],
+      "observed": "Local Chromium reopens a run with its authorized source and selected branch. The demo ran a local Qwen3 model for a Korean order summary. Deterministic browser regression uses the test model. API tests exercise role denial, retries, cancellation during inference, revocation, object version drift, cross-user isolation, test gating, nested dependencies and approval submission. The pinned Ontology example reads projected properties through the broker.",
+      "gaps": [
+        "Only the user execution mode is available. History lists up to 100 sessions and enforces a 24-hour access window. No automatic physical deletion, project-wide log sharing or run-history dataset. Detailed traces require permission to inspect every referenced function's source.",
+        "Latency and outcome metrics use the visible history sample. No Workflow Lineage or Ontology Manager telemetry stream. The debugger shows recorded calls, inputs, results and resource versions. It does not expose private reasoning.",
+        "At most 160 evaluated steps, six model blocks and 16 function calls per invocation. A Logic call pins a publication. Ontology function calls support a read-only Logic DAG subset with explicit object projections, not code runtimes or arbitrary tools. Fixed object arguments stay fixed.",
+        "An Apply action block validates a proposal. Only an eligible returned model-backed proposal from a published, non-test run can be submitted to human review. No write on execution, staged read-after-write, nested action effects or automatic approval."
+      ],
+      "route": "/workspace/logic/:ref",
+      "visualComparison": "Compared the official debugger, expanded steps, test examples and run history illustrations with the local order trace and saved examples. Desktop shows the debugger between the canvas and Run panel. Local mobile views use tabs. Metrics, labels, JSON details and the confirmation controls are local adaptations."
     }
   ]
 }

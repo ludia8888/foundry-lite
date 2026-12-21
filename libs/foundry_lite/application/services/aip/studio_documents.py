@@ -14,6 +14,7 @@ from foundry_lite.application.ports.aip_studio_repository import (
 from foundry_lite.application.ports.resource_catalog_repository import ResourceRow
 from foundry_lite.application.services.aip import studio_agent_definition as agent
 from foundry_lite.application.services.aip import studio_builtin as builtin
+from foundry_lite.application.services.aip.logic import compiler as logic
 from foundry_lite.application.services.aip.model_catalog import ModelChoice
 from foundry_lite.application.services.aip.studio_access import Binding, Target, require_ref
 from foundry_lite.application.services.aip.studio_validation import Payload, bounded, choice, number, text
@@ -36,7 +37,7 @@ class Draft:
     def validate(self) -> None:
         require_ref(self.target.ref)
         number(self.expected_revision, "expectedRevision", 0)
-        choice(self.kind, {"agent", "chatbot"}, "kind")
+        choice(self.kind, {"agent", "chatbot", "logic"}, "kind")
         text(self.target.name, "name")
         text(self.description, "description", maximum=1500, is_optional=True)
         text(self.note, "note", maximum=500, is_optional=True)
@@ -44,7 +45,8 @@ class Draft:
 
     def problems(self, model: ModelChoice) -> list[str]:
         """Keep incomplete definitions editable while reporting errors that block publication."""
-        return agent.check_definition(self.definition, model, is_publishing=False)
+        checker = logic if self.kind == "logic" else agent
+        return checker.check_definition(self.definition, model, is_publishing=False)
 
 
 @dataclass(frozen=True)
@@ -86,7 +88,8 @@ class Publication:
 
     def check_release(self, binding: Binding, selected: ModelChoice) -> None:
         """Repeat validation on the frozen definition at the release boundary."""
-        agent.check_definition(binding.snapshot["definition"], selected, is_publishing=True)
+        checker = logic if binding.kind == "logic" else agent
+        checker.check_definition(binding.snapshot["definition"], selected, is_publishing=True)
 
 
 def command_id(rid: str, key: str) -> str:
@@ -130,7 +133,7 @@ def file_view(binding: Binding, *, can_review_source: bool, is_favorite: bool) -
         else None,
         "revision": snapshot["revision"],
         "version": binding.version,
-        "definition": definition if can_review_source else agent.public_definition(definition),
+        "definition": definition if can_review_source else _interface(binding.kind, definition),
         "canReviewSource": can_review_source,
         "model": snapshot["model_pin"],
     }
@@ -214,3 +217,9 @@ def release_record(
         created_at=now,
         note=cmd.note,
     )
+
+
+def _interface(kind: str, definition: Payload) -> Payload:
+    if kind == "logic":
+        return logic.public_definition(definition)
+    return agent.public_definition(definition)

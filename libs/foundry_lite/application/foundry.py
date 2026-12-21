@@ -204,6 +204,7 @@ class FoundryLite:
         self._attach_data_facades(services)
         self._attach_aip_facades(services)
         self.studio = AipStudio(services.aip_studio, services.studio_sessions)
+        self.logic_functions = services.logic_functions
         self._attach_operations_facades(services)
         self.demo = SupplyChainDemo(services.demo, reset_fresh=lambda: self.reset(confirm_dev=True))
 

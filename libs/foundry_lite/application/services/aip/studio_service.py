@@ -8,7 +8,7 @@ from foundry_lite.application.ports import TransactionContext
 from foundry_lite.application.services.aip import studio_access as access
 from foundry_lite.application.services.aip import thread_documents
 from foundry_lite.application.services.aip.model_catalog import ModelChoice, select_model
-from foundry_lite.application.services.aip.model_gateway import ModelGatewayService
+from foundry_lite.application.services.aip.studio_collaborators import StudioCollaborators
 from foundry_lite.application.services.aip.studio_documents import (
     AssistExposure,
     Draft,
@@ -25,21 +25,21 @@ from foundry_lite.application.services.aip.studio_monitoring import monitoring
 from foundry_lite.application.services.aip.studio_validation import Payload, number, text
 from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.resource_catalog_commands import execute_once
-from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
-from foundry_lite.application.services.runtime_service import RuntimeService
 from foundry_lite.application.services.workspace_identity import require_workspace_user
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import ConflictDetected, ValidationFailed
 
 
-class StudioService(CoreService):
+class StudioService(StudioCollaborators, CoreService):
     """Versioned authoring under Compass permissions, optimistic revisions and command receipts."""
 
     required_dependencies = ("engine", "aip_studio_repository", "policy")
-    required_collaborators = ("runtime_service", "resource_catalog_service", "model_gateway_service")
-    runtime_service: RuntimeService
-    resource_catalog_service: ResourceCatalogService
-    model_gateway_service: ModelGatewayService
+    required_collaborators = (
+        "runtime_service",
+        "resource_catalog_service",
+        "model_gateway_service",
+        "logic_execution_service",
+    )
 
     def list_documents(self, ctx: RequestContext) -> Payload:
         """Resolve the caller's accessible drafts and publications on demand."""
@@ -61,6 +61,8 @@ class StudioService(CoreService):
         require_workspace_user(ctx)
         with self.engine.begin() as conn:
             row = access.read_file(self.resource_catalog_service, conn, ctx, ref, require_editor=True)
+            if row["metadata"].get("studioKind") == "logic":
+                raise ValidationFailed("Use private execution history for Logic metrics")
             return monitoring(self.aip_studio_repository, conn, ctx.tenant_id, row["id"], days)
 
     def get_document(
@@ -197,12 +199,7 @@ class StudioService(CoreService):
         if draft.snapshot["revision"] != cmd.source_revision:
             raise ConflictDetected("Review the latest draft before publishing")
         version = self._next_release(conn, cmd, existing, source)
-        pin = draft.snapshot["model_pin"]
-        selected = select_model(choices, str(pin["alias"]), expected=pin)
-        cmd.check_release(draft, selected)
-        thread_documents.require_documents(
-            self.aip_studio_repository, conn, ctx, self.policy, draft.snapshot["definition"]
-        )
+        self._verify_release(conn, ctx, cmd, choices, draft)
         row = access.save_resource(
             catalog,
             conn,
@@ -216,6 +213,26 @@ class StudioService(CoreService):
         item = release_record(ctx, cmd, row, source, version, now)
         self.aip_studio_repository.insert_release(transaction=conn, record=item)
         return access.Binding(row, draft.snapshot, item)
+
+    def _verify_release(
+        self,
+        conn: TransactionContext,
+        ctx: RequestContext,
+        cmd: Publication,
+        choices: tuple[ModelChoice, ...],
+        draft: access.Binding,
+    ) -> None:
+        """Require the same model, all current test results and fresh source permissions."""
+        pin = draft.snapshot["model_pin"]
+        selected = select_model(choices, str(pin["alias"]), expected=pin)
+        cmd.check_release(draft, selected)
+        if draft.kind == "logic" and (pending := self.logic_execution_service.get_unpassed_tests(conn, ctx, draft)):
+            raise ConflictDetected(
+                "Pass every saved test for this revision before publishing", details={"tests": pending}
+            )
+        thread_documents.require_documents(
+            self.aip_studio_repository, conn, ctx, self.policy, draft.snapshot["definition"]
+        )
 
     def _next_release(
         self,

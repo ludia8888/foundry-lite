@@ -63,7 +63,8 @@ class StudioSessionService(SessionCollaborators, CoreService):
         "action_proposal_service",
     )
 
-    def _journal(self) -> Journal:
+    def journal(self) -> Journal:
+        """Bind journal projections to the installation's real authority and private artifact store."""
         reader = ContextReader(
             self.object_query_service,
             self.object_links_service,
@@ -83,18 +84,18 @@ class StudioSessionService(SessionCollaborators, CoreService):
         """Return the current user's sessions whose authorization scope still matches."""
         require_workspace_user(ctx)
         with self.engine.begin() as conn:
-            resource = self._journal().resource(conn, ctx, ref)
+            resource = self.journal().resource(conn, ctx, ref)
             rows = self.aip_studio_repository.list_sessions(
                 transaction=conn, tenant_id=ctx.tenant_id, actor_user_id=ctx.actor_user_id, resource_id=resource["id"]
             )
             if workshop is not None:
-                return {"sessions": self._journal().workshop_history(conn, ctx, rows, workshop)}
+                return {"sessions": self.journal().workshop_history(conn, ctx, rows, workshop)}
             current = scope_hash(ctx)
             return {
                 "sessions": [
                     summary(row)
                     for row in rows
-                    if row["origin"] not in {"threads", "workshop"}
+                    if row["origin"] not in {"threads", "workshop", "logic"}
                     and row["access_hash"] == current
                     and access.channel_available(resource, row["origin"])
                 ]
@@ -103,7 +104,7 @@ class StudioSessionService(SessionCollaborators, CoreService):
     def get_session(self, ctx: RequestContext, session_id: str, *, through: int | None = None) -> Payload:
         """Authorize the file and replay the selected history prefix with live evidence checks."""
         require_workspace_user(ctx)
-        journal = self._journal()
+        journal = self.journal()
         with self.engine.begin() as conn:
             row, binding = journal.read_session_binding(conn, ctx, session_id)
             history = journal.playback(conn, ctx, row, through)
@@ -156,13 +157,13 @@ class StudioSessionService(SessionCollaborators, CoreService):
                 asdict(cmd),
                 lambda tx, actor, now: self._apply(tx, actor, intent, now),
             )
-            row, binding = self._journal().read_session_binding(conn, ctx, str(receipt["sessionId"]))
+            row, binding = self.journal().read_session_binding(conn, ctx, str(receipt["sessionId"]))
             if row["resource_ref"] != receipt["ref"] or binding.project_id != receipt["projectId"]:
                 raise ConflictDetected("The session resource moved")
         return receipt, intent.pending
 
     def _apply(self, conn: TransactionContext, ctx: RequestContext, intent: plan.Intent, now: str) -> Payload:
-        journal = self._journal()
+        journal = self.journal()
         cmd = intent.command
         if isinstance(cmd, StartSession):
             row, pin = self._create(conn, ctx, intent, cmd, now)
@@ -175,10 +176,10 @@ class StudioSessionService(SessionCollaborators, CoreService):
             history = journal.playback(conn, ctx, row)
             if cmd.operation == "review":
                 step = request_review(self.action_proposal_service, conn, ctx, row, pin, history, cmd.target)
-                self._append(conn, ctx, row, step, intent.writes)
+                self.record_step(conn, ctx, row, step, intent.writes)
             elif cmd.operation in {"feedback", "cancel"}:
                 step = plan.control_step(cmd, row, history)
-                self._append(conn, ctx, row, step, intent.writes)
+                self.record_step(conn, ctx, row, step, intent.writes)
             else:
                 pin = preview.restore_preview(pin, history)
                 message = plan.new_message(cmd, row, history, pin)
@@ -194,7 +195,7 @@ class StudioSessionService(SessionCollaborators, CoreService):
         self, conn: TransactionContext, ctx: RequestContext, intent: plan.Intent, cmd: StartSession, now: str
     ) -> tuple[StudioSession, access.Binding]:
         """Read the selected revision and persist the initial authorized context."""
-        journal = self._journal()
+        journal = self.journal()
         pin = journal.open_binding(conn, ctx, cmd, intent.models)
         access.require_channel(pin, cmd.origin, is_starting=True)
         if cmd.workshop is not None:
@@ -202,7 +203,7 @@ class StudioSessionService(SessionCollaborators, CoreService):
         row, state, initial, pin = plan.start(ctx, journal.reader, intent, pin, cmd, now)
         if cmd.workshop is not None:
             state.update(workshop=cmd.workshop, workshopIdentity=identity)
-        self._append(conn, ctx, row, Step("sessionCreated", "open", None, state, {}), intent.writes)
+        self.record_step(conn, ctx, row, Step("sessionCreated", "open", None, state, {}), intent.writes)
         if initial:
             self._begin_turn(conn, ctx, intent, row, pin, [{"type": "sessionCreated", "data": state}], initial)
         return row, pin
@@ -220,11 +221,11 @@ class StudioSessionService(SessionCollaborators, CoreService):
         """Allocate a run and mark the conversation busy within the command transaction."""
         intent.pending = plan.reserve_turn(row, intent, pin, history, message)
         run = intent.pending.run_id
-        self._append(conn, ctx, row, Step("userMessage", "running", run, {"message": message}, {}), intent.writes)
+        self.record_step(conn, ctx, row, Step("userMessage", "running", run, {"message": message}, {}), intent.writes)
 
     def _perform(self, ctx: RequestContext, turn: PendingTurn) -> None:
         """Keep potentially slow model calls outside database transactions."""
-        reader = self._journal().reader
+        reader = self.journal().reader
         try:
             outcome = run_turn(ctx, turn, reader, self.tool_broker_service, self.agent_runtime_service)
         except FoundryLiteError as exc:
@@ -239,7 +240,7 @@ class StudioSessionService(SessionCollaborators, CoreService):
         with pending_writes(self.prompt_artifact_store) as writes, self.engine.begin() as conn:
             access.lock_request(self.resource_catalog_service, conn, ctx, turn.run_id)
             try:
-                row, _ = self._journal().read_session_binding(conn, ctx, turn.session_id)
+                row, _ = self.journal().read_session_binding(conn, ctx, turn.session_id)
             except (PermissionDenied, NotFound, ConflictDetected):
                 self._drop_revoked(conn, ctx, turn, writes)
                 return
@@ -249,7 +250,7 @@ class StudioSessionService(SessionCollaborators, CoreService):
                 raise ConflictDetected("Session is no longer waiting for this answer")
             trace = run_trace(self.ai_run_repository, conn, ctx, row["id"], turn.run_id)
             step = Step(result.event_type, result.status, turn.run_id, {**result.data, "trace": trace}, result.usage)
-            self._append(conn, ctx, row, step, writes)
+            self.record_step(conn, ctx, row, step, writes)
 
     def _drop_revoked(
         self, conn: TransactionContext, ctx: RequestContext, turn: PendingTurn, writes: EncryptedWrites
@@ -259,13 +260,13 @@ class StudioSessionService(SessionCollaborators, CoreService):
             transaction=conn, tenant_id=ctx.tenant_id, actor_user_id=ctx.actor_user_id, session_id=turn.session_id
         )
         if row and row["status"] == "running" and row["active_run_id"] == turn.run_id:
-            self._append(conn, ctx, row, Step("sessionCancelled", "cancelled", turn.run_id, {}, {}), writes)
+            self.record_step(conn, ctx, row, Step("sessionCancelled", "cancelled", turn.run_id, {}, {}), writes)
 
-    def _append(
+    def record_step(
         self, conn: TransactionContext, ctx: RequestContext, row: StudioSession, step: Step, writes: EncryptedWrites
     ) -> None:
         """Commit the event, audit metadata and outbox delivery reference together."""
-        event = self._journal().record_event(conn, row, step, writes, _now())
+        event = self.journal().record_event(conn, row, step, writes, _now())
         payload = {
             "ref": row["resource_ref"],
             "sessionId": row["id"],
@@ -302,12 +303,12 @@ class StudioSessionService(SessionCollaborators, CoreService):
         """List the current user's active and accessible document or published chatbot conversations."""
         require_workspace_user(ctx)
         with self.engine.begin() as conn:
-            return thread_history.index(self._journal(), conn, ctx)
+            return thread_history.index(self.journal(), conn, ctx)
 
     def list_thread_documents(self, ctx: RequestContext) -> Payload:
         """Offer committed native PDFs and eligible media sets within the caller's clearance."""
         require_workspace_user(ctx)
-        return self._journal().reader.pdfs.catalog(ctx)
+        return self.journal().reader.pdfs.catalog(ctx)
 
     def delete_thread(self, ctx: RequestContext, session_id: str, revision: int, *, idempotency_key: str) -> Payload:
         """Close one private conversation to playback and further messages. Keep append-only evidence."""
@@ -320,8 +321,8 @@ class StudioSessionService(SessionCollaborators, CoreService):
             access.lock_request(self.resource_catalog_service, conn, ctx, idempotency_key)
 
             def remove(tx: TransactionContext, actor: RequestContext, now: str) -> Payload:
-                row = command.read(self._journal(), tx, actor)
-                self._append(tx, actor, row, Step("threadDeleted", "deleted", None, {}, {}), writes)
+                row = command.read(self.journal(), tx, actor)
+                self.record_step(tx, actor, row, Step("threadDeleted", "deleted", None, {}, {}), writes)
                 return {"id": row["id"], "isDeleted": True, "deletedAt": now}
 
             return execute_once(

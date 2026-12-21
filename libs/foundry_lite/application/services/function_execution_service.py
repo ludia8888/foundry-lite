@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from typing import TypedDict
 
 from foundry_lite.application.ports import FunctionTypeRow, OntologyJsonObject
+from foundry_lite.application.ports.tool_executor import ReadTool
 from foundry_lite.application.primitives import _new_id
 from foundry_lite.application.services.action_helpers import SupportsAudit
 from foundry_lite.application.services.action_protocols import ActionOsdkScopeBoundary
@@ -101,6 +102,17 @@ class FunctionExecutionService(CoreService):
         )
         return row
 
+    def get_function_pin(self, function_api_name: str, *, ctx: RequestContext) -> tuple[str, str]:
+        """A passive read of a dependency cannot write an execution or a denial event."""
+        with self.engine.begin() as conn:
+            row = self.ontology_lookup_service._active_function_type(conn, ctx, function_api_name)
+        if not _allowed_roles(row).intersection(ctx.roles):
+            raise PermissionDenied("Function not available")
+        self.osdk_application_service.require_resource_scope(
+            ctx, resource_type="function", resource_api_name=row["api_name"], operation="execute"
+        )
+        return row["ontology_version_id"], str(row["definition"].get("version") or "v1")
+
     def describe_external_mcp_function(self, function_api_name: str, *, ctx: RequestContext) -> FunctionTypeRow:
         """Describe one exact app-granted Function without granting a human operator role."""
 
@@ -131,6 +143,7 @@ class FunctionExecutionService(CoreService):
         inputs: Mapping[str, object],
         ctx: RequestContext,
         execution_id: str | None = None,
+        read_tool: ReadTool | None = None,
     ) -> FunctionExecutionResult:
         """Execute the function an Action run depends on, pinned exactly or by range.
 
@@ -154,7 +167,7 @@ class FunctionExecutionService(CoreService):
                     "isRange": is_range(function_version),
                 },
             )
-        return self._execute_row(ctx, row, inputs, execution_id=execution_id)
+        return self._execute_row(ctx, row, inputs, execution_id=execution_id, read_tool=read_tool)
 
     def _execute_row(
         self,
@@ -162,6 +175,7 @@ class FunctionExecutionService(CoreService):
         row: FunctionTypeRow,
         inputs: Mapping[str, object],
         execution_id: str | None = None,
+        read_tool: ReadTool | None = None,
     ) -> FunctionExecutionResult:
         self._require_function_roles(ctx, row)
         self.osdk_application_service.require_resource_scope(
@@ -170,7 +184,7 @@ class FunctionExecutionService(CoreService):
             resource_api_name=row["api_name"],
             operation="execute",
         )
-        return self._run_row(ctx, row, inputs, execution_id)
+        return self._run_row(ctx, row, inputs, execution_id, read_tool)
 
     def _run_row(
         self,
@@ -178,11 +192,12 @@ class FunctionExecutionService(CoreService):
         row: FunctionTypeRow,
         inputs: Mapping[str, object],
         execution_id: str | None = None,
+        read_tool: ReadTool | None = None,
     ) -> FunctionExecutionResult:
         validate_function_inputs(row["definition"], inputs)
         if row["definition"].get("runtime") in CODE_FUNCTION_RUNTIMES:
             return self._execute_code(ctx, row, inputs, execution_id)
-        request = _builder_request(ctx, row, inputs, logic_run_id=execution_id)
+        request = _builder_request(ctx, row, inputs, logic_run_id=execution_id, read_tool=read_tool)
         return _execution_result(row, request, self.builder_runtime_service.run(ctx, request))
 
     def _require_external_mcp_scope(self, ctx: RequestContext, function_api_name: str) -> None:
@@ -224,8 +239,7 @@ class FunctionExecutionService(CoreService):
 
     def _require_function_roles(self, ctx: RequestContext, row: FunctionTypeRow) -> None:
         """Enforce persisted allowedRoles; admin implicit, missing roles admin-only."""
-        declared = function_allowed_roles(row["definition"])
-        allowed = {"admin"} if declared is None else set(declared) | {"admin"}
+        allowed = _allowed_roles(row)
         if any(role in allowed for role in ctx.roles):
             return
         with self.engine.begin() as conn:
@@ -245,16 +259,23 @@ class FunctionExecutionService(CoreService):
         )
 
 
+def _allowed_roles(row: FunctionTypeRow) -> set[str]:
+    declared = function_allowed_roles(row["definition"])
+    return {"admin"} if declared is None else set(declared) | {"admin"}
+
+
 def _builder_request(
     ctx: RequestContext,
     row: FunctionTypeRow,
     inputs: Mapping[str, object],
     logic_run_id: str | None = None,
+    read_tool: ReadTool | None = None,
 ) -> BuilderRuntimeRequest:
     definition = row["definition"]
     return BuilderRuntimeRequest(
         logic_run_id=logic_run_id or _new_id("fnrun"),
         draft=function_draft_request(ctx, definition),
+        read_tool=read_tool,
         input_json=dict(inputs),
         user_message=f"Execute ontology function {row['api_name']}",
         agent_allowed_tools=function_tool_ids(definition),

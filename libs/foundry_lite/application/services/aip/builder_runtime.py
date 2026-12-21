@@ -17,6 +17,7 @@ from foundry_lite.application.ports.ai_run_repository import (
     AiMessageRecord,
     AiSessionRecord,
 )
+from foundry_lite.application.ports.tool_executor import ReadTool
 from foundry_lite.application.ports.transaction_context import AI_RUN_FAILED, AI_RUN_SUCCEEDED
 from foundry_lite.application.primitives import _new_id, _now
 from foundry_lite.application.services.aip.eval_identifiers import hash_json
@@ -53,6 +54,7 @@ class BuilderRuntimeRequest:
     agent_allowed_tools: tuple[str, ...] = ()
     model_allowed_classifications: tuple[str, ...] = ("public", "internal")
     policy_version: str = "policy-v1"
+    read_tool: ReadTool | None = None
 
 
 @dataclass(frozen=True)
@@ -183,6 +185,7 @@ def _logic_request(request: BuilderRuntimeRequest, ai_run_id: str) -> LogicRunRe
         logic_run_id=request.logic_run_id,
         ai_run_id=ai_run_id,
         blocks=request.draft.logic_blocks,
+        read_tool=request.read_tool,
         input_json=request.input_json,
         tool_manifest=request.draft.tool_manifest,
         agent_allowed_tools=request.agent_allowed_tools,

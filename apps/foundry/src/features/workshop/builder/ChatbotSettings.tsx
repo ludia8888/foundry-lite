@@ -72,7 +72,10 @@ export function ChatbotSettings(props: Props) {
     if (current) update({ ...current, ...changes }, variable);
   };
   const selected =
-    file.data?.resource.sourceRef === current?.sourceRef ? file.data : null;
+    file.data?.kind === "chatbot" &&
+    file.data.resource.sourceRef === current?.sourceRef
+      ? file.data
+      : null;
   return (
     <section className="ws-bot-settings" aria-label="AIP Chatbot configuration">
       <div className="ws-bot-heading">

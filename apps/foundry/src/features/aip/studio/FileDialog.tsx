@@ -1,5 +1,9 @@
 import type {
   AipAgentDefinition,
+  AipLogicFile,
+  AipLogicDefinition,
+  AipDraft,
+  AipLogicDraft,
   AipStudioFile,
   AipStudioKind,
   ResourceItem,
@@ -53,14 +57,22 @@ export function Favorite({
   );
 }
 
-type Options = {
-  kind: AipStudioKind;
-  source?: EditableFile;
-  copy?: AipAgentDefinition;
-  close: () => void;
-};
+type Options = { close: () => void } & (
+  | {
+      kind: AipStudioKind;
+      source?: EditableFile;
+      copy?: AipAgentDefinition;
+      starter?: never;
+    }
+  | {
+      kind: "logic";
+      source?: AipLogicFile;
+      copy?: AipLogicDefinition;
+      starter?: (alias: string) => AipLogicDefinition;
+    }
+);
 
-export function FileDialog({ kind, source, copy, close }: Options) {
+export function FileDialog({ kind, source, copy, close, starter }: Options) {
   const client = useFoundryLiteClient();
   const isPublishing = !!source && !copy;
   const navigate = useNavigate();
@@ -100,10 +112,14 @@ export function FileDialog({ kind, source, copy, close }: Options) {
     ) ?? [];
   const alias = models.data?.models[0]?.alias;
   const title = isPublishing
-    ? "Publish as an agent"
+    ? kind === "logic"
+      ? "Publish Logic function"
+      : "Publish as an agent"
     : copy
       ? "Save as"
-      : "New " + modes[kind].noun;
+      : kind === "logic"
+        ? "New AIP Logic function"
+        : "New " + modes[kind].noun;
   async function save() {
     if (!name.trim() || busy) return;
     const target = {
@@ -136,23 +152,37 @@ export function FileDialog({ kind, source, copy, close }: Options) {
           key.key("publish", [existing || ref, payload]),
         );
         toast.success(
-          "Agent Manager에 버전 " + result.version + "을 저장했습니다.",
+          (kind === "logic" ? "AIP Logic에 버전 " : "Agent Manager에 버전 ") +
+            result.version +
+            "을 저장했습니다.",
         );
         close();
         navigate(result.path);
       } else {
         if (!copy && !alias) throw Error("사용 가능한 모델이 없습니다.");
-        const payload = {
-          ...target,
-          kind,
-          definition: copy ?? {
-            modelAlias: alias!,
-            systemPrompt: "",
-            citations: true,
-          },
-          description,
-          expectedRevision: 0,
-        };
+        const base = { ...target, description, expectedRevision: 0 };
+        const payload: AipDraft | AipLogicDraft =
+          kind === "logic"
+            ? {
+                ...base,
+                kind,
+                definition: copy ??
+                  starter?.(alias!) ?? {
+                    modelAlias: alias!,
+                    inputs: [],
+                    blocks: [],
+                    output: "",
+                  },
+              }
+            : {
+                ...base,
+                kind,
+                definition: copy ?? {
+                  modelAlias: alias!,
+                  systemPrompt: "",
+                  citations: true,
+                },
+              };
         const result = await studio.save(
           ref,
           payload,
@@ -222,14 +252,18 @@ export function FileDialog({ kind, source, copy, close }: Options) {
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        {kind === "chatbot" && !isPublishing && (
+        {(kind === "chatbot" || kind === "logic") && !isPublishing && (
           <label>
             Description
             <input
               value={description}
               maxLength={500}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="챗봇의 역할을 설명해 주세요"
+              placeholder={
+                kind === "logic"
+                  ? "함수의 목적과 결과를 설명해 주세요"
+                  : "챗봇의 역할을 설명해 주세요"
+              }
             />
           </label>
         )}

@@ -36,7 +36,7 @@ def request_review(
     plan = json_record(json_record(tool.get("result"), "tool result").get("plan"), "proposed action")
     if tool.get("kind") != "action" or plan.get("applied") is not False or not _configured(pin, tool, plan):
         raise PermissionDenied("Only a configured proposal can be reviewed")
-    request = _request(event, plan, json_record(history[0]["data"], "initial state"))
+    request = proposal_request(event, plan, json_record(history[0]["data"], "initial state"))
     result = service.propose(ctx, request, review_transaction=conn)
     receipt: Payload = {
         "reviewId": result.review_id,
@@ -70,7 +70,7 @@ def _configured(pin: Binding, tool: Values, plan: Values) -> bool:
     )
 
 
-def _request(event: Values, plan: Values, state: Values) -> ActionProposalRequest:
+def proposal_request(event: Values, plan: Values, state: Values) -> ActionProposalRequest:
     action = text(plan["actionType"], "action type")
     kind = text(plan["objectType"], "object type")
     rid = text(plan["objectId"], "object ID", maximum=256)

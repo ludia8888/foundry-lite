@@ -7,6 +7,7 @@ import {
 } from "@foundry-lite/sdk/react";
 import {
   AppWindow,
+  Waypoints,
   Briefcase,
   ChevronDown,
   Database,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
+import { logicHome } from "@/lib/aip-paths";
 
 import { ErrorState } from "@/components/shared/ErrorState";
 import { StatusPill } from "@/components/shared/StatusPill";
@@ -303,6 +305,9 @@ export function NewResourceMenu({
           <DropdownMenuItem onClick={() => handleOpenDialog("object_set")}>
             <Layers className="size-3.5" />
             객체 세트
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => navigate(logicHome+"?new=true")}>
+            <Waypoints className="size-3.5"/> AIP Logic
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => handleOpenDialog("osdk_app")}>
             <AppWindow className="size-3.5" />

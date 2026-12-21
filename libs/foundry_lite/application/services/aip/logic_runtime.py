@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from foundry_lite.application.ports.ai_run_repository import AiExecutionEventRecord
+from foundry_lite.application.ports.tool_executor import ReadTool
 from foundry_lite.application.primitives import _now
 from foundry_lite.application.services.aip.action_proposal import ActionProposalRequest, ActionProposalService
 from foundry_lite.application.services.aip.tool_broker import (
@@ -66,6 +67,7 @@ class LogicRunRequest:
     max_blocks: int = 25
     remaining_timeout_seconds: int = 30
     max_tool_output_bytes: int = 4096
+    read_tool: ReadTool | None = None
 
 
 @dataclass(frozen=True)
@@ -181,17 +183,18 @@ class LogicRuntimeService(CoreService):
         self, ctx: RequestContext, request: LogicRunRequest, block: LogicBlock, sequence: int
     ) -> JsonObject:
         tool_call = _tool_call_request(request, block, sequence)
-        result = self.tool_broker_service.execute(
-            ctx,
-            ToolBrokerRequest(
-                tool_call=tool_call,
-                tool_manifest=request.tool_manifest,
-                agent_allowed_tools=request.agent_allowed_tools,
-                model_allowed_classifications=request.model_allowed_classifications,
-                remaining_timeout_seconds=request.remaining_timeout_seconds,
-                max_tool_output_bytes=request.max_tool_output_bytes,
-            ),
+        command = ToolBrokerRequest(
+            tool_call=tool_call,
+            tool_manifest=request.tool_manifest,
+            agent_allowed_tools=request.agent_allowed_tools,
+            model_allowed_classifications=request.model_allowed_classifications,
+            remaining_timeout_seconds=request.remaining_timeout_seconds,
+            max_tool_output_bytes=request.max_tool_output_bytes,
         )
+        if request.read_tool is None:
+            result = self.tool_broker_service.execute(ctx, command)
+        else:
+            result = self.tool_broker_service.execute_with(ctx, command, request.read_tool)
         with self.engine.begin() as transaction:
             self.ai_run_repository.record_tool_call(transaction=transaction, record=result.ledger_record)
         return {

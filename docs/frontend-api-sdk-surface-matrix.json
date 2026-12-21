@@ -796,6 +796,56 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "aip.logic.runs",
+      "route": "GET /api/aip/logic/functions/{ref}/runs",
+      "productArea": "aip-logic",
+      "sdkSurface": "aip.logic.runs",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "List authorized executions from this user's 24-hour history. Recheck original evidence and version pins.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "aip.logic.execute",
+      "route": "POST /api/aip/logic/functions/{ref}/runs",
+      "requiresIdempotencyKey": true,
+      "productArea": "aip-logic",
+      "sdkSurface": "aip.logic.execute",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Use Idempotency-Key to reserve exactly one Logic execution with a pinned function and model, isolated test inputs, private evidence and typed outputs.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "aip.logic.run",
+      "route": "GET /api/aip/logic/runs/{run_id}",
+      "productArea": "aip-logic",
+      "sdkSurface": "aip.logic.run",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Show the caller's still-readable result. Hide the debugger whenever the user lacks access to any required source file.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "aip.logic.update",
+      "route": "POST /api/aip/logic/runs/{run_id}/operations",
+      "requiresIdempotencyKey": true,
+      "productArea": "aip-logic",
+      "sdkSurface": "aip.logic.update",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Cancel an active execution or submit one published, validated proposal for human review with revision and Idempotency-Key checks.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "aip.builder.validate",
       "route": "POST /api/aip/builder/validate",
       "productArea": "aip-builder",

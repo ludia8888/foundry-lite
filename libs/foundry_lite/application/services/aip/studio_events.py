@@ -115,7 +115,9 @@ def scope_hash(ctx: RequestContext) -> str:
 
 def session_row(ctx: RequestContext, binding: Binding, start: StartSession, now: str) -> StudioSession:
     """Enforce the draft boundary before allocating a private conversation ID."""
-    if (start.origin == "preview") != (binding.release is None):
+    if (start.origin == "logic") != (binding.kind == "logic"):
+        raise PermissionDenied("Use the dedicated Logic runner")
+    if start.origin != "logic" and (start.origin == "preview") != (binding.release is None):
         raise PermissionDenied("Use Preview for drafts and published versions for application sessions")
     return StudioSession(
         tenant_id=ctx.tenant_id,

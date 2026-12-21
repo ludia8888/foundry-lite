@@ -7,6 +7,7 @@ from typing import Protocol
 from foundry_lite.application.core_workspace_services import (
     BoundWorkspaceServices,
     ExplorationService,
+    LogicExecutionService,
     SqlWorksheetService,
     StudioService,
     StudioSessionService,
@@ -35,6 +36,7 @@ __all__ = [
     "ExplorationService",
     "StudioService",
     "StudioSessionService",
+    "LogicExecutionService",
     "WorkshopService",
     "WorkspaceNavigationService",
     "SqlWorksheetService",

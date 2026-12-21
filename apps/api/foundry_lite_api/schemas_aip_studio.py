@@ -17,7 +17,7 @@ class FileTarget(BaseModel):
 
 class SaveDraft(FileTarget):
     expected_revision: int = Field(alias="expectedRevision", ge=0, lt=2147483647)
-    kind: Literal["agent", "chatbot"]
+    kind: Literal["agent", "chatbot", "logic"]
     description: str = Field(default="", max_length=1500)
     definition: JsonObject
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from scripts.sdk_generator import aip_studio
+from scripts.sdk_generator import aip_logic, aip_studio
 from scripts.sdk_generator.client import _client_runtime_lines, _client_type_lines
 from scripts.sdk_generator.ontology import ActionDef, ObjectDef, OntologyDef, ParameterDef
 from scripts.sdk_generator.surface import (
@@ -815,6 +815,7 @@ def render_typescript(ontology: OntologyDef) -> str:
         "  retentionPolicy: string; trainingPolicy: string;",
         "};",
         *aip_studio.TYPES,
+        *aip_logic.TYPES,
         "export type AipAgentRunRequest = {",
         "  agentRunId?: string;",
         "  agentVersionId: string;",

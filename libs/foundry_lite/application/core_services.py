@@ -205,6 +205,7 @@ class CoreServices:
     explorations: discovery.ExplorationService
     aip_studio: discovery.StudioService
     studio_sessions: discovery.StudioSessionService
+    logic_functions: discovery.LogicExecutionService
     workshop: discovery.WorkshopService
     workspace_navigation: discovery.WorkspaceNavigationService
     sql_worksheets: discovery.SqlWorksheetService
@@ -334,17 +335,11 @@ def _core_service_items(services: CoreServices) -> list[CoreService]:
 
 def _collaborator_map(services: CoreServices) -> dict[str, CoreService]:
     return {
-        **_primary_collaborator_map(services),
+        **_action_aip_collaborator_map(services),
+        **_platform_collaborator_map(services),
         **_media_collaborator_map(services),
         **_data_collaborator_map(services),
         **_object_collaborator_map(services),
-    }
-
-
-def _primary_collaborator_map(services: CoreServices) -> dict[str, CoreService]:
-    return {
-        **_action_aip_collaborator_map(services),
-        **_platform_collaborator_map(services),
     }
 
 
@@ -366,6 +361,8 @@ def _action_aip_collaborator_map(services: CoreServices) -> dict[str, CoreServic
         "action_validation_service": services.action.validation,
         "action_writeback_service": services.action.writeback,
         "agent_runtime_service": services.agent_runtime,
+        "studio_session_service": services.studio_sessions,
+        "logic_execution_service": services.logic_functions,
         "action_proposal_service": services.action_proposal,
         "approval_execution_service": services.approval_execution,
         "builder_runtime_service": services.builder_runtime,

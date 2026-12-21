@@ -126,6 +126,8 @@ SERVICE_COLLABORATORS: Mapping[str, str] = {
     "action_validation_service": "ActionValidationService",
     "action_writeback_service": "ActionWritebackService",
     "agent_runtime_service": "AgentRuntimeService",
+    "studio_session_service": "StudioSessionService",
+    "logic_execution_service": "LogicExecutionService",
     "action_proposal_service": "ActionProposalService",
     "approval_execution_service": "ApprovalExecutionService",
     "backup_restore_artifact_execution_service": "BackupRestoreArtifactExecutionService",

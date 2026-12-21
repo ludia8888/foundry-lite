@@ -425,7 +425,7 @@ function Conversation({
       const file = await studio.get(ref, {
         version: session?.session.version ?? undefined,
       });
-      if (!isAssistant(file.resource))
+      if (file.kind !== "chatbot" || !isAssistant(file.resource))
         throw Error("AIP Assist에 공개되지 않은 챗봇입니다.");
       return { file, session };
     },

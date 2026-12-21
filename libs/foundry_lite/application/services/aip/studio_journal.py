@@ -53,13 +53,13 @@ class Journal:
         return access.read_binding(self.repository, conn, self.resource(conn, ctx, cmd.ref), cmd.version)
 
     def read_session_binding(
-        self, conn: TransactionContext, ctx: RequestContext, session_id: str
+        self, conn: TransactionContext, ctx: RequestContext, session_id: str, *, is_logic: bool = False
     ) -> tuple[StudioSession, access.Binding]:
         """Reject an inaccessible owner, changed permission scope or mismatched file pin."""
         row = self.repository.get_session(
             transaction=conn, tenant_id=ctx.tenant_id, actor_user_id=ctx.actor_user_id, session_id=session_id
         )
-        if row is None or row["status"] == "deleted":
+        if row is None or not _available(row, is_logic=is_logic):
             raise NotFound("Session not found")
         if row["access_hash"] != scope_hash(ctx):
             raise PermissionDenied("Access changed. Start a new session.")
@@ -231,3 +231,8 @@ def _trace_summary(ledger: AiRunLedgerSnapshot) -> Payload:
             for t in ledger["toolCalls"]
         ],
     }
+
+
+def _available(row: StudioSession, *, is_logic: bool) -> bool:
+    """Keep Logic executions out of chat history, commands and exports."""
+    return row["status"] != "deleted" and (row["origin"] == "logic") == is_logic

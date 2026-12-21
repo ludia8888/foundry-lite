@@ -50,7 +50,9 @@ export function Library({ mode }: { mode: StudioMode }) {
         : PanelsTopLeft;
   const items = (data?.items ?? []).filter((f) =>
     isManager
-      ? f.resourceType === "aip_publication"
+      ? f.resourceType === "aip_publication" &&
+        (f.metadata.studioKind === "agent" ||
+          f.metadata.studioKind === "chatbot")
       : f.resourceType === "aip_draft" && f.metadata.studioKind === mode,
   );
   const projectName = (project: string) =>

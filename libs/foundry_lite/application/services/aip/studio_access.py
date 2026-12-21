@@ -65,7 +65,7 @@ def require_ref(ref: str) -> None:
 
 
 def path_for(kind: str, ref: str, *, is_release: bool) -> str:
-    if is_release:
+    if is_release and kind in {"agent", "chatbot"}:
         return f"/workspace/agent-manager/{ref}"
     root = {"agent": "agent-builder", "chatbot": "chatbot-studio", "logic": "logic", "eval": "aip-evals"}[kind]
     return f"/workspace/{root}/{ref}"
@@ -151,6 +151,8 @@ def read_binding(
 
 def channel_available(row: ResourceRow, origin: str) -> bool:
     """Check published chatbot visibility against the live resource for every Assist request."""
+    if origin == "logic" or row["metadata"].get("studioKind") == "logic":
+        return origin == "logic" and row["metadata"].get("studioKind") == "logic"
     if origin in {"threads", "workshop"}:
         return row["resource_type"] == PUBLISHED and row["metadata"].get("studioKind") == "chatbot"
     if origin != "assist":

@@ -57,7 +57,7 @@ export default function StudioPage({ mode }: { mode: StudioMode }) {
   function page() {
     if (!ref && mode === "chatbot") return <ChatbotHome key={key} />;
     if (!ref) return <Library mode={mode} key={key} />;
-    if (!file || wrong || doc.error)
+    if (!file || file.kind === "logic" || wrong || doc.error)
       return (
         <>
           <FileHeader mode={mode} />

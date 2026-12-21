@@ -39,6 +39,7 @@ const ObjectExplorerPage = lazy(
 const ActionsPage = lazy(() => import("@/features/actions/ActionsPage"));
 const WorkshopPage = lazy(() => import("@/features/workshop/WorkshopPage"));
 const ThreadsPage = lazy(() => import("@/features/aip/threads/ThreadsPage"));
+const LogicPage = lazy(() => import("@/features/aip/logic/LogicPage"));
 const StudioPage = lazy(() => import("@/features/aip/studio/StudioPage"));
 const AipPage = lazy(() => import("@/features/aip/AipPage"));
 const ApprovalsPage = lazy(() => import("@/features/approvals/ApprovalsPage"));
@@ -91,6 +92,7 @@ export function App() {
               <Route path="workshop" element={<WorkshopPage />} />
               <Route path="workshop/:applicationId" element={<WorkshopPage />} />
               <Route path="workspace/agent-builder/:ref?" element={<StudioPage mode="agent" />} />
+              <Route path="workspace/logic/:ref?" element={<LogicPage />} />
               <Route path="workspace/threads" element={<ThreadsPage />} />
               <Route path="workspace/chatbot-studio/:ref?" element={<StudioPage mode="chatbot" />} />
               <Route path="workspace/agent-manager/:ref?" element={<StudioPage mode="manager" />} />

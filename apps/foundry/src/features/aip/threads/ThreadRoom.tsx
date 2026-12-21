@@ -70,10 +70,13 @@ export function ThreadRoom({
   const catalog = useCatalog();
   const file = useScreenQuery(
     ["thread-file", client.requestContext, ref, initial?.session.version],
-    () =>
-      client.aip.studio.get(ref, {
+    async () => {
+      const result = await client.aip.studio.get(ref, {
         version: initial?.session.version ?? undefined,
-      }),
+      });
+      if (result.kind === "logic") throw Error("대화 파일을 선택하세요.");
+      return result;
+    },
   );
   const alias = mode ? options.alias : file.data?.model.alias;
   const model = models.find((m) => m.alias === alias);

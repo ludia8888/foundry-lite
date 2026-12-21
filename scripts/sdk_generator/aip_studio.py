@@ -169,8 +169,8 @@ DECLARATIONS = """
     };
     studio: {
       list(): Promise<{ items: ResourceItem[] }>;
-      get(ref: string, options?: { version?: number; before?: number }): Promise<AipStudioFile>;
-      save(ref: string, payload: AipDraft, options: AipWriteOptions): Promise<AipStudioReceipt>;
+      get(ref: string, options?: { version?: number; before?: number }): Promise<AipAuthoredFile>;
+      save(ref: string, payload: AipDraft | AipLogicDraft, options: AipWriteOptions): Promise<AipStudioReceipt>;
       publish(ref: string, payload: AipPublication, options: AipWriteOptions): Promise<AipStudioReceipt>;
       setAssist(ref: string, payload: AipAssistSettings, options: AipWriteOptions): Promise<AipAssistReceipt>;
       monitoring(ref: string, days?: number): Promise<AipStudioMonitoring>;
@@ -195,7 +195,7 @@ IMPLEMENTATION = """
           if (options?.version !== undefined) params.set("version", String(options.version));
           if (options?.before !== undefined) params.set("before", String(options.before));
           const query = params.size > 0 ? "?" + params.toString() : "";
-          return request<AipStudioFile>("/api/aip/studio/files/" + encodeURIComponent(ref) + query);
+          return request<AipAuthoredFile>("/api/aip/studio/files/" + encodeURIComponent(ref) + query);
         },
         save: (ref, payload, options) => request<AipStudioReceipt>(
           "/api/aip/studio/files/" + encodeURIComponent(ref) + "/versions", studioCommand(payload, options)),

@@ -54,7 +54,12 @@ export function Manager({ file, reload }: Props) {
   const version = session?.session.version ?? (v > 0 ? v : file.version)!;
   const doc = useScreenQuery(
     ["manager-version", ref, version],
-    () => studio.get(ref, { version }),
+    async () => {
+      const result = await studio.get(ref, { version });
+      if (result.kind === "logic" || !result.isPublished)
+        throw Error("게시된 에이전트 또는 챗봇을 선택하세요.");
+      return result;
+    },
     { enabled: version !== file.version },
   );
   const selected = version === file.version ? file : doc.data;
