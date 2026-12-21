@@ -1,3 +1,4 @@
+import { WorkshopChatContext } from "./lib/ChatContext";
 import type { WorkshopModule } from "@foundry-lite/sdk";
 import { ArrowLeft, ExternalLink, TriangleAlert } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -194,19 +195,23 @@ function ModulePage({
           ) : missing ? (
             <OntologyRequiredState className="h-full" />
           ) : (
-            <RuntimeMode
-              key={
-                sourceRef +
-                ":" +
-                (editable ? (selectedVersion ?? "draft") : "published")
+            <WorkshopChatContext.Provider
+              value={
+                selectedVersion === null
+                  ? null
+                  : { sourceRef, version: selectedVersion, isPreview: editable }
               }
-              ontologyVersion={workspace.catalog?.ontologyVersionId}
-              isPreview={previewOnly}
-              applicationId={managed}
-              definition={active}
-              objectViewsByApiName={workspace.objectViewsByApiName}
-              actionViews={workspace.actionViews}
-            />
+            >
+              <RuntimeMode
+                key={sourceRef + ":" + (selectedVersion ?? "draft")}
+                ontologyVersion={workspace.catalog?.ontologyVersionId}
+                isPreview={previewOnly}
+                applicationId={managed}
+                definition={active}
+                objectViewsByApiName={workspace.objectViewsByApiName}
+                actionViews={workspace.actionViews}
+              />
+            </WorkshopChatContext.Provider>
           )}
         </div>
       </Suspense>

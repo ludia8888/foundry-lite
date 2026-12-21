@@ -68,6 +68,8 @@ export type ChartOptions = {
 };
 
 export type WidgetConfig = {
+  /** 게시된 챗봇의 버전과 앱 변수 연결. 모델이나 프롬프트는 앱에 복사하지 않는다. */
+  chatbot?:import("./chat-config").ChatbotConfig;
   /** 표시 제목(비우면 위젯 기본 라벨). */
   title?: string;
   /** 대상 객체 타입 apiName (테이블/리스트/상세/차트/필터). */
@@ -516,9 +518,9 @@ export const WIDGET_PALETTE: readonly PaletteItem[] = [
   {
     kind: "aipChatbot",
     label: WIDGET_LABELS.aipChatbot,
-    description: "회사 데이터와 업무 규칙을 이해하는 AI 도우미입니다.",
+    description: "게시한 AIP 챗봇에 앱 변수와 표에서 선택한 행을 연결합니다.",
     group: "widget",
-    isAvailable: false,
+    isAvailable: true,
   },
 ];
 

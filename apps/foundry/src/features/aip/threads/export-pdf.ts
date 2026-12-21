@@ -46,7 +46,7 @@ export async function exportPdf(value: DocumentText) {
     ctx.font = "bold 24px sans-serif";
     ctx.fillStyle = "#285f9c";
     ctx.fillText(
-      "AIP Threads  /  " + value.model,
+      value.application + "  /  " + value.model,
       margin,
       90,
       width - 2 * margin,

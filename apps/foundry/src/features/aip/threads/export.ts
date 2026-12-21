@@ -32,7 +32,10 @@ export function transcript(view: AipSessionView) {
       }),
     }));
   return {
-    application: "AIP Threads",
+    application:
+      view.session.origin === "workshop"
+        ? "Workshop AIP Chatbot"
+        : "AIP Threads",
     name: view.name,
     model: view.model.alias,
     updatedAt: view.session.updatedAt,
@@ -42,7 +45,9 @@ export function transcript(view: AipSessionView) {
 
 export async function exportThread(view: AipSessionView, type: "json" | "pdf") {
   const value = transcript(view);
-  const name = "thread-" + view.session.id.slice(-10);
+  const prefix =
+    view.session.origin === "workshop" ? "workshop-chat-" : "thread-";
+  const name = prefix + view.session.id.slice(-10);
   if (type === "json") {
     saveBlob(
       new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }),

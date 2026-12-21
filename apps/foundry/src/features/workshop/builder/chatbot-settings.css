@@ -1,0 +1,24 @@
+.ws-bot-settings{display:flex;flex-direction:column;gap:11px;min-width:0;padding:12px 0;border-top:1px solid #dce1e7;color:#1c2733;font-size:12px}
+.ws-bot-heading{display:flex;gap:6px;align-items:center;font-weight:600;font-size:13px}
+.ws-bot-heading>svg{color:#795ecd}
+.ws-bot-heading button{margin-left:auto;display:flex;justify-content:center;align-items:center;padding:5px;border-radius:3px;color:#61707e}
+.ws-bot-heading button:hover{background:#e5ebf2}
+.ws-bot-settings h4,.ws-bot-settings label{color:#54677b;font-weight:550;font-size:10px;letter-spacing:.035em;line-height:1.4;text-transform:uppercase}
+.ws-bot-settings h4{border-top:1px solid #e4e8ed;padding-top:12px}
+.ws-bot-settings label{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ws-bot-settings select,.ws-bot-settings input:not([type=checkbox]){border:1px solid #bac6d1;font-size:12px;font-weight:400;letter-spacing:normal;text-transform:none;width:100%;height:30px;color:#1c2733;background:white;padding:4px 7px;border-radius:3px;min-width:0;box-shadow:inset 0 1px 2px #172b4010}
+.ws-bot-settings select:focus,.ws-bot-settings input:focus-visible{outline:2px solid #2676ccaa;outline-offset:1px}
+.ws-bot-settings .ws-bot-toggle{flex-direction:row;align-items:center;justify-content:space-between}
+.ws-bot-toggle input{appearance:none;cursor:pointer;border-radius:16px;width:28px;height:16px;background:#c7cfd7;display:flex;align-items:center;padding:2px;transition:background-color .13s}
+.ws-bot-toggle input:checked{background:#176ec9;justify-content:end}
+.ws-bot-toggle input:after{content:"";display:block;width:12px;height:12px;border-radius:50%;background:white;box-shadow:0 1px 2px #24314040}
+.ws-bot-settings small,.ws-bot-settings p{font-size:11px;line-height:1.6;font-weight:400;color:#576a79;text-transform:none;letter-spacing:normal}
+.ws-bot-settings p[role=alert]{color:#a83628}
+.ws-bot-link{color:#175dac;display:flex;align-items:center;gap:5px;align-self:flex-start;text-decoration:none}
+.ws-bot-link:hover{text-decoration:underline}
+.ws-bot-group{padding:10px;background:#f4f6f8;border-radius:4px;display:flex;flex-direction:column;gap:6px}
+.ws-bot-group strong{font-size:13px;font-weight:520;display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}
+.ws-bot-settings details{padding:10px 0;border-top:1px solid #dce1e7}
+.ws-bot-settings summary{cursor:pointer;line-height:1.5;font-size:12px;font-weight:550}
+.ws-bot-settings details>*+*{margin-top:12px}
+.ws-bot-settings details small{display:block}

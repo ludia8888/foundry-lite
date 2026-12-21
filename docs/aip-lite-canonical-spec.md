@@ -210,6 +210,11 @@ content_hash, relevance_score, retrieval_method, security_partition, token_estim
   tool_manifest_hash, state_snapshot_hash, policy_snapshot_hash`. Retrieved docs are **untrusted data**,
   carried as JSON string values with policy metadata so embedded section headers or "ignore previous
   instructions" text is never promoted to system instruction.
+  Studio conversations retain the complete server-side citation map, source versions and hashes.
+  Their model prompt uses short context IDs for citation selection and excludes repeated identifiers
+  used solely for verification. The adapter returns IDs that must resolve against that run's map.
+  The compact prompt still carries the authorized text and treats retrieved instructions as data.
+  See `tests/unit/test_context_compiler.py` for prompt and reference validation.
 - **Prompt Artifact Store (§9.7/§10.2 extension)**: raw compiled prompt bytes are written only to a
   separate encrypted artifact store. `ai_prompt_artifacts` stores the tenant-scoped receipt:
   `id, tenant_id, ai_run_id, artifact_kind, artifact_ref, content_hash, artifact_hash, byte_size,

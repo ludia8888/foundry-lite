@@ -110,9 +110,24 @@ def get_studio_monitoring(request: Request, ref: str, days: int = Query(30, ge=1
 
 
 @router.get("/api/aip/studio/files/{ref}/sessions", response_model=SessionIndex)
-def list_studio_sessions(request: Request, ref: str) -> JsonObject:
+def list_studio_sessions(
+    request: Request,
+    ref: str,
+    workshop_ref: str | None = Query(None, alias="workshopRef", max_length=200),
+    widget_id: str | None = Query(None, alias="widgetId", max_length=200),
+    app_version: int | None = Query(None, alias="appVersion", ge=1),
+    is_preview: bool | None = Query(None, alias="isPreview"),
+) -> JsonObject:
     try:
-        return runtime.foundry.studio.list_sessions(ref, ctx=_ctx(request))
+        workshop: JsonObject | None = None
+        if any(value is not None for value in (workshop_ref, widget_id, app_version, is_preview)):
+            workshop = {
+                "sourceRef": workshop_ref,
+                "widgetId": widget_id,
+                "version": app_version,
+                "isPreview": is_preview or False,
+            }
+        return runtime.foundry.studio.list_sessions(ref, ctx=_ctx(request), workshop=workshop)
     except FoundryLiteError as exc:
         raise _handle_error(exc, request) from exc
 
@@ -135,6 +150,8 @@ def start_studio_session(
             screen_id=payload.screen_id,
             model_alias=payload.model_alias,
             thread=payload.thread,
+            workshop=payload.workshop,
+            selections=payload.selections,
         )
         return runtime.foundry.studio.change_session(command, ctx=_ctx(request), idempotency_key=idempotency_key)
     except FoundryLiteError as exc:

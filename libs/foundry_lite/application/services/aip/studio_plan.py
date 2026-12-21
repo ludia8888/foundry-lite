@@ -95,7 +95,7 @@ def start(
     config = pin.snapshot["definition"]
     check_definition(config, _model(intent, pin), is_publishing=True)
     row = session_row(ctx, pin, cmd, now)
-    context = reader.build(ctx, config, cmd.inputs)
+    context = reader.build(ctx, config, cmd.inputs, cmd.selections)
     model = _model(intent, pin)
     available = min(12000, model.context_limit - int(str(config.get("maxOutputTokens", 512)))) - sum(
         item.token_estimate for item in context.evidence.values()

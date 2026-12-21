@@ -540,6 +540,7 @@ export function ObjectDropdownWidget(props: WidgetRuntimeProps) {
     if (setsVar) {
       dispatch({
         type: "setVariable",
+        source: "control",
         id: setsVar,
         value: value === "__all__" ? null : value,
       });

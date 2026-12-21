@@ -51,6 +51,8 @@ class StartSession:
     screen_id: str = ""
     model_alias: str = ""
     thread: Payload | None = None
+    workshop: Payload | None = None
+    selections: Payload | None = None
 
     def validate(self) -> None:
         number(self.version, "version")
@@ -66,6 +68,10 @@ class StartSession:
         choice(self.origin, {"preview", "manager", "workshop", "assist", "evals", "threads"}, "origin")
         bounded(self.thread, 54000)
         validate_options(self.origin, self.ref, self.thread)
+        bounded(self.selections, 32768)
+        bounded(self.workshop, 4096)
+        if (self.origin == "workshop") != (self.workshop is not None):
+            raise PermissionDenied("Workshop conversations require the saved app version and widget")
 
 
 @dataclass(frozen=True)
@@ -226,5 +232,5 @@ def event_view(event: StudioEvent, data: Payload) -> Payload:
         "runId": event["run_id"],
         "createdAt": event["created_at"],
         "summary": event["summary"],
-        "data": data,
+        "data": {key: value for key, value in data.items() if key != "workshopIdentity"},
     }

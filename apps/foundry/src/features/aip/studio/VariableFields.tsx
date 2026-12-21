@@ -91,7 +91,7 @@ export function VariableFields({ field: f, set, editor, index }: VProps) {
   const objects = catalog?.objectTypes ?? [];
   const previous = d.variables?.slice(0, index) ?? [];
   const sets = previous.filter((v) =>
-    ["object", "objectSet", "links"].includes(v.kind),
+    ["object", "objectSet", "links", "selection"].includes(v.kind),
   );
   const scalars = [
     ...(d.inputs ?? []),
@@ -100,6 +100,7 @@ export function VariableFields({ field: f, set, editor, index }: VProps) {
   const titles: Record<AipVariable["kind"], string> = {
     object: "Get object by ID",
     objectSet: "Filter object set",
+    selection: "Application object set",
     links: "Search around",
     count: "Count",
     sum: "Sum",
@@ -118,7 +119,7 @@ export function VariableFields({ field: f, set, editor, index }: VProps) {
   function changeKind(kind: AipVariable["kind"]) {
     const base = { name: f.name, kind };
     set(
-      kind === "object" || kind === "objectSet"
+      kind === "object" || kind === "objectSet" || kind === "selection"
         ? {
             ...base,
             objectType: f.objectType || objects[0]?.apiName,
@@ -142,7 +143,9 @@ export function VariableFields({ field: f, set, editor, index }: VProps) {
           ))}
         </select>
       </label>
-      {f.kind === "object" || f.kind === "objectSet" ? (
+      {f.kind === "object" ||
+      f.kind === "objectSet" ||
+      f.kind === "selection" ? (
         <ObjectType
           objects={objects}
           value={f.objectType}
@@ -174,6 +177,12 @@ export function VariableFields({ field: f, set, editor, index }: VProps) {
             ))}
           </select>
         </label>
+      )}
+      {f.kind === "selection" && (
+        <small>
+          앱 표의 현재 행이나 체크한 객체만 읽습니다. 미리보기의 Application
+          state에서 ID로 시험하세요.
+        </small>
       )}
       {f.kind === "links" && (
         <label>
@@ -240,7 +249,9 @@ export function VariableFields({ field: f, set, editor, index }: VProps) {
           </select>
         </label>
       )}
-      {(f.kind === "links" || f.kind === "objectSet") && (
+      {(f.kind === "links" ||
+        f.kind === "objectSet" ||
+        f.kind === "selection") && (
         <label>
           Limit
           <input

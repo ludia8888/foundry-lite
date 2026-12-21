@@ -38,7 +38,9 @@
     "assist/agents-in-aip-assist": "https://www.palantir.com/docs/foundry/assist/agents-in-aip-assist/",
     "assist/application-integrations": "https://www.palantir.com/docs/foundry/assist/application-integrations/",
     "threads/overview": "https://www.palantir.com/docs/foundry/threads/overview/",
-    "threads/getting-started": "https://www.palantir.com/docs/foundry/threads/getting-started/"
+    "threads/getting-started": "https://www.palantir.com/docs/foundry/threads/getting-started/",
+    "workshop-widgets/aip-chatbot": "https://www.palantir.com/docs/foundry/workshop-widgets/aip-chatbot/",
+    "workshop/concepts-variables": "https://www.palantir.com/docs/foundry/workshop/concepts-variables/"
   },
   "capabilities": [
     {
@@ -264,6 +266,7 @@
         "libs/foundry_lite/application/services/aip/thread_settings.py",
         "libs/foundry_lite/application/services/aip/thread_documents.py",
         "libs/foundry_lite/application/services/aip/thread_retrieval.py",
+        "libs/foundry_lite/application/services/aip/context_compiler.py",
         "libs/foundry_lite/application/services/aip/thread_history.py",
         "libs/foundry_lite/application/services/aip/studio_session_service.py",
         "libs/foundry_lite/infrastructure/repositories/thread_repository.py",
@@ -273,12 +276,13 @@
       "evidence": [
         "tests/integration/test_aip_threads.py",
         "tests/unit/test_thread_retrieval.py",
+        "tests/unit/test_context_compiler.py",
         "tests/unit/test_thread_settings.py",
         "tests/contracts/test_aip_studio_repository_contract.py",
         "tests/e2e-foundry/aip-threads-flow.spec.ts",
         "tests/sdk/request_contract.mjs"
       ],
-      "observed": "A browser run against the opt-in local Qwen3-4B-Instruct-2507 returned a 14-day window for a synthetic Korean return-policy PDF and cited page two. The cited original opened on page two. One inference took about 110 seconds on the shared CPU. Browser coverage exercises an uploaded two-page native PDF, selection of page two in an authenticated viewer, theme, locked configuration, history, export, deletion, conversion to a chatbot and reuse after publication. Service tests exercise media classification, tenant and version isolation, withdrawal during inference, expiry, idempotency and outbox rollback. The default test model labels provided material separately from model-selected citations.",
+      "observed": "A browser run against the opt-in local Qwen3-4B-Instruct-2507 returned a 14-day window for a synthetic Korean return-policy PDF and cited page two. The cited original opened on page two. One inference took about 110 seconds on the shared CPU. A later browser run with reduced metadata took 125 seconds under concurrent load. A single separate comparison on the same local model with the prompt cache disabled and no competing test runs measured 1113 versus 552 input tokens and 139 versus 85 seconds. Both returned the same sentence, page ID and 50 output tokens. These are individual observations with variable CPU availability. Browser coverage exercises an uploaded two-page native PDF, selection of page two in an authenticated viewer, theme, locked configuration, history, export, deletion, conversion to a chatbot and reuse after publication. Service tests exercise media classification, tenant and version isolation, withdrawal during inference, expiry, idempotency and outbox rollback. The default test model labels provided material separately from model-selected citations.",
       "gaps": [
         "Model and chatbot availability follows the local installation. Retrieval uses lexical ranking or hybrid local embeddings when configured, without a claim of matching a specific hosted embedding model. The 4096-character windows overlap by 512 characters and stop at page boundaries.",
         "Selection is limited to eight versions, 600 pages and one million characters, with a 24-item full-text budget shared with other context. The document picker shows up to 200 recent heads processed with the complete native PDF spec. Media sets use the tenant's classification policy. A private chat does not grant document access.",
@@ -287,6 +291,51 @@
       ],
       "route": "/workspace/threads",
       "visualComparison": "Compared the public three-column thread, retrieval mode, model and chatbot selector, upload and citation examples with local desktop and narrow browser captures. The full-screen workspace keeps its own header and iconography, Korean instructions, adaptive history drawer and a local page viewer."
+    },
+    {
+      "id": "workshop-chatbot",
+      "status": "partial",
+      "sources": [
+        "workshop-widgets/aip-chatbot",
+        "chatbot-studio/application-state",
+        "chatbot-studio/citations",
+        "workshop/concepts-variables"
+      ],
+      "behavior": "Embed a published chatbot in a Workshop module. Pin a release or choose the latest one, supply scalar inputs or application object sets, read the active row or checked rows, and optionally exchange text or typed outputs with app variables. Inspect model and tool events and source details.",
+      "implementation": [
+        "apps/foundry/src/features/workshop/builder/ChatbotSettings.tsx",
+        "apps/foundry/src/features/workshop/builder/InspectorPanel.tsx",
+        "apps/foundry/src/features/workshop/lib/chat-config.ts",
+        "apps/foundry/src/features/workshop/lib/chat-state.ts",
+        "apps/foundry/src/features/workshop/runtime/widgets/AipChatbotWidget.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/ChatbotSessions.tsx",
+        "apps/foundry/src/features/workshop/runtime/widgets/chat.css",
+        "apps/foundry/src/features/aip/studio/ChatPanel.tsx",
+        "apps/foundry/src/features/aip/studio/SelectionInputs.tsx",
+        "libs/foundry_lite/application/services/aip/studio_selections.py",
+        "libs/foundry_lite/application/services/aip/studio_session_service.py",
+        "libs/foundry_lite/application/services/aip/studio_journal.py",
+        "libs/foundry_lite/application/services/aip/thread_history.py",
+        "libs/foundry_lite/application/services/workshop_chat.py",
+        "libs/foundry_lite/application/services/workshop_chat_bindings.py",
+        "libs/foundry_lite/application/services/workshop_service.py",
+        "apps/api/foundry_lite_api/schemas_aip_studio.py",
+        "scripts/sdk_generator/aip_studio.py"
+      ],
+      "evidence": [
+        "tests/integration/test_workshop_chat.py",
+        "tests/unit/test_workshop_chat_bindings.py",
+        "tests/e2e-foundry/aip-workshop-flow.spec.ts",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "observed": "A local Qwen3-4B-Instruct-2507 browser run returned the selected order amount of 800.0, stated that no currency was specified and cited the correct status and order. Browser scenarios bind an active order to a pinned chatbot, change the active row, restore a conversation, export a transcript, aggregate multiple checked orders and send through a separate textbox variable. Service tests reject unauthorized or stale modules, unauthorized chatbots, malformed bindings and client-supplied object contents. The server fetches permitted properties again by primary key. A later publication does not replace a conversation's original chatbot release.",
+      "gaps": [
+        "The selected IDs are user inputs, not an access policy or proof of what was visible in the browser. Explicitly configured properties are re-read under the caller's identity. A maximum of twenty objects can be selected across inputs. Empty sets never mean every object.",
+        "Inputs and selections are snapshotted on start. A selection change opens a fresh conversation. Explicit session restore matches the module version, mode, widget, chatbot version, bound inputs and selected IDs. The index scans up to 100 recent sessions for the same user and chatbot. Sessions require a separate permission check before reopening or transcript download. Text and output variables live in the running app, with no implicit write to source data.",
+        "The widget supports saved previews and published modules. Legacy embedded prompts, scenario-specific Ontology overrides and voice capture are outside this slice. Trace details show observed tool and model events. They do not include private model deliberation. The local message interface, widget styling, supported variable types, callbacks and event routing differ from the hosted product."
+      ],
+      "route": "/workshop/:sourceRef",
+      "visualComparison": "Compared the official configuration, object-set binding and chat examples with the local Workshop inspector and the embedded order conversation. The local version uses a Korean widget palette, a single configuration pane and the shared Studio chat renderer."
     }
   ]
 }

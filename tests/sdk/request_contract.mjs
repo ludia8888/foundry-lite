@@ -966,6 +966,13 @@ await expectSdkCall("aip.studio.setAssist", () => client.aip.studio.setAssist("f
 await expectSdkCall("aip.studio.monitoring", () => client.aip.studio.monitoring("file/1", 7), { path: studioFile + "/monitoring?days=7" });
 await expectSdkCall("aip.studio.sessions", () => client.aip.studio.sessions("file/1"), { path: studioFile + "/sessions" });
 await expectSdkCall("aip.studio.start", () => client.aip.studio.start("file/1", studioStart, studioWrite), studioPost(studioFile + "/sessions", studioStart));
+const workshopStart = {
+  origin: "workshop", version: 2, inputs: { name: "Orders" },
+  selections: { current: ["O-1001", "O-1003"] },
+  workshop: { sourceRef: "desk", widgetId: "support", version: 1, isPreview: false },
+};
+await expectSdkCall("aip.studio.sessions", () => client.aip.studio.sessions("file/1", workshopStart.workshop), { path: studioFile + "/sessions?workshopRef=desk&widgetId=support&appVersion=1&isPreview=false" });
+await expectSdkCall("aip.studio.start", () => client.aip.studio.start("file/1", workshopStart, studioWrite), studioPost(studioFile + "/sessions", workshopStart));
 await expectSdkCall("aip.studio.session", () => client.aip.studio.session("s/1", 2), { path: studioSession + "?through=2" });
 await expectSdkCall("aip.studio.update", () => client.aip.studio.update("s/1", studioChange, studioWrite), studioPost(studioSession + "/events", studioChange));
 for (const method of ["save", "publish", "setAssist", "start", "update"]) {

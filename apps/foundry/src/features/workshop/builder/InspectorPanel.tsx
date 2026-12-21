@@ -66,6 +66,7 @@ import {
   setVariableType,
   setWidgetConfig,
 } from "../lib/app-edit";
+import { ChatbotSettings } from "./ChatbotSettings";
 import {
   actionsForObject,
   buildWidgetSuggestion,
@@ -160,6 +161,12 @@ export function InspectorPanel({
             onPatch={patch}
           />
         ))}
+        {widget.kind==="aipChatbot"&&(
+          <ChatbotSettings widget={widget} definition={definition} update={(chatbot,variable)=>{
+            const app=variable?{...definition,variables:[...definition.variables,variable]}:definition
+            onChange(setWidgetConfig(app,widget.id,{chatbot}))
+          }} />
+        )}
         {widget.kind === "barChart" ? (
           <ChartSettings definition={definition} widget={widget} patch={patch} />
         ) : null}

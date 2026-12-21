@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type {
   AipInputs,
+  AipSelections,
   AipModelChoice,
   AipParameter,
 } from "@foundry-lite/sdk";
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { Busy, IconButton, Issue } from "./common";
 import { Messages } from "./Messages";
+import { slots, groups, type SelectionState } from "./SelectionInputs";
 import {
   hasFirstMessage,
   useConversation,
@@ -29,9 +31,14 @@ export type PanelProps = ConversationProps & {
   isViewer?: boolean;
   model?: AipModelChoice;
   hint?: string;
+  controls?: (busy: boolean) => ReactNode;
+  welcomeText?: string;
   welcome?: ReactNode;
   onPending?: (busy: boolean) => void;
   boundInputs?: AipInputs;
+  boundSelections?: AipSelections;
+  onTextChange?: (value: string) => void;
+  externalMessage?: { value: string; sequence: number };
   onSession?: (id: string) => void;
 };
 
@@ -60,10 +67,25 @@ export function ChatPanel(props: PanelProps) {
   const [values, update] = useState<AipInputs>(() =>
     baseValues(fields, boundInputs),
   );
-  const [message, write] = useState("");
+  const slotsForFile = slots(file);
+  const hasVariables = !!(fields.length || slotsForFile.length);
+  const needsValues =
+    fields.some((p) => boundInputs?.[p.name] === undefined) ||
+    slotsForFile.some((s) => !props.boundSelections?.[s.name]);
+  const [ids, setIds] = useState<Record<string, string>>({});
+  const selections: SelectionState = {
+    bound: props.boundSelections,
+    text: ids,
+    set: (name, value) => setIds((old) => ({ ...old, [name]: value })),
+  };
+  const [message, setMessage] = useState("");
+  function write(text: string) {
+    setMessage(text);
+    props.onTextChange?.(text);
+  }
   const [draft, lock] = useState("");
   const [tab, select] = useState<"info" | "state" | null>(
-    fields.length ? "state" : null,
+    needsValues ? "state" : null,
   );
   const [step, inspect] = useState<number>();
   const bottom = useRef<HTMLDivElement>(null);
@@ -73,6 +95,7 @@ export function ChatPanel(props: PanelProps) {
     file.version,
     d,
     boundInputs,
+    props.boundSelections,
   ]);
   const changed = !!view && !!draft && snapshot !== draft;
   const status = view?.session.status ?? "open";
@@ -109,7 +132,7 @@ export function ChatPanel(props: PanelProps) {
     inspect(undefined);
     write("");
     lock("");
-    if (fields.length) select("state");
+    if (needsValues) select("state");
   }
   function field(name: string, value: AipInputs[string] | undefined) {
     const next = { ...values };
@@ -133,15 +156,34 @@ export function ChatPanel(props: PanelProps) {
             ? { operation: "initial" }
             : { operation: "message", message: sent },
         )
-      : await chat.start(parameters, initial ? undefined : sent);
+      : await chat.start(
+          parameters,
+          initial ? undefined : sent,
+          groups(slotsForFile, selections),
+        );
     if (ok === false && !initial) write(sent);
     if (ok) box.current?.focus();
   }
+  const lastExternal = useRef(props.externalMessage);
+  useEffect(() => {
+    const next = props.externalMessage;
+    // Only fresh changes from a separate control can initiate a send. Restoring a page
+    // or mirroring the text typed into this chat is not a Workshop event.
+    if (!next || lastExternal.current === next) return;
+    lastExternal.current = next;
+    const text = next.value.trim();
+    if (!text || !canSend || initial || missing || text.length > 8000) {
+      setMessage(text.slice(0, 8000));
+      return;
+    }
+    void send(text);
+  }, [props.externalMessage, canSend, initial, missing, send]);
   const viewer = isViewer || !file.canReviewSource;
   const showPanel = tab === "state" || (!viewer && tab === "info");
   const state = view?.events[0]?.data.inputs ?? parameters;
   function clearInputs() {
     update(baseValues(fields, boundInputs));
+    setIds({});
   }
   return (
     <div
@@ -150,6 +192,7 @@ export function ChatPanel(props: PanelProps) {
     >
       <div className="bot-surface">
         <div className="aip-row bot-top">
+          {props.controls?.(busy)}
           <IconButton
             icon={RotateCcw}
             label="New conversation"
@@ -175,7 +218,7 @@ export function ChatPanel(props: PanelProps) {
               }}
             />
           )}
-          {(!viewer || fields.length > 0) && (
+          {(!viewer || hasVariables) && (
             <IconButton
               icon={Variable}
               label="Application variables"
@@ -199,7 +242,7 @@ export function ChatPanel(props: PanelProps) {
             <div className="bot-hello">
               <Bot size={35} strokeWidth={1.5} />
               <h2>{file.name}</h2>
-              <p>{d.welcomeMessage || file.description}</p>
+              <p>{props.welcomeText || d.welcomeMessage || file.description}</p>
             </div>
           )}
           {visible && (
@@ -340,6 +383,7 @@ export function ChatPanel(props: PanelProps) {
           set={field}
           isLocked={!!view || busy}
           bound={boundInputs ?? {}}
+          selections={selections}
           reset={clearInputs}
         />
       )}

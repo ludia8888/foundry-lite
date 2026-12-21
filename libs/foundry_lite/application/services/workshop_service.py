@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from foundry_lite.application.ports import TransactionContext
-from foundry_lite.application.ports.resource_catalog_repository import ResourceRow
+from foundry_lite.application.ports import ResourceRow, TransactionContext
 from foundry_lite.application.ports.workshop_repository import WorkshopVersion
 from foundry_lite.application.primitives import _now
 from foundry_lite.application.services.base import CoreService
@@ -12,6 +11,7 @@ from foundry_lite.application.services.resource_catalog_payloads import resource
 from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
 from foundry_lite.application.services.runtime_service import RuntimeService
 from foundry_lite.application.services.workshop_access import lock_editor, may_edit, resource, update_catalog
+from foundry_lite.application.services.workshop_chat import validate_layout
 from foundry_lite.application.services.workshop_definitions import (
     TYPE,
     Payload,
@@ -37,7 +37,7 @@ from foundry_lite.domain.errors import ConflictDetected, NotFound
 
 
 class WorkshopService(CoreService):
-    required_dependencies = ("engine", "workshop_repository")
+    required_dependencies = ("engine", "workshop_repository", "aip_studio_repository")
     required_collaborators = ("resource_catalog_service", "runtime_service")
     resource_catalog_service: ResourceCatalogService
     runtime_service: RuntimeService
@@ -167,6 +167,7 @@ class WorkshopService(CoreService):
         if isinstance(command, VersionTask):
             previous = module.version(self.workshop_repository, conn, command.version)
             if command.action == "publish":
+                self._check_chatbots(conn, ctx, previous)
                 return previous
             if command.action == "describe":
                 self._describe(conn, previous, command.description.strip())
@@ -175,6 +176,7 @@ class WorkshopService(CoreService):
             version = append_version(state, ctx.actor_user_id, now, previous["definition"], note, previous)
         else:
             version = append_version(state, ctx.actor_user_id, now, command.definition, command.description, None)
+        self._check_chatbots(conn, ctx, version)
         self.workshop_repository.insert_version(transaction=conn, record=version)
         state["head_version"] = version["version"]
         if state["auto_publish_enabled"] or isinstance(command, SaveLayout) and command.should_publish:
@@ -225,3 +227,6 @@ class WorkshopService(CoreService):
         )
         if recorded is None:
             raise ConflictDetected("Workshop change receipt unavailable, retry the same request")
+
+    def _check_chatbots(self, conn: TransactionContext, ctx: RequestContext, version: WorkshopVersion) -> None:
+        validate_layout(conn, ctx, self.resource_catalog_service, self.aip_studio_repository, version["definition"])

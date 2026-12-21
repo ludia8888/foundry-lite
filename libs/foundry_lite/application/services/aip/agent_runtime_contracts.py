@@ -102,6 +102,7 @@ class AgentRuntimeRequest:
     prior_messages: tuple[ModelMessage, ...] = ()
     read_broker: ToolBroker | None = None
     has_custom_output: bool = False
+    should_minimize_source_metadata: bool = False
 
 
 @dataclass(frozen=True)
@@ -237,6 +238,7 @@ def compile_request(
         user_message=request.user_message,
         state_json=dict(request.state_json),
         retrieved_context=context_items,
+        should_minimize_source_metadata=request.should_minimize_source_metadata,
         prior_messages=request.prior_messages,
         tool_definitions=tool_definitions(request.tool_manifest),
         allowed_security_partitions=request.allowed_security_partitions,

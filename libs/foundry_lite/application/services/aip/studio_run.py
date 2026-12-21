@@ -177,6 +177,7 @@ def _request(
         output_schema=schema,
         has_custom_output=schema is not None,
         allow_dynamic_retrieval=False,
+        should_minimize_source_metadata=True,
         pinned_context_items=items,
         max_context_items=24,
         max_context_tokens=min(12000, turn.model.context_limit - limit),

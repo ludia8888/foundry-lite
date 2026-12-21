@@ -68,6 +68,8 @@ class StartConversation(BaseModel):
     preview_definition: JsonObject | None = Field(default=None, alias="previewDefinition")
     is_initial_deferred: bool = Field(default=False, alias="deferInitial")
     thread: JsonObject | None = None
+    workshop: JsonObject | None = None
+    selections: JsonObject | None = None
     origin: Literal["preview", "manager", "workshop", "assist", "evals", "threads"]
 
 

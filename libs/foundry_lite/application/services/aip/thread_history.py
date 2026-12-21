@@ -13,6 +13,7 @@ from foundry_lite.application.services.aip.studio_context import ContextReader
 from foundry_lite.application.services.aip.studio_events import scope_hash, summary, unseal
 from foundry_lite.application.services.aip.studio_validation import Payload, json_record
 from foundry_lite.application.services.aip.thread_settings import require_active, retention
+from foundry_lite.application.services.workshop_chat import WorkshopChatAccess
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import ConflictDetected, NotFound, PermissionDenied, ValidationFailed
 
@@ -24,6 +25,8 @@ class HistoryReader(Protocol):
     def store(self) -> PromptArtifactStore: ...
     @property
     def reader(self) -> ContextReader: ...
+    @property
+    def workshop(self) -> WorkshopChatAccess: ...
     def read_session_binding(
         self, conn: TransactionContext, ctx: RequestContext, session_id: str
     ) -> tuple[StudioSession, Binding]: ...
@@ -33,7 +36,7 @@ def require_current(
     journal: HistoryReader, conn: TransactionContext, ctx: RequestContext, row: StudioSession, pin: Binding
 ) -> None:
     """Recheck expiry and any document binding even for historical, retry and completion requests."""
-    if row["origin"] not in {"threads", "preview"} and not pin.snapshot["definition"].get("pdfContext"):
+    if row["origin"] not in {"threads", "preview", "workshop"} and not pin.snapshot["definition"].get("pdfContext"):
         return
     events = journal.repository.list_events(transaction=conn, tenant_id=ctx.tenant_id, session_id=row["id"], through=1)
     if len(events) != 1 or events[0]["event_type"] != "sessionCreated":
@@ -41,6 +44,8 @@ def require_current(
     first = unseal(journal.store, ctx, events[0])
     if row["origin"] == "threads":
         require_active(row["updated_at"], json_record(first.get("thread"), "thread"))
+    if row["origin"] == "workshop":
+        journal.workshop.recheck(conn, ctx, first, pin)
     journal.reader.pdfs.authorize(conn, ctx, first)
 
 

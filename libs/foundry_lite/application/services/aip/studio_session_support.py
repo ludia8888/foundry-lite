@@ -11,6 +11,7 @@ from foundry_lite.application.services.object_store.links import ObjectLinksServ
 from foundry_lite.application.services.object_store.query import ObjectQueryService
 from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
 from foundry_lite.application.services.runtime_service import RuntimeService
+from foundry_lite.application.services.workshop_chat import WorkshopChatAccess as WorkshopChatAccess
 
 
 class SessionCollaborators:

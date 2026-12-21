@@ -32,8 +32,8 @@ class AipStudio:
     def change_document(self, command: Draft | Publication, *, idempotency_key: str, ctx: RequestContext) -> Payload:
         return self._studio.change_document(ctx, command, idempotency_key=idempotency_key)
 
-    def list_sessions(self, ref: str, *, ctx: RequestContext) -> Payload:
-        return self._sessions.list_sessions(ctx, ref)
+    def list_sessions(self, ref: str, *, ctx: RequestContext, workshop: Payload | None = None) -> Payload:
+        return self._sessions.list_sessions(ctx, ref, workshop=workshop)
 
     def get_session(self, session_id: str, *, ctx: RequestContext, through: int | None = None) -> Payload:
         return self._sessions.get_session(ctx, session_id, through=through)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from foundry_lite.application.services.aip import studio_selections
 from foundry_lite.application.services.aip.model_catalog import ModelChoice
 from foundry_lite.application.services.aip.studio_validation import (
     REFERENCE,
@@ -115,10 +116,10 @@ def _check_variables(definition: Values, declared: set[str], problems: list[str]
         key = name(var.get("name"), "variable")
         if key in declared:
             raise ValidationFailed("Input and pre-computed variable names must be unique")
-        kind = choice(var.get("kind"), {"object", "objectSet", "count", "sum", "links"}, "variable kind")
+        kind = choice(var.get("kind"), {"object", "objectSet", "selection", "count", "sum", "links"}, "variable kind")
         number(var.get("limit", 5), "limit", 1, 20)
         property_list(var)
-        if kind in {"object", "objectSet"}:
+        if kind in {"object", "objectSet", "selection"}:
             _object_input(var, declared, key, problems)
         elif var.get("source") not in tuple(sets):
             problems.append(f"Choose a previous object variable for {key}.")
@@ -126,7 +127,7 @@ def _check_variables(definition: Values, declared: set[str], problems: list[str]
             name(var.get("property"), "property")
         if kind == "links":
             name(var.get("linkType"), "link type")
-        if kind in {"object", "objectSet", "links"}:
+        if kind in {"object", "objectSet", "links", "selection"}:
             sets.add(key)
         declared.add(key)
 
@@ -134,6 +135,8 @@ def _check_variables(definition: Values, declared: set[str], problems: list[str]
 def _object_input(var: Values, declared: set[str], key: str, problems: list[str]) -> None:
     """Check scalar bindings before a variable is added to its own scope."""
     name(var.get("objectType"), "object type")
+    if var["kind"] == "selection" and var.keys() - {"name", "kind", "objectType", "properties", "limit"}:
+        raise ValidationFailed("Object selection variables only accept an application selection")
     if var["kind"] == "object" or var.get("property"):
         if var.get("input") not in tuple(declared):
             problems.append(f"Choose a valid input for {key}.")
@@ -159,17 +162,27 @@ def _check_tools(definition: Values) -> None:
 
 def public_definition(definition: Values) -> Payload:
     """Project the form and conversation settings without revealing the system prompt."""
-    return {
-        key: definition[key]
-        for key in (
-            "inputs",
-            "welcomeMessage",
-            "suggestions",
-            "placeholder",
-            "completion",
-            "outputFields",
-            "outputType",
-            "citations",
-        )
-        if key in definition
-    } | {"hasInitialMessage": bool(definition.get("initialMessage"))}
+    return (
+        {
+            key: definition[key]
+            for key in (
+                "inputs",
+                "welcomeMessage",
+                "suggestions",
+                "placeholder",
+                "completion",
+                "outputFields",
+                "outputType",
+                "citations",
+            )
+            if key in definition
+        }
+        | {"hasInitialMessage": bool(definition.get("initialMessage"))}
+        | selection_interface(definition)
+    )
+
+
+def selection_interface(definition: Values) -> Payload:
+    """Share the minimum inputs required by an embedding application."""
+    slots = studio_selections.declared(definition)
+    return {"selectionInputs": slots} if slots else {}

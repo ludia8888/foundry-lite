@@ -24,6 +24,7 @@ from foundry_lite.application.services.aip.studio_events import (
 )
 from foundry_lite.application.services.aip.studio_validation import Payload, json_record, number, records
 from foundry_lite.application.services.resource_catalog_service import ResourceCatalogService
+from foundry_lite.application.services.workshop_chat import Launch, WorkshopChatAccess, widget_history_entry
 from foundry_lite.domain.context import RequestContext
 from foundry_lite.domain.errors import ConflictDetected, NotFound, PermissionDenied, ValidationFailed
 
@@ -36,6 +37,7 @@ class Journal:
     catalog: ResourceCatalogService
     store: PromptArtifactStore
     reader: ContextReader
+    workshop: WorkshopChatAccess
 
     def resource(self, conn: TransactionContext, ctx: RequestContext, ref: str) -> access.ResourceRow:
         if ref.startswith("_"):
@@ -100,6 +102,25 @@ class Journal:
             self.reader.verify_session_sources(ctx, {"sources": fresh})
             history.append(event_view(event, data))
         return history
+
+    def workshop_history(
+        self, conn: TransactionContext, ctx: RequestContext, rows: list[StudioSession], workshop: Payload
+    ) -> list[Payload]:
+        """Only replay authorized headers for this actor and saved instance of the widget."""
+        launch = Launch.read(workshop)
+        result: list[Payload] = []
+        current = scope_hash(ctx)
+        for item in rows:
+            if item["origin"] != "workshop" or item["access_hash"] != current:
+                continue
+            try:
+                row, pin = self.read_session_binding(conn, ctx, item["id"])
+                first = json_record(self.playback(conn, ctx, row, through=1)[0]["data"], "session header")
+                if Launch.read(first.get("workshop")) == launch:
+                    result.append({**summary(row), "appState": widget_history_entry(first, pin)})
+            except (ConflictDetected, NotFound, PermissionDenied, ValidationFailed):
+                continue
+        return result
 
     def record_event(
         self, conn: TransactionContext, row: StudioSession, step: Step, writes: EncryptedWrites, now: str

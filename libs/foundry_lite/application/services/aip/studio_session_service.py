@@ -28,7 +28,7 @@ from foundry_lite.application.services.aip.studio_run import (
     PendingTurn,
     run_turn,
 )
-from foundry_lite.application.services.aip.studio_session_support import SessionCollaborators
+from foundry_lite.application.services.aip.studio_session_support import SessionCollaborators, WorkshopChatAccess
 from foundry_lite.application.services.aip.studio_validation import Payload
 from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.resource_catalog_commands import execute_once
@@ -49,6 +49,7 @@ class StudioSessionService(SessionCollaborators, CoreService):
         "policy",
         "citation_source_verifier",
         "embedding_model_adapter",
+        "workshop_repository",
     )
     required_collaborators = (
         "resource_catalog_service",
@@ -73,9 +74,12 @@ class StudioSessionService(SessionCollaborators, CoreService):
                 self.engine, self.aip_studio_repository, self.policy, self.embedding_model_adapter
             ),
         )
-        return Journal(self.aip_studio_repository, self.resource_catalog_service, self.prompt_artifact_store, reader)
+        workshop = WorkshopChatAccess(self.resource_catalog_service, self.workshop_repository)
+        return Journal(
+            self.aip_studio_repository, self.resource_catalog_service, self.prompt_artifact_store, reader, workshop
+        )
 
-    def list_sessions(self, ctx: RequestContext, ref: str) -> Payload:
+    def list_sessions(self, ctx: RequestContext, ref: str, *, workshop: Payload | None = None) -> Payload:
         """Return the current user's sessions whose authorization scope still matches."""
         require_workspace_user(ctx)
         with self.engine.begin() as conn:
@@ -83,12 +87,14 @@ class StudioSessionService(SessionCollaborators, CoreService):
             rows = self.aip_studio_repository.list_sessions(
                 transaction=conn, tenant_id=ctx.tenant_id, actor_user_id=ctx.actor_user_id, resource_id=resource["id"]
             )
+            if workshop is not None:
+                return {"sessions": self._journal().workshop_history(conn, ctx, rows, workshop)}
             current = scope_hash(ctx)
             return {
                 "sessions": [
                     summary(row)
                     for row in rows
-                    if row["origin"] != "threads"
+                    if row["origin"] not in {"threads", "workshop"}
                     and row["access_hash"] == current
                     and access.channel_available(resource, row["origin"])
                 ]
@@ -188,9 +194,14 @@ class StudioSessionService(SessionCollaborators, CoreService):
         self, conn: TransactionContext, ctx: RequestContext, intent: plan.Intent, cmd: StartSession, now: str
     ) -> tuple[StudioSession, access.Binding]:
         """Read the selected revision and persist the initial authorized context."""
-        pin = self._journal().open_binding(conn, ctx, cmd, intent.models)
+        journal = self._journal()
+        pin = journal.open_binding(conn, ctx, cmd, intent.models)
         access.require_channel(pin, cmd.origin, is_starting=True)
-        row, state, initial, pin = plan.start(ctx, self._journal().reader, intent, pin, cmd, now)
+        if cmd.workshop is not None:
+            identity = journal.workshop.authorize(conn, ctx, cmd.workshop, pin, is_starting=True)
+        row, state, initial, pin = plan.start(ctx, journal.reader, intent, pin, cmd, now)
+        if cmd.workshop is not None:
+            state.update(workshop=cmd.workshop, workshopIdentity=identity)
         self._append(conn, ctx, row, Step("sessionCreated", "open", None, state, {}), intent.writes)
         if initial:
             self._begin_turn(conn, ctx, intent, row, pin, [{"type": "sessionCreated", "data": state}], initial)

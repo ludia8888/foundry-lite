@@ -36,6 +36,8 @@ export type RuntimeState = SelectionState & {
   openOverlayId: string | null;
   /** 선언된 앱 변수의 현재 값 (변수 id → 값). 위젯 간 명시적 배선. */
   variables: Record<string, unknown>;
+  /** New input from a separate user control, independent of chat output and initial values. */
+  variableInput?:Record<string,{value:string;sequence:number}>;
 };
 
 export type RuntimeAction =
@@ -55,7 +57,7 @@ export type RuntimeAction =
   | SelectionAction
   | { type: "openOverlay"; overlayId: string }
   | { type: "closeOverlay" }
-  | { type: "setVariable"; id: string; value: unknown }
+  | { type: "setVariable"; id: string; value: unknown; source?:"control" }
   | { type: "bumpData" };
 
 export type RuntimeDispatch = Dispatch<RuntimeAction>;
@@ -174,6 +176,8 @@ export function runtimeReducer(
       return {
         ...state,
         variables: { ...state.variables, [action.id]: action.value },
+        ...(action.source==="control"&&action.value!==state.variables[action.id]?
+          {variableInput:{...state.variableInput,[action.id]:{value:typeof action.value==="string"?action.value:"",sequence:(state.variableInput?.[action.id]?.sequence??0)+1}}}:{}),
       };
     case "bumpData":
       return {

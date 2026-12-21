@@ -40,11 +40,16 @@ export function findProblems(current: DocumentState) {
     if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(field.name))
       errors.push("영문자로 시작하는 이름이 필요합니다. " + field.name);
     if ("kind" in field) {
-      if (field.kind === "object" || field.kind === "objectSet") {
+      if (
+        field.kind === "object" ||
+        field.kind === "objectSet" ||
+        field.kind === "selection"
+      ) {
         if (!field.objectType)
           errors.push(field.name + "에 객체 유형이 필요합니다.");
         if (
-          (field.kind === "object" || field.property) &&
+          (field.kind === "object" ||
+            (field.kind === "objectSet" && field.property)) &&
           (!field.input || !known.has(field.input))
         )
           errors.push(field.name + "의 입력을 선택하세요.");
@@ -185,7 +190,9 @@ export function useDraft(file: EditableFile, refresh: () => Promise<void>) {
       name: current.name.trim(),
       definition: {
         ...current.definition,
-        suggestions: current.definition.suggestions?.map((s) => s.trim()).filter(Boolean),
+        suggestions: current.definition.suggestions
+          ?.map((s) => s.trim())
+          .filter(Boolean),
         initialMessage: current.definition.initialMessage?.trim() || undefined,
       },
       note,

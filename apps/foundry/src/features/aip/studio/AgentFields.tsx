@@ -21,7 +21,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import type { Editor } from "./use-draft";
 import { IconButton, Issue } from "./common";
 import { VariableFields, ToolFields } from "./VariableFields";
@@ -339,7 +339,7 @@ function FieldEditor({
         role="dialog"
         aria-label={labels[slot] + " settings"}
         className="aip-flyout aip-form"
-        style={{ top }}
+        style={{ "--anchor": top + "px" } as CSSProperties}
         onKeyDown={(e) => {
           if (e.key === "Escape") close();
         }}

@@ -259,3 +259,51 @@ test("preview unsaved chatbot settings, inspect real steps, measure sessions and
     page.getByRole("heading", { name: "Agent Manager" }),
   ).toBeVisible();
 });
+
+test("preview external object IDs as a Chatbot Studio application set", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const name = unique("Order selection");
+  await newFile(page, name, studio);
+  await textbox(page, "System prompt").fill("Verify {{orders}}");
+  await setting(page, "Application state").click();
+  await button(page, "Add variable").click();
+  const form = page.getByRole("dialog");
+  await textbox(page, "Field name").fill("orders");
+  await form.getByLabel("Operation").selectOption("selection");
+  await form.getByLabel("Object type").selectOption("Order");
+  await form.getByText("Properties", { exact: false }).first().click();
+  await form.getByRole("checkbox", { name: /amount/ }).check();
+  await expect(button(page, "Apply")).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 940, height: 500 });
+  await expect(button(page, "Apply")).toBeInViewport({ ratio: 1 });
+  await button(page, "Apply").click();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const preview = page.getByLabel("Agent preview");
+  const ids = textbox(page, "orders object IDs");
+  if (!(await ids.isVisible()))
+    await button(page, "Application variables").click();
+  await ids.fill("O-1001\nO-1002");
+  await button(page, "Close details").click();
+  const start = page.waitForResponse(
+    (res) =>
+      res.url().endsWith("/sessions") && res.request().method() === "POST",
+  );
+  await expect(textbox(page, "Message")).toBeEnabled();
+  await textbox(page, "Message").fill("Check both orders");
+  await button(page, "Send message").click();
+  const response = await start;
+  expect(response.ok(), await response.text()).toBeTruthy();
+  expect(response.request().postDataJSON().selections).toEqual({
+    orders: ["O-1001", "O-1002"],
+  });
+  const result = await response.json();
+  expect(result.events[0].data.sources).toHaveLength(2);
+  await expect(
+    preview.getByText("echo: Check both orders", { exact: true }),
+  ).toBeVisible();
+  await button(page, "Application variables").click();
+  await expect(ids).toBeDisabled();
+  await expect(ids).toHaveValue("O-1001\nO-1002");
+});

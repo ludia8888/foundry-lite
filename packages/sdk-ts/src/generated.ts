@@ -798,7 +798,7 @@ export type AipParameter = {
   name: string; type: AipScalar; description?: string; required?: boolean;
 };
 export type AipVariable = {
-  name: string; kind: "object" | "objectSet" | "count" | "sum" | "links";
+  name: string; kind: "object" | "objectSet" | "selection" | "count" | "sum" | "links";
   input?: string; objectType?: string; source?: string; linkType?: string;
   property?: string; properties?: string[]; limit?: number;
 };
@@ -807,6 +807,7 @@ export type AipAgentTool = {
   description?: string; actionType?: string; properties?: string[];
 };
 export type AipAgentInterface = {
+  selectionInputs?: AipSelectionInput[];
   inputs?: AipParameter[]; completion?: "open" | "output"; outputType?: AipScalar | "struct";
   outputFields?: AipParameter[]; citations?: boolean; welcomeMessage?: string;
   suggestions?: string[]; placeholder?: string;
@@ -880,12 +881,17 @@ export type AipSessionInfo = {
   id: string; ref: string; status: AipSessionStatus; origin: AipSessionOrigin; creator: string;
   createdAt: string; updatedAt: string; version: number | null; sourceRevision: number;
   revision: number; activeRunId: string | null;
+  appState?: { inputs: AipInputs; selections: AipSelections };
 };
+export type AipSelectionInput = { name:string; objectType:string; limit:number };
+export type AipSelections = Record<string,string[]>;
+export type AipWorkshopSession = { sourceRef:string; widgetId:string; version:number; isPreview:boolean };
 export type AipInputs = Record<string, string | number | boolean>;
 export type AipStartSession = {
   version: number; inputs?: AipInputs; origin: AipSessionOrigin;
   deferInitial?: boolean; previewDefinition?: AipAgentDefinition;
   screenId?: string; modelAlias?: string; thread?: AipThreadOptions;
+  workshop?: AipWorkshopSession; selections?: AipSelections;
 };
 export type AipRating = "positive" | "negative" | "clear";
 export type AipSessionOperation =
@@ -921,6 +927,7 @@ export type AipSessionEvent = {
     | "sessionCancelled" | "reviewRequested";
   summary: { status: AipSessionStatus } & Record<string, unknown>;
   data: {
+    workshop?: AipWorkshopSession;
     thread?: AipThreadOptions; pdfDocuments?: AipThreadPdf[]; pdfMode?: "full" | "relevant";
     inputs?: AipInputs; variables?: Record<string, unknown>; isPreviewOfChanges?: boolean; message?: string;
     reviewId?: string; proposalId?: string; actionType?: string; applied?: false;
@@ -5532,7 +5539,7 @@ export type FoundryLiteGeneratedClient = {
       publish(ref: string, payload: AipPublication, options: AipWriteOptions): Promise<AipStudioReceipt>;
       setAssist(ref: string, payload: AipAssistSettings, options: AipWriteOptions): Promise<AipAssistReceipt>;
       monitoring(ref: string, days?: number): Promise<AipStudioMonitoring>;
-      sessions(ref: string): Promise<{ sessions: AipSessionInfo[] }>;
+      sessions(ref: string, workshop?: AipWorkshopSession): Promise<{ sessions: AipSessionInfo[] }>;
       start(ref: string, payload: AipStartSession, options: AipWriteOptions): Promise<AipSessionView>;
       session(id: string, through?: number): Promise<AipSessionView>;
       update(id: string, payload: AipSessionChange, options: AipWriteOptions): Promise<AipSessionView>;
@@ -9358,8 +9365,13 @@ export function createFoundryLiteClient(clientOptions: FoundryLiteClientOptions)
           "/api/aip/studio/files/" + encodeURIComponent(ref) + "/assist", studioCommand(payload, options)),
         monitoring: (ref, days = 30) => request<AipStudioMonitoring>(
           "/api/aip/studio/files/" + encodeURIComponent(ref) + "/monitoring?days=" + encodeURIComponent(days)),
-        sessions: (ref) => request<{ sessions: AipSessionInfo[] }>(
-          "/api/aip/studio/files/" + encodeURIComponent(ref) + "/sessions"),
+        sessions: (ref, workshop) => request<{ sessions: AipSessionInfo[] }>(
+          "/api/aip/studio/files/" + encodeURIComponent(ref) + "/sessions" + (workshop
+            ? "?workshopRef=" + encodeURIComponent(workshop.sourceRef)
+              + "&widgetId=" + encodeURIComponent(workshop.widgetId)
+              + "&appVersion=" + encodeURIComponent(workshop.version)
+              + "&isPreview=" + encodeURIComponent(workshop.isPreview)
+            : "")),
         start: (ref, payload, options) => request<AipSessionView>(
           "/api/aip/studio/files/" + encodeURIComponent(ref) + "/sessions", studioCommand(payload, options)),
         session: (id, through) => request<AipSessionView>(

@@ -16,7 +16,7 @@ from foundry_lite.application.ports.context_provider import (
     ContextRetrievalRequest,
     RetrievedContextItem,
 )
-from foundry_lite.application.services.aip import studio_help, thread_documents, thread_retrieval
+from foundry_lite.application.services.aip import studio_help, studio_selections, thread_documents, thread_retrieval
 from foundry_lite.application.services.aip.retrieval_orchestrator import RetrievalContentSearch, RetrievalOrchestrator
 from foundry_lite.application.services.aip.studio_agent_definition import property_list, variables
 from foundry_lite.application.services.aip.studio_validation import (
@@ -101,11 +101,23 @@ class ContextReader:
     verifier: CitationSourceVerifier
     pdfs: thread_documents.ThreadDocuments
 
-    def build(self, ctx: RequestContext, definition: Values, inputs: Values) -> SessionContext:
+    def build(
+        self, ctx: RequestContext, definition: Values, inputs: Values, selections: Payload | None = None
+    ) -> SessionContext:
         """Bind declared inputs and execute the ordered pre-run calculations once."""
         state = SessionContext(bind(parameters(definition), inputs))
+        groups = studio_selections.bind_selections(definition, selections)
         for variable in variables(definition):
-            self._compute(ctx, state, variable)
+            if variable["kind"] == "selection":
+                key = str(variable["name"])
+                fields = property_list(variable)
+                rows = [
+                    self.read_context_object(ctx, str(variable["objectType"]), identifier, fields)
+                    for identifier in groups[key]
+                ]
+                state.add(key, rows, f"{ctx.tenant_id}:internal")
+            else:
+                self._compute(ctx, state, variable)
         bounded(state.payload(), 48000)
         return state
 

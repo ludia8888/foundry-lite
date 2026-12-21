@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { CodeView, IconButton, timeLabel } from "./common";
 import { Source } from "./Messages";
+import { SelectionInputs, slots, type SelectionState } from "./SelectionInputs";
 
 type Props = {
   step?: number;
@@ -28,6 +29,7 @@ type Props = {
   onClose: () => void;
   values: AipInputs;
   bound: AipInputs;
+  selections: SelectionState;
   isLocked: boolean;
   set: (name: string, value: AipInputs[string] | undefined) => void;
   reset: () => void;
@@ -60,7 +62,7 @@ export function ChatPanelInspector(props: Props) {
                 ? "대화 시작 시점의 값입니다. 새 대화에서 바꿀 수 있습니다."
                 : "이 대화에서만 쓸 값을 입력하세요."}
             </p>
-            {!file.definition.inputs?.length && (
+            {!file.definition.inputs?.length && !slots(file).length && (
               <p>정의한 입력값이 없습니다.</p>
             )}
             {file.definition.inputs?.map((p) => {
@@ -118,6 +120,12 @@ export function ChatPanelInspector(props: Props) {
                 </label>
               );
             })}
+            <SelectionInputs
+              file={file}
+              view={view}
+              state={props.selections}
+              locked={isLocked}
+            />
             {!isLocked && (
               <button className="aip-btn primary" onClick={onClose}>
                 Done

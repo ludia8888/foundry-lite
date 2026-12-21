@@ -151,7 +151,7 @@ def read_binding(
 
 def channel_available(row: ResourceRow, origin: str) -> bool:
     """Check published chatbot visibility against the live resource for every Assist request."""
-    if origin == "threads":
+    if origin in {"threads", "workshop"}:
         return row["resource_type"] == PUBLISHED and row["metadata"].get("studioKind") == "chatbot"
     if origin != "assist":
         return True

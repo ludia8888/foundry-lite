@@ -20,6 +20,7 @@ export type ConversationProps = {
   screenId?: string;
   modelAlias?: string;
   thread?: AipStartSession["thread"];
+  workshop?: AipStartSession["workshop"];
   unavailable?: boolean;
   onSave?: () => Promise<boolean>;
   onHide?: () => void;
@@ -171,7 +172,11 @@ export function useConversation(props: ConversationProps) {
       }
     }
   }
-  async function start(inputs: AipInputs, message?: string) {
+  async function start(
+    inputs: AipInputs,
+    message?: string,
+    selections?: AipStartSession["selections"],
+  ) {
     if (locked.current || props.unavailable || props.dirty) return false;
     const rev = ++epoch.current;
     const request: AipStartSession = {
@@ -182,6 +187,8 @@ export function useConversation(props: ConversationProps) {
       screenId: props.screenId,
       modelAlias: props.modelAlias,
       thread: props.thread,
+      workshop: props.workshop,
+      selections,
       previewDefinition:
         origin === "preview" ? props.previewDefinition : undefined,
     };
