@@ -168,7 +168,7 @@ def test_help_is_grounded_in_workspace_guides_without_browsing_user_data(
     assert response["events"][-1]["type"] == "assistantMessage"
     sources = response["events"][-1]["data"]["sources"]
     assert 1 <= len(sources) <= 2
-    assert not any(s["guide"]["screenId"]=="projects" for s in sources)
+    assert not any(s["guide"]["screenId"] == "projects" for s in sources)
     assert all(s["method"] == "workspace_guide" for s in sources)
     assert sources[0]["guide"]["officialUrl"] == "https://www.palantir.com/docs/foundry/" + expected + "/"
     assert sources[0]["guide"]["title"] in sources[0]["excerpt"]
