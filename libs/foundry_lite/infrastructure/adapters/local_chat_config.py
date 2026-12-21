@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from foundry_lite.application.ports.model_registry_repository import ModelCatalogSeed
 
 LOCAL_CHAT = "local-chat"
+# The registry requires a reference. This route never resolves or sends credentials.
+LOOPBACK_WITHOUT_CREDENTIALS = "local-no-auth"
 _ENV = "FOUNDRY_LITE_LOCAL_CHAT_MODELS"
 
 
@@ -28,7 +30,7 @@ class ChatEndpoint:
             provider_type=LOCAL_CHAT,
             profile_name=LOCAL_CHAT,
             region="loopback",
-            secret_ref="local-no-auth",
+            secret_ref=LOOPBACK_WITHOUT_CREDENTIALS,
             retention_policy="operator_managed",
             training_policy="operator_managed",
             model_id=f"local-chat:{self.alias}:{self.revision}",

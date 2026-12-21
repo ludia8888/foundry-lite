@@ -49,7 +49,7 @@ def _request() -> ModelRequest:
     endpoint = local_endpoints({_VAR: json.dumps([_CONFIG])}, is_protected=False)[0]
     seed = endpoint.seed()
     route = ModelInvocationRoute(
-        "tenant-demo", "local-chat", "local-chat", "Test-Chat", seed.model_id, "rev-1", "local-no-auth", {}, 8192, 1024
+        "tenant-demo", "local-chat", "local-chat", "Test-Chat", seed.model_id, "rev-1", seed.secret_ref, {}, 8192, 1024
     )
     return ModelRequest("local-text", (ModelMessage("user", "Tell me"),), resolved_route=route)
 
@@ -148,6 +148,10 @@ def test_unregistered_route_or_drift_cannot_fall_back_to_test_adapter() -> None:
     assert request.resolved_route
     with pytest.raises(AdapterError, match="Invalid"):
         adapter.complete(replace(request, resolved_route=replace(request.resolved_route, model_revision="rev-2")))
+    with pytest.raises(AdapterError, match="Invalid"):
+        adapter.complete(
+            replace(request, resolved_route=replace(request.resolved_route, secret_ref="managed-provider"))
+        )
     with pytest.raises(AdapterError):
         adapter.complete(replace(request, resolved_route=None))
 

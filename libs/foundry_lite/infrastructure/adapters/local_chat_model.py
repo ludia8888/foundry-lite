@@ -16,7 +16,11 @@ from foundry_lite.application.ports.adapter_failure import (
 from foundry_lite.application.ports.language_model import LanguageModelAdapter, ModelEvent, ModelRequest, ModelResponse
 from foundry_lite.application.ports.model_registry_repository import ModelCatalogSeed
 from foundry_lite.infrastructure.adapters.chat_completion_codec import chat_request, chat_response, chat_validation
-from foundry_lite.infrastructure.adapters.local_chat_config import LOCAL_CHAT, ChatEndpoint
+from foundry_lite.infrastructure.adapters.local_chat_config import (
+    LOCAL_CHAT,
+    LOOPBACK_WITHOUT_CREDENTIALS,
+    ChatEndpoint,
+)
 
 _LIMIT = 2_097_152
 _MODES = (
@@ -59,6 +63,7 @@ class LocalChatModels:
         if (
             route.provider_profile != LOCAL_CHAT
             or route.provider_type != LOCAL_CHAT
+            or route.secret_ref != LOOPBACK_WITHOUT_CREDENTIALS
             or endpoint is None
             or endpoint.model != route.provider_model_id
             or endpoint.revision != route.model_revision
