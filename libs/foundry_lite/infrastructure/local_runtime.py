@@ -128,6 +128,8 @@ from foundry_lite.infrastructure.adapters.asr_processor import _faster_whisper_a
 from foundry_lite.infrastructure.adapters.fake_citation_source_verifier import FakeCitationSourceVerifier
 from foundry_lite.infrastructure.adapters.fake_context_provider import FakeContextProvider
 from foundry_lite.infrastructure.adapters.fake_tool_executor import FakeToolExecutor
+from foundry_lite.infrastructure.adapters.local_chat_config import local_endpoints
+from foundry_lite.infrastructure.adapters.local_chat_model import LocalChatModels
 from foundry_lite.infrastructure.adapters.local_embedding import (
     FASTEMBED_MODEL_VERSION,
     _fastembed_embedding_engine,
@@ -643,13 +645,16 @@ def _shared_runtime(
         media_repository=media_repository,
         media_derivative_repository=media_derivative_repository,
     )
-    language_model = _language_model_adapter(
+    language_model: LanguageModelAdapter = _language_model_adapter(
         profiles.language_model,
         artifacts.secret_provider,
         engine,
         media_repository,
         media.media_storage,
     )
+    endpoints = local_endpoints(os.environ, is_protected=runtime_profile.is_protected)
+    if endpoints:
+        language_model = LocalChatModels(language_model, endpoints)
     notification_policy_repository = SqlAlchemyActionNotificationPolicyRepository(
         engine,
         fallback=action_notification_recipient_directory_adapter(is_protected=runtime_profile.is_protected),
@@ -816,6 +821,11 @@ def _aip_dependencies(composition: _RuntimeComposition) -> AipDependencies:
         citation_source_verifier=composition.shared.citation_source_verifier,
         tool_executor=FakeToolExecutor(),
         model_catalog_seed=_language_model_catalog_seed(composition.profiles.language_model),
+        extra_model_seeds=(
+            composition.shared.language_model.seeds
+            if isinstance(composition.shared.language_model, LocalChatModels)
+            else ()
+        ),
         trained_model_inference_port=_trained_model_inference_adapter(composition.profile),
         governed_release=build_governed_release_dependencies(
             engine,

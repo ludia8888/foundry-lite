@@ -33,6 +33,14 @@ from foundry_lite_api.schemas import (
 router = APIRouter()
 
 
+@router.get("/api/aip/models")
+def list_aip_models(request: Request) -> JsonObject:
+    try:
+        return runtime.foundry.aip.list_models(ctx=_ctx(request))
+    except FoundryLiteError as exc:
+        raise _handle_error(exc, request) from exc
+
+
 @router.get("/api/aip/fde/catalog")
 def get_aip_fde_catalog(request: Request) -> JsonObject:
     try:

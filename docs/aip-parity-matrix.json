@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "title": "AIP public behavior and bounded local evidence",
+  "lastVerified": "2026-12-21",
+  "scope": "Public workflows and interaction patterns only. Each entry records tested boundaries. No assertion of hosted service, model, trademark, private architecture or pixel identity.",
+  "background": [
+    {
+      "url": "https://www.palantir.com/platforms/aip/",
+      "topic": "Platform scope"
+    },
+    {
+      "url": "https://blog.palantir.com/connecting-agents-to-decisions-277dee8ddb40",
+      "topic": "Data, Logic, Action and Security in an Ontology-backed decision"
+    }
+  ],
+  "officialSources": {
+    "aip/overview": "https://www.palantir.com/docs/foundry/aip/overview/",
+    "aip/aip-features": "https://www.palantir.com/docs/foundry/aip/aip-features/",
+    "aip/self-host-models": "https://www.palantir.com/docs/foundry/aip/self-host-models/",
+    "aip/compute-module-backed-models": "https://www.palantir.com/docs/foundry/aip/compute-module-backed-models/",
+    "aip/llm-provider-compatible-apis": "https://www.palantir.com/docs/foundry/aip/llm-provider-compatible-apis/",
+    "aip/supported-llms": "https://www.palantir.com/docs/foundry/aip/supported-llms/",
+    "aip/aip-security": "https://www.palantir.com/docs/foundry/aip/aip-security/",
+    "aip/agent-stack": "https://www.palantir.com/docs/foundry/aip/agent-stack/"
+  },
+  "capabilities": [
+    {
+      "id": "model-selection",
+      "status": "partial",
+      "sources": [
+        "aip/self-host-models",
+        "aip/compute-module-backed-models",
+        "aip/llm-provider-compatible-apis",
+        "aip/supported-llms",
+        "aip/aip-security"
+      ],
+      "behavior": "Select a registered model available in the current environment. Respect capability, alias, revision, and data export policy before inference.",
+      "implementation": [
+        "libs/foundry_lite/application/services/aip/model_catalog.py",
+        "libs/foundry_lite/application/services/aip/model_gateway.py",
+        "libs/foundry_lite/infrastructure/adapters/local_chat_model.py",
+        "libs/foundry_lite/infrastructure/adapters/chat_completion_codec.py",
+        "libs/foundry_lite/infrastructure/adapters/anthropic_message_codec.py",
+        "apps/api/foundry_lite_api/routers/aip.py",
+        "scripts/sdk_generator/client.py"
+      ],
+      "evidence": [
+        "tests/unit/test_local_chat_model.py",
+        "tests/contracts/test_model_registry_repository_contract.py",
+        "tests/unit/test_model_gateway.py",
+        "tests/unit/test_agent_runtime.py"
+      ],
+      "observed": "A local Qwen3-4B-Instruct-2507 inference on synthetic Order O-1001 returned the source amount and status in Korean. Loopback HTTP tests cover refused redirects, failures and no fallback. External Anthropic fixtures exercise wire conversion only.",
+      "gaps": [
+        "Opt-in local text completion in development profiles uses a fixed loopback address. No managed compute modules or capacity controls.",
+        "No live provider account or provider-compatible public proxy is established by these tests.",
+        "The local adapter returns one completed text event and does not stream incremental provider tokens."
+      ]
+    }
+  ]
+}

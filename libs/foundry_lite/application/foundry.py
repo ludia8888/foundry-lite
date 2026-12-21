@@ -168,6 +168,7 @@ class FoundryLite:
         self.source_database_adapter = dependencies.source_database_adapter
         self.model_registry_repository = dependencies.model_registry_repository
         self.model_catalog_seed = dependencies.aip.model_catalog_seed
+        self.extra_model_seeds = dependencies.aip.extra_model_seeds
 
     def close(
         self,
@@ -281,6 +282,7 @@ class FoundryLite:
             services.fde_pilot,
             services.visual_builder,
             services.citation,
+            services.model_gateway,
         )
 
     def _attach_operations_facades(self, services: CoreServices) -> None:
@@ -447,6 +449,8 @@ class FoundryLite:
     def _ensure_demo_model_registry(self, now: str) -> None:
         with self.engine.begin() as transaction:
             ensure_model_catalog(self.model_registry_repository, transaction, self.model_catalog_seed, now)
+            for seed in self.extra_model_seeds:
+                ensure_model_catalog(self.model_registry_repository, transaction, seed, now)
 
 
 def _ontology_registry(services: CoreServices) -> OntologyRegistry:

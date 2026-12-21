@@ -90,6 +90,9 @@ def _assert_round_trip(engine: Engine, *, version: str | None) -> None:
     with _txn(engine) as transaction:
         _seed(repository, transaction, version=version)
         aliases = repository.get_aliases(transaction=transaction, tenant_id=_TENANT, aliases=["default-completion"])
+        assert repository.list_aliases(transaction=transaction, tenant_id=_TENANT, environment="prod") == aliases
+        assert repository.list_aliases(transaction=transaction, tenant_id=_TENANT, environment="dev") == []
+        assert repository.list_aliases(transaction=transaction, tenant_id="other", environment="prod") == []
         models = repository.get_models(transaction=transaction, tenant_id=_TENANT, model_ids=["model-1"])
         providers = repository.get_providers(transaction=transaction, tenant_id=_TENANT, provider_ids=["prov-1"])
         empty = repository.get_models(transaction=transaction, tenant_id=_TENANT, model_ids=[])

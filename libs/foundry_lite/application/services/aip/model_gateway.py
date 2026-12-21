@@ -41,7 +41,9 @@ from foundry_lite.application.ports.model_registry_repository import (
     ModelRecord,
 )
 from foundry_lite.application.services.aip.eval_identifiers import hash_json
+from foundry_lite.application.services.aip.model_catalog import ModelChoice, model_choices
 from foundry_lite.application.services.base import CoreService
+from foundry_lite.application.services.workspace_identity import require_workspace_user
 from foundry_lite.domain.context import RequestContext
 
 _GATEWAY_PROFILE = "model-gateway"
@@ -54,6 +56,11 @@ class ModelGatewayService(CoreService):
 
     required_dependencies = ("engine", "model_registry_repository", "language_model_adapter", "ai_run_repository")
     required_collaborators = ()
+
+    def list_models(self, ctx: RequestContext) -> tuple[ModelChoice, ...]:
+        require_workspace_user(ctx)
+        with self.engine.begin() as conn:
+            return model_choices(self.model_registry_repository, conn, ctx, self.language_model_adapter)
 
     def invoke(self, ctx: RequestContext, request: ModelRequest) -> ModelResponse:
         alias, model, provider = self._resolve(ctx, request.model_alias, request.environment)

@@ -9,6 +9,17 @@ ChatGPT Pilot 생성의 현재 경계: `project:<id>`를 선택한 Builder MCP �
 
 현재 proposal/release 검토 정책은 검토 담당 배정, 사람 Authorization Code principal, 위젯의 명시적 one-time 확인, exact fingerprint와 stale 차단을 요구한다. 보호 프로필(`staging`/`production`)에서는 작성자와 검토자의 IdP `subject`가 달라야 하고, live attestation은 OAuth session과 MCP session set도 겹치지 않아야 한다. 따라서 작성자는 자신의 Ontology/Pipeline 제안을 self-claim하거나 승인할 수 없다. local/demo/test는 한 사람이 빠르게 개발할 수 있도록 명시적인 비운영 self-review 호환 경로를 유지한다. 외부 GitHub ruleset의 reviewer 조건은 이 제품 규칙 위에 추가로 적용된다.
 
+## AIP 모델 선택과 실행 · 부분 구현
+
+[공개 기능 대조표](./aip-parity-matrix.json)에 공식 문서와 실행 증거를 연결했다.
+`GET /api/aip/models`와 `client.aip.models.list()`가 현재 조직과 실행 환경의 모델, 허용 등급과
+제한을 반환한다. 기본 설정의 시험용 모델은 질문을 되돌려 주므로 `isTest`로 구분한다.
+개발 환경은 관리자가 같은 컴퓨터의 OpenAI Chat Completions 호환 서버를 추가할 수 있다.
+`FOUNDRY_LITE_LOCAL_CHAT_MODELS`에는 `alias`, `model`, `revision`, `port`와 선택값
+`context`, `output`을 가진 JSON 객체 목록을 넣는다. 별칭은 `local-`로 시작하며 새 버전은 새 별칭으로
+등록한다. 서버 주소는 127.0.0.1로 고정하며 보호 환경에서는 이 설정을 거부한다.
+연결 실패 시 다른 모델로 대체하지 않는다. 외부 제공자 실계정, 관리형 연산 환경과 운영 용량은 확인 범위에서 제외한다.
+
 ## 통합 검색과 데이터 탐색
 
 [탐색 기능 비교표](./exploration-parity-matrix.json)에 공개 문서, 구현 경로, 실행 검사와 남은 차이를 연결했다. 각 항목의 상태는 부분 구현이다.

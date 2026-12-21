@@ -75,6 +75,15 @@ class SqlAlchemyModelRegistryRepository:
             )
         )
 
+    def list_aliases(self, *, transaction: Any, tenant_id: str, environment: str) -> list[ModelAliasRecord]:
+        table = db.ai_model_aliases
+        rows = transaction.execute(
+            select(table)
+            .where(table.c.tenant_id == tenant_id, table.c.environment == environment)
+            .order_by(table.c.alias)
+        ).mappings()
+        return [_alias_from_row(row) for row in rows]
+
     def get_aliases(
         self, *, transaction: Any, tenant_id: str, aliases: list[str], environment: str | None = None
     ) -> list[ModelAliasRecord]:

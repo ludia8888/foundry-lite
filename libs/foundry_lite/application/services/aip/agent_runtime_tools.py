@@ -9,7 +9,13 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from foundry_lite.application.ports.ai_run_repository import AiToolCallRecord
-from foundry_lite.application.ports.language_model import ModelMessage, ModelRequest, ModelResponse, ModelToolCall
+from foundry_lite.application.ports.language_model import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    ModelToolCall,
+    ModelToolSchema,
+)
 from foundry_lite.application.services.aip.action_proposal import (
     ActionProposalError,
     ActionProposalRequest,
@@ -194,6 +200,14 @@ def tool_definitions(tools: tuple[ToolSpec, ...]) -> tuple[ToolDefinition, ...]:
     )
 
 
+def model_tool_schemas(tools: tuple[ToolSpec, ...], allowed: tuple[str, ...]) -> tuple[ModelToolSchema, ...]:
+    return tuple(
+        ModelToolSchema(f"{tool.tool_id}@{tool.version}", tool.description or tool.tool_id, dict(tool.input_schema))
+        for tool in tools
+        if tool.tool_id in allowed and not is_direct_vendor_tool_id(tool.tool_id)
+    )
+
+
 def model_tool_names(request: AgentRuntimeToolRequest) -> tuple[str, ...]:
     return _model_tool_names(request.tool_manifest, request.agent_allowed_tools)
 
@@ -215,14 +229,14 @@ def followup_model_request(
     available_tools: tuple[ToolSpec, ...] | None = None,
     active_tool_ids: tuple[str, ...] | None = None,
 ) -> ModelRequest:
+    manifest = request.tool_manifest if available_tools is None else available_tools
+    permitted = request.agent_allowed_tools if active_tool_ids is None else active_tool_ids
     return ModelRequest(
         model_alias=request.model_alias,
         messages=tool_execution.followup_messages,
         environment=request.environment,
-        tools=_model_tool_names(
-            available_tools or request.tool_manifest,
-            active_tool_ids or request.agent_allowed_tools,
-        ),
+        tools=_model_tool_names(manifest, permitted),
+        tool_schemas=model_tool_schemas(manifest, permitted),
         response_schema=_response_schema(request.output_schema),
         max_output_tokens=request.max_output_tokens,
         request_id=request.agent_run_id,

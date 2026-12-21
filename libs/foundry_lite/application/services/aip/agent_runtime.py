@@ -437,7 +437,9 @@ class AgentRuntimeService(CoreService):
             compiled_prompt_text=tool_execution.followup_prompt_text,
             artifact_id=f"{ai_run_id}-compiled-prompt-model-2",
         )
-        response = self.model_gateway_service.invoke(ctx, followup_model_request(request, ai_run_id, tool_execution))
+        response = self.model_gateway_service.invoke(
+            ctx, followup_model_request(request, ai_run_id, tool_execution, available_tools=())
+        )
         # The follow-up call is billed even if the guard below rejects the response,
         # so record it before guarding so the failure path bills both calls.
         charged.append(response)

@@ -786,6 +786,12 @@ export type AipBuilderRunResult = {
   };
   error?: { reason?: string; detail?: string } & Record<string, unknown>;
 };
+export type AipModelChoice = {
+  alias: string; modelId: string; model: string; revision: string;
+  provider: string; region: string; contextLimit: number; outputLimit: number;
+  capabilities: Record<string, boolean>; classifications: string[]; isTest: boolean;
+  retentionPolicy: string; trainingPolicy: string;
+};
 export type AipAgentRunRequest = {
   agentRunId?: string;
   agentVersionId: string;
@@ -5363,6 +5369,7 @@ export type FoundryLiteGeneratedClient = {
     list(): Promise<MaterializationSpecList>;
   };
   aip: {
+    models: { list(): Promise<{ models: AipModelChoice[] }> };
     builder: {
       validate(payload: AipBuilderValidateRequest): Promise<AipBuilderValidationResult>;
       run(payload: AipBuilderRunRequest): Promise<AipBuilderRunResult>;
@@ -9160,6 +9167,7 @@ export function createFoundryLiteClient(clientOptions: FoundryLiteClientOptions)
       list: () => request<MaterializationSpecList>(`/api/materializations`),
     },
     aip: {
+      models: { list: () => request<{ models: AipModelChoice[] }>(`/api/aip/models`) },
       builder: {
         validate: (payload: AipBuilderValidateRequest) =>
           request<AipBuilderValidationResult>(`/api/aip/builder/validate`, {

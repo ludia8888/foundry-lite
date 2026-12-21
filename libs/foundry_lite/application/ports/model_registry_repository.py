@@ -127,6 +127,12 @@ class ModelRegistryRepository(Protocol):
         """Persist one alias → model row."""
         ...
 
+    def list_aliases(
+        self, *, transaction: TransactionContext, tenant_id: str, environment: str
+    ) -> list[ModelAliasRecord]:
+        """List aliases in a tenant's environment, ordered by alias."""
+        ...
+
     def get_aliases(
         self,
         *,

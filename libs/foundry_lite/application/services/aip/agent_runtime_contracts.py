@@ -25,6 +25,7 @@ from foundry_lite.application.services.aip.agent_runtime_tools import (
     ToolSpec,
     messages_prompt_text,
     model_tool_names,
+    model_tool_schemas,
     tool_definitions,
     tool_error_payload,
 )
@@ -238,6 +239,7 @@ def model_request(request: AgentRuntimeRequest, ai_run_id: str, compiled: Compil
         messages=compiled.messages,
         environment=request.environment,
         tools=model_tool_names(request),
+        tool_schemas=model_tool_schemas(request.tool_manifest, request.agent_allowed_tools),
         response_schema=_response_schema(request.output_schema),
         max_output_tokens=request.max_output_tokens,
         request_id=request.agent_run_id,

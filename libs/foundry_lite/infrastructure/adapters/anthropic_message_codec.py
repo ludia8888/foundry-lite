@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 
 from foundry_lite.application.ports.adapter_failure import AdapterError, AdapterFailure, AdapterFailureKind
 from foundry_lite.application.ports.language_model import (
@@ -16,6 +17,7 @@ from foundry_lite.application.ports.language_model import (
     ModelResponse,
     ModelToolCall,
 )
+from foundry_lite.infrastructure.adapters.chat_completion_codec import wire_name
 
 _MAX_REQUEST_BYTES = 32 * 1024 * 1024
 _MAX_IMAGE_BASE64_BYTES = 10 * 1024 * 1024
@@ -29,7 +31,7 @@ def build_anthropic_payload(
     """Compile one governed request into the current Anthropic Messages API body."""
 
     route = _required_route(request)
-    if request.tools:
+    if request.tools != tuple(tool.name for tool in request.tool_schemas):
         raise _validation(
             "Anthropic tool definitions require typed schemas, not name-only tools",
             "tool_schema_required",
@@ -47,6 +49,12 @@ def build_anthropic_payload(
         payload["system"] = system
     if route.capabilities.get("sampling_parameters") is not False:
         payload["temperature"] = request.temperature
+    if request.tools:
+        payload["tools"] = [
+            {"name": wire_name(i, tool), "description": tool.description, "input_schema": dict(tool.parameters)}
+            for i, tool in enumerate(request.tool_schemas)
+        ]
+        payload["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
     if request.response_schema:
         payload["output_config"] = {"format": {"type": "json_schema", "schema": _response_schema(request)}}
     if request.thinking_mode != "provider_default":
@@ -81,6 +89,11 @@ def parse_anthropic_response(
     _guard_returned_model(body, route.provider_model_id)
     finish_reason = _finish_reason(request, body)
     text, tool_calls = _response_content(body)
+    if request.tool_schemas:
+        names = {wire_name(i, tool): tool.name for i, tool in enumerate(request.tool_schemas)}
+        if any(call.tool_name not in names for call in tool_calls):
+            raise _validation("Unexpected tool in response", "unknown_tool")
+        tool_calls = tuple(replace(call, tool_name=names[call.tool_name]) for call in tool_calls)
     usage = _mapping(body.get("usage"))
     request_id = headers.get("request-id") or _text(body.get("id")) or ""
     return ModelResponse(
@@ -109,6 +122,8 @@ def _guard_returned_model(body: Mapping[str, object], expected_model: str) -> No
 
 def _finish_reason(request: ModelRequest, body: Mapping[str, object]) -> str:
     finish_reason = _text(body.get("stop_reason")) or "unknown"
+    if request.tool_schemas and finish_reason == "tool_use":
+        return finish_reason
     if request.response_schema and finish_reason != "end_turn":
         reason = _structured_stop_reason(finish_reason)
         raise _failure(

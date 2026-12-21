@@ -126,6 +126,15 @@ class ModelResolution:
 
 
 @dataclass(frozen=True)
+class ModelToolSchema:
+    """Versioned tool metadata. Only the server can supply the execution manifest."""
+
+    name: str
+    description: str
+    parameters: Mapping[str, object]
+
+
+@dataclass(frozen=True)
 class ModelRequest:
     """A governed invocation: messages + params + the egress facts the gateway gates on."""
 
@@ -154,6 +163,7 @@ class ModelRequest:
     media_allowed_classifications: tuple[str, ...] | None = ()
     region_requirement: str | None = None
     timeout_seconds: int = _DEFAULT_TIMEOUT_SECONDS
+    tool_schemas: tuple[ModelToolSchema, ...] = ()
 
 
 @dataclass(frozen=True)

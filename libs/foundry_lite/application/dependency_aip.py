@@ -38,4 +38,5 @@ class AipDependencies:
     governed_semantic_model_port: GovernedSemanticModelPort | None = None
     trained_model_inference_port: TrainedModelInferencePort | None = None
     model_catalog_seed: ModelCatalogSeed | None = None
+    extra_model_seeds: tuple[ModelCatalogSeed, ...] = ()
     governed_release: GovernedReleaseDependencies = field(default_factory=GovernedReleaseDependencies)

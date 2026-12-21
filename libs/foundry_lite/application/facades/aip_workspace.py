@@ -43,6 +43,7 @@ from foundry_lite.application.services.aip.logic_runtime import (
     LogicRunResult,
     LogicRuntimeService,
 )
+from foundry_lite.application.services.aip.model_gateway import ModelGatewayService
 from foundry_lite.application.services.aip.runtime_services import (
     AgentRuntimeResult,
     AgentRuntimeService,
@@ -79,6 +80,7 @@ class AipWorkspace:
         fde_pilot: FdePilotService,
         visual_builder: VisualBuilderService,
         citation: CitationService,
+        model_gateway: ModelGatewayService,
     ) -> None:
         self._agent_runtime = agent_runtime
         self._action_proposal = action_proposal
@@ -91,6 +93,10 @@ class AipWorkspace:
         self._fde_pilot = fde_pilot
         self._visual_builder = visual_builder
         self._citation = citation
+        self._model_gateway = model_gateway
+
+    def list_models(self, *, ctx: RequestContext) -> dict[str, object]:
+        return {"models": [item.to_payload() for item in self._model_gateway.list_models(ctx)]}
 
     def propose_action(
         self,
