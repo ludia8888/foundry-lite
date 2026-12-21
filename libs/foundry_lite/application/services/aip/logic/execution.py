@@ -12,6 +12,7 @@ from foundry_lite.application.services.aip.logic.block_types import EDITS
 from foundry_lite.application.services.aip.logic.program import Block, Path, Program
 from foundry_lite.application.services.aip.logic.values import MAX_ITEMS
 from foundry_lite.application.services.aip.studio_validation import Payload, Values, bounded, records
+from foundry_lite.domain.error_redaction import scrub_error_text
 from foundry_lite.domain.errors import FoundryLiteError, ValidationFailed
 
 MAX_STEPS = 160
@@ -161,8 +162,11 @@ class Machine:
 
     def _condition(self, call: Invocation, state: Values) -> Returned:
         test = str(call.block.settings["op"])
+        if not call.args:
+            raise ValidationFailed("A condition requires a left operand")
+        left = call.args[0]
         right = call.args[1] if len(call.args) > 1 else None
-        chosen = operations.matches(test, call.args[0], right)
+        chosen = operations.matches(test, left, right)
         branch = call.block.paths[0 if chosen else 1]
         path = "then" if chosen else "else"
         result = self._path(branch, state, call.path + "." + path + ".")
@@ -206,4 +210,4 @@ _ERRORS = {
 
 def diagnostic(exc: FoundryLiteError) -> str:
     """Bounded machine-readable diagnostics for the source editor."""
-    return _ERRORS.get(exc.message, exc.code)
+    return _ERRORS.get(scrub_error_text(exc.message), exc.code)

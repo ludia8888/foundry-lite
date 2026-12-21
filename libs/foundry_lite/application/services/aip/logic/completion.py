@@ -31,7 +31,7 @@ class Completion:
         )
         calls = Calls(intent.guard, self.engine, model, intent.models, run.session, run.ticket)
         try:
-            result = calls.evaluate(run.plan)
+            result: Payload = calls.evaluate(run.plan)
         except FoundryLiteError as exc:
             result = {"reason": exc.code}
         except Exception:

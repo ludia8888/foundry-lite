@@ -266,3 +266,13 @@ def test_incomplete_drafts_allow_empty_references_without_running_them():
     assert compiler.check_definition(draft, MODEL, is_publishing=False)
     with pytest.raises(ValidationFailed):
         compiler.check_definition(draft, MODEL, is_publishing=True)
+
+
+def test_draft_diagnostic_redacts_private_error_content(monkeypatch):
+    def reject(*_args, **_kwargs):
+        raise ValidationFailed("Invalid value. Bearer private-sample-marker")
+
+    monkeypatch.setattr(compiler, "compile_program", reject)
+    issues = compiler.check_definition(activity(), MODEL, is_publishing=False)
+    assert len(issues) == 1 and "private-sample-marker" not in issues[0]
+    assert execution.diagnostic(ValidationFailed("Bearer private-sample-marker")) == "VALIDATION_FAILED"

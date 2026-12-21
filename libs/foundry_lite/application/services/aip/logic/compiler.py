@@ -20,6 +20,7 @@ from foundry_lite.application.services.aip.studio_validation import (
     text,
     typed_value,
 )
+from foundry_lite.domain.error_redaction import scrub_error_text
 from foundry_lite.domain.errors import ValidationFailed
 
 _KEYS = {"inputs", "blocks", "output", "modelAlias", "tests"}
@@ -159,7 +160,7 @@ def check_definition(definition: Payload, model: ModelChoice, *, is_publishing: 
     except ValidationFailed as exc:
         if is_publishing:
             raise
-        return [str(exc)]
+        return [scrub_error_text(str(exc))[:240]]
     return []
 
 
