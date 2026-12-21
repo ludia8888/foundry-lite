@@ -203,6 +203,8 @@ class CoreServices:
     lineage_files: discovery.LineageFileService
     sql_objects: discovery.SqlObjectService
     explorations: discovery.ExplorationService
+    aip_studio: discovery.StudioService
+    studio_sessions: discovery.StudioSessionService
     workshop: discovery.WorkshopService
     workspace_navigation: discovery.WorkspaceNavigationService
     sql_worksheets: discovery.SqlWorksheetService

@@ -935,6 +935,34 @@ await expectSdkCall(
     method: "POST",
   },
 );
+await expectSdkCall("aip.models.list", () => client.aip.models.list(), { path: "/api/aip/models" });
+const studioRoot = "/api/aip/studio";
+const studioFiles = studioRoot + "/files";
+const studioFile = studioFiles + "/file%2F1";
+const studioSession = studioRoot + "/sessions/s%2F1";
+const studioWrite = { idempotencyKey: "studio-version" };
+const studioPost = (path, body) => ({
+  path, body, method: "POST",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": studioWrite.idempotencyKey },
+});
+const studioDraft = {
+  name: "Orders", kind: "agent", expectedRevision: 0,
+  definition: { modelAlias: "default-completion", systemPrompt: "Check the order" },
+};
+const studioPublish = { name: "Published", sourceRef: "orders", sourceRevision: 2, expectedVersion: 0 };
+const studioStart = { version: 1, origin: "preview", inputs: { id: "O-1001" }, deferInitial: true };
+const studioChange = { expectedRevision: 1, operation: "initial" };
+await expectSdkCall("aip.studio.list", () => client.aip.studio.list(), { path: studioFiles });
+await expectSdkCall("aip.studio.get", () => client.aip.studio.get("file/1", { version: 3, before: 4 }), { path: studioFile + "?version=3&before=4" });
+await expectSdkCall("aip.studio.save", () => client.aip.studio.save("file/1", studioDraft, studioWrite), studioPost(studioFile + "/versions", studioDraft));
+await expectSdkCall("aip.studio.publish", () => client.aip.studio.publish("file/1", studioPublish, studioWrite), studioPost(studioFile + "/publish", studioPublish));
+await expectSdkCall("aip.studio.sessions", () => client.aip.studio.sessions("file/1"), { path: studioFile + "/sessions" });
+await expectSdkCall("aip.studio.start", () => client.aip.studio.start("file/1", studioStart, studioWrite), studioPost(studioFile + "/sessions", studioStart));
+await expectSdkCall("aip.studio.session", () => client.aip.studio.session("s/1", 2), { path: studioSession + "?through=2" });
+await expectSdkCall("aip.studio.update", () => client.aip.studio.update("s/1", studioChange, studioWrite), studioPost(studioSession + "/events", studioChange));
+for (const method of ["save", "publish", "start", "update"]) {
+  assertMissingIdempotencyFailFast("aip.studio." + method, () => client.aip.studio[method]("file/1", {}), "aip.studio");
+}
 await expectSdkCall(
   "aip.builder.validate",
   () =>

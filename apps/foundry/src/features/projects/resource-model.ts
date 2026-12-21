@@ -14,6 +14,8 @@ export type ResourceKind =
   | "dataset"
   | "data_lineage"
   | "object_exploration"
+  | "aip_draft"
+  | "aip_publication"
   | "sql_worksheet"
   | "dataset_link"
   | "file_reference"
@@ -77,6 +79,16 @@ export const RESOURCE_KIND_META: Record<ResourceKind, ResourceKindMeta> = {
     label: "객체 탐색 및 목록",
     sourceSurface: "Object Explorer",
     surfaceRoute: "/objects",
+  },
+  aip_draft: {
+    label: "AIP 초안",
+    sourceSurface: "AIP",
+    surfaceRoute: "/workspace/agent-builder",
+  },
+  aip_publication: {
+    label: "AIP 에이전트",
+    sourceSurface: "Agent Manager",
+    surfaceRoute: "/workspace/agent-manager",
   },
   sql_worksheet: {
     label: "SQL 워크시트",
@@ -152,6 +164,8 @@ const KIND_BY_RESOURCE_TYPE: Record<string, ResourceKind> = {
   dataset: "dataset",
   data_lineage: "data_lineage",
   object_exploration: "object_exploration",
+  aip_draft: "aip_draft",
+  aip_publication: "aip_publication",
   sql_worksheet: "sql_worksheet",
   dataset_link: "dataset_link",
   file_reference: "file_reference",

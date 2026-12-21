@@ -1,0 +1,89 @@
+"""No identities, model pins, event claims or permissions are accepted from AIP clients."""
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from foundry_lite_api.schema_types import JsonObject
+
+
+class FileTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    project_id: str | None = Field(default=None, alias="projectId", min_length=1, max_length=200)
+    folder_id: str | None = Field(default=None, alias="folderId", min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=128)
+    note: str = Field(default="", max_length=500)
+
+
+class SaveDraft(FileTarget):
+    expected_revision: int = Field(alias="expectedRevision", ge=0, lt=2147483647)
+    kind: Literal["agent", "chatbot"]
+    description: str = Field(default="", max_length=1500)
+    definition: JsonObject
+
+
+class PublishFile(FileTarget):
+    source_ref: str = Field(alias="sourceRef", min_length=3, max_length=96)
+    source_revision: int = Field(alias="sourceRevision", ge=1, lt=2147483647)
+    expected_version: int = Field(alias="expectedVersion", ge=0, lt=2147483647)
+
+
+class DocumentReceipt(BaseModel):
+    ref: str
+    rid: str
+    project_id: str = Field(alias="projectId")
+    revision: int
+    version: int | None
+    path: str
+    content_hash: str = Field(alias="hash")
+    problems: list[str]
+
+
+class DocumentView(BaseModel):
+    resource: JsonObject
+    kind: str
+    is_published: bool = Field(alias="isPublished")
+    description: str
+    name: str
+    source_ref: str | None = Field(alias="sourceRef")
+    revision: int
+    version: int | None
+    definition: JsonObject
+    can_review_source: bool = Field(alias="canReviewSource")
+    model: JsonObject
+    history: list[JsonObject]
+    publications: list[JsonObject]
+
+
+class DocumentIndex(BaseModel):
+    items: list[JsonObject]
+
+
+class StartConversation(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    version: int = Field(ge=1, lt=2147483647)
+    inputs: JsonObject = Field(default_factory=dict)
+    is_initial_deferred: bool = Field(default=False, alias="deferInitial")
+    origin: Literal["preview", "manager", "workshop", "assist", "evals"]
+
+
+class ConversationEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    operation: Literal["initial", "message", "cancel", "retry", "feedback", "review"]
+    expected_revision: int = Field(alias="expectedRevision", ge=1, le=128)
+    message: str = Field(default="", max_length=8000)
+    target: int | None = Field(default=None, ge=1, le=128)
+    rating: Literal["positive", "negative", "clear", ""] = ""
+
+
+class SessionIndex(BaseModel):
+    sessions: list[JsonObject]
+
+
+class SessionView(BaseModel):
+    session: JsonObject
+    name: str
+    model: JsonObject
+    kind: str
+    events: list[JsonObject]
+    is_historical: bool = Field(alias="isHistorical")

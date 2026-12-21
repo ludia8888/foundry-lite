@@ -28,6 +28,7 @@ from foundry_lite.application.dependency_release import (
     SourceControlReleasePort,
 )
 from foundry_lite.application.dependency_workspace_ports import (
+    AipStudioRepository,
     CodeRepository,
     ExplorationRepository,
     OntologyDiscoveryRepository,
@@ -335,6 +336,7 @@ class CoreService:
     code_repository: CodeRepository
     ontology_discovery_repository: OntologyDiscoveryRepository
     exploration_repository: ExplorationRepository
+    aip_studio_repository: AipStudioRepository
     workshop_repository: WorkshopRepository
     workspace_navigation_repository: WorkspaceNavigationRepository
     sql_worksheet_repository: SqlWorksheetRepository

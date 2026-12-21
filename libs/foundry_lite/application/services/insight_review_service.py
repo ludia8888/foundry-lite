@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
 from typing import Literal, cast
 
 from foundry_lite.application.ports import AuditEventRecord, TransactionContext
@@ -57,6 +58,7 @@ class InsightReviewService(CoreService):
         assignee_user_id: str | None = None,
         action_proposal: Mapping[str, object] | None = None,
         proposal_fields: InsightReviewProposalFields | None = None,
+        transaction: TransactionContext | None = None,
     ) -> dict[str, object]:
         ctx = ctx or RequestContext()
         self._require_or_audit(ctx, "insight:create", "insight_review", claim_id)
@@ -71,6 +73,7 @@ class InsightReviewService(CoreService):
             assignee_user_id=assignee_user_id,
             action_proposal=action_proposal,
             proposal_fields=proposal_fields,
+            transaction=transaction,
         )
 
     def create_external_mcp_review(
@@ -117,6 +120,7 @@ class InsightReviewService(CoreService):
         assignee_user_id: str | None,
         action_proposal: Mapping[str, object] | None,
         proposal_fields: InsightReviewProposalFields | None,
+        transaction: TransactionContext | None = None,
     ) -> dict[str, object]:
         self._require_write_open(ctx, operation="create_review", resource_id=claim_id)
         now = _now()
@@ -133,7 +137,7 @@ class InsightReviewService(CoreService):
             proposal_fields=proposal_fields,
             now=now,
         )
-        with self.engine.begin() as conn:
+        with self.engine.begin() if transaction is None else nullcontext(transaction) as conn:
             existing = self.insight_review_repository.insert_review_or_get_existing(transaction=conn, record=record)
             if existing is not None:
                 ensure_create_replay_matches(existing, record)

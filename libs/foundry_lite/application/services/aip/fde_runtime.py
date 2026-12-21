@@ -15,6 +15,7 @@ from foundry_lite.application.services.aip.agent_runtime import (
     AgentRuntimeResult,
     AgentRuntimeService,
 )
+from foundry_lite.application.services.aip.agent_runtime_contracts import client_session_id
 from foundry_lite.application.services.aip.fde_catalog import (
     FDE_MODE_ONTOLOGY,
     FDE_TOOL_DISCOVERY_EAGER,
@@ -166,7 +167,7 @@ def fde_turn_request_from_payload(payload: JsonObject) -> FdeTurnRequest:
         approved_tool_ids=_text_items(payload, "approvedToolIds"),
         attached_context_refs=_text_items(payload, "attachedContextRefs"),
         model_alias=_text_default(payload, "modelAlias", "default-completion"),
-        session_id=_optional_text(payload, "sessionId"),
+        session_id=client_session_id(_optional_text(payload, "sessionId")),
         agent_run_id=_optional_text(payload, "agentRunId"),
         tool_discovery=_text_default(payload, "toolDiscovery", FDE_TOOL_DISCOVERY_EAGER),
         max_context_items=_int_default(payload, "maxContextItems", 6),

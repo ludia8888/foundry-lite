@@ -310,14 +310,15 @@ class AgentRuntimeService(CoreService):
     def _resolve_answer_citations(
         self, ctx: RequestContext, request: AgentRuntimeRequest, ai_run_id: str, response: ModelResponse
     ) -> AgentRuntimeAnswer:
-        now = ledger_timestamp()
+        if request.has_custom_output:
+            return AgentRuntimeAnswer(answer=response.content, citations=())
         return resolve_agent_answer_citations(
             ctx,
             self.citation_service,
             ai_run_id=ai_run_id,
             message_id=message_id(request, "assistant"),
             model_content=response.content,
-            issued_at=now,
+            issued_at=ledger_timestamp(),
         )
 
     def _execute_model_tool_call(
@@ -330,7 +331,7 @@ class AgentRuntimeService(CoreService):
     ) -> AgentRuntimeToolExecution | None:
         tool_execution = execute_model_tool_call(
             ctx=ctx,
-            broker=self.tool_broker_service,
+            broker=request.read_broker or self.tool_broker_service,
             request=request,
             ai_run_id=ai_run_id,
             compiled=compiled,

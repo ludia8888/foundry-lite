@@ -6,6 +6,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
+from foundry_lite.application.ports.language_model import ModelMessage
 from foundry_lite.application.services.aip.agent_runtime_citations import (
     AgentRuntimeAnswer,
     citation_error_payload,
@@ -22,6 +23,7 @@ from foundry_lite.application.services.aip.agent_runtime_ports import (
 from foundry_lite.application.services.aip.agent_runtime_tools import (
     AgentRuntimeActionProposalExecution,
     AgentRuntimeToolExecution,
+    ToolBroker,
     ToolSpec,
     messages_prompt_text,
     model_tool_names,
@@ -44,6 +46,7 @@ from foundry_lite.application.services.runtime_error_payloads import (
     scrub_error_text,
 )
 from foundry_lite.domain.context import RequestContext
+from foundry_lite.domain.errors import ValidationFailed
 
 JsonObject = Mapping[str, object]
 
@@ -92,6 +95,13 @@ class AgentRuntimeRequest:
     approved_tool_ids: tuple[str, ...] = ()
     pinned_context_items: tuple[RetrievedContextItem, ...] = ()
     allow_dynamic_retrieval: bool = True
+    expected_model_id: str | None = None
+    expected_model_revision: str | None = None
+    temperature: float = 0.0
+    timeout_seconds: int = 60
+    prior_messages: tuple[ModelMessage, ...] = ()
+    read_broker: ToolBroker | None = None
+    has_custom_output: bool = False
 
 
 @dataclass(frozen=True)
@@ -227,6 +237,7 @@ def compile_request(
         user_message=request.user_message,
         state_json=dict(request.state_json),
         retrieved_context=context_items,
+        prior_messages=request.prior_messages,
         tool_definitions=tool_definitions(request.tool_manifest),
         allowed_security_partitions=request.allowed_security_partitions,
         output_schema=dict(request.output_schema or {}),
@@ -236,6 +247,10 @@ def compile_request(
 def model_request(request: AgentRuntimeRequest, ai_run_id: str, compiled: CompiledContext) -> ModelRequest:
     return ModelRequest(
         model_alias=request.model_alias,
+        expected_model_id=request.expected_model_id,
+        expected_model_revision=request.expected_model_revision,
+        temperature=request.temperature,
+        timeout_seconds=request.timeout_seconds,
         messages=compiled.messages,
         environment=request.environment,
         tools=model_tool_names(request),
@@ -397,3 +412,10 @@ def _with_cleanup_failures(payload: dict[str, object], exc: Exception) -> dict[s
 
 def _exception_arg(exc: Exception, index: int) -> str:
     return scrub_error_text(str(exc.args[index])) if len(exc.args) > index else exc.__class__.__name__
+
+
+def client_session_id(value: str | None) -> str | None:
+    """Interactive sessions can only be appended through the private session journal."""
+    if value and value.strip().lower().startswith("studio-"):
+        raise ValidationFailed("Use the studio session endpoint to continue a studio session")
+    return value

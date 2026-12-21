@@ -10,11 +10,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from foundry_lite.application.ports.ai_run_repository import AiToolCallRecord
-from foundry_lite.application.ports.tool_executor import ConfirmationPolicy, ToolEffect, ToolExecutionRequest
+from foundry_lite.application.ports.tool_executor import (
+    ConfirmationPolicy,
+    ToolEffect,
+    ToolExecutionRequest,
+    ToolExecutionResult,
+)
 from foundry_lite.application.services.base import CoreService
 from foundry_lite.application.services.mcp_json_schema import McpJsonSchemaError, validate_mcp_json_schema
 from foundry_lite.domain.context import RequestContext
@@ -136,10 +141,19 @@ class ToolBrokerService(CoreService):
     required_collaborators = ()
 
     def execute(self, ctx: RequestContext, request: ToolBrokerRequest) -> ToolBrokerResult:
+        return self.execute_with(ctx, request, self.tool_executor.execute)
+
+    def execute_with(
+        self,
+        ctx: RequestContext,
+        request: ToolBrokerRequest,
+        executor: Callable[[RequestContext, ToolExecutionRequest], ToolExecutionResult],
+    ) -> ToolBrokerResult:
+        """Call a server-selected domain executor only after all broker checks."""
         spec = _published_spec(request)
         arguments = _validated_arguments(spec, request.tool_call.arguments_json)
         self._authorize(ctx, request, spec, arguments)
-        execution = self.tool_executor.execute(ctx, _execution_request(request, arguments))
+        execution = executor(ctx, _execution_request(request, arguments))
         output = _bounded_output(ctx, request, spec, dict(execution.output_json), self.policy)
         return _broker_result(ctx, request, spec, output, arguments, execution.status)
 

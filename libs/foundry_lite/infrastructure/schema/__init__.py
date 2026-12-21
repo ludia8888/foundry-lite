@@ -44,6 +44,12 @@ from foundry_lite.infrastructure.schema.ai import (
     ai_tool_calls,
     ai_usage_ledger,
 )
+from foundry_lite.infrastructure.schema.aip_studio import (
+    aip_studio_events,
+    aip_studio_releases,
+    aip_studio_sessions,
+    aip_studio_versions,
+)
 from foundry_lite.infrastructure.schema.base import POSTGRES_TENANT_SETTING, metadata
 from foundry_lite.infrastructure.schema.code_repositories import (
     code_branch_builds,
@@ -243,6 +249,10 @@ __all__ = [
     "explorations",
     "exploration_versions",
     "exploration_favorites",
+    "aip_studio_versions",
+    "aip_studio_releases",
+    "aip_studio_sessions",
+    "aip_studio_events",
     "workshop_modules",
     "workspace_navigation",
     "workshop_versions",

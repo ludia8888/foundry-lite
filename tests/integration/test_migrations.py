@@ -230,6 +230,19 @@ def test_exploration_upgrade_preserves_the_existing_discovery_workspace(tmp_path
         assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "7ab1936f4e21"
         assert set(inspect(conn).get_table_names()) - names == {"workspace_navigation"}
         assert conn.scalar(text("SELECT COUNT(*) FROM workspace_navigation")) == 0
+        names = set(inspect(conn).get_table_names())
+    with pytest.raises(RuntimeError, match="Run Alembic migrations"):
+        db.create_database(engine)
+    command.upgrade(config, "a81d02b36e97")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "a81d02b36e97"
+        assert set(inspect(conn).get_table_names()) - names == {
+            "aip_studio_versions",
+            "aip_studio_releases",
+            "aip_studio_sessions",
+            "aip_studio_events",
+        }
+        assert conn.scalar(text("SELECT COUNT(*) FROM aip_studio_events")) == 0
     db.create_database(engine)
 
 

@@ -1,0 +1,93 @@
+.aip-manager{display:flex;flex:1;min-height:0;background:var(--canvas)}
+.aip-manager>main{min-width:0;overflow:auto;flex:1}
+.aip-manager>.aip-preview{flex-basis:clamp(325px,31vw,550px)}
+.aip-mast{background:var(--paper);padding:20px 18px 0;border-bottom:1px solid var(--edge)}
+.aip-mast>.aip-row{gap:13px}
+.aip-mast .aip-tabs{margin:10px 0 0;padding:0;border:0}
+.aip-mgr-grid{padding:16px;display:grid;gap:15px;grid-template-columns:minmax(270px,28%) minmax(0,1fr);align-items:start}
+.aip-mgr-grid aside{display:grid;gap:14px}
+.aip-mgr-grid .aip-card h3{padding:12px 16px;font-size:12px}
+.aip-mgr-grid .aip-pad{grid-template-columns:minmax(0,1fr)}
+.aip-mgr-grid .aip-props{gap:10px 18px}
+.aip-mgr-grid .aip-card h3:has(select){padding-block:6px}
+.aip-mgr-grid .aip-code{background:transparent;max-height:none;padding-inline:18px;font-size:12px;color:var(--blue);line-height:1.58}
+.aip-source-file{font-size:12px;padding:12px;display:flex;align-items:center;gap:9px;border:1px solid var(--edge);border-radius:4px;color:var(--blue)}
+.aip-source-file small{margin-top:3px;display:block}
+.aip-source-file:hover{background:var(--canvas)}
+.aip-source-file svg:last-child{margin-left:auto}
+.aip-sessions{margin:14px}
+.aip-sessions>.aip-row{margin:9px 12px}
+.aip-sessions .aip-search{flex:1;min-width:170px}
+.aip-sessions .aip-table td{padding-block:12px}
+.aip-sessions .aip-table a:not([class]){color:var(--ink)}
+.aip-tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;line-height:1.5;padding:2px 8px;white-space:nowrap;background:var(--hover);color:var(--ink);border-radius:15px}
+.aip-tag.completed,.aip-tag.open{color:#13765a;background:#dff5ec}
+.aip-tag.failed{color:#ba183a;background:#ffe2e6}
+.aip-tag.running{color:var(--blue);background:var(--tint)}
+.aip-inspector{display:flex;flex-direction:column;min-height:0;height:100%;background:var(--canvas)}
+.aip-inspect-head{display:flex;gap:10px;align-items:flex-start;flex:none;background:var(--paper);padding:10px 17px 14px 12px;border-bottom:1px solid var(--edge)}
+.aip-meta{margin-top:4px;gap:12px;color:var(--muted);font-size:11px}
+.aip-meta>span{display:inline-flex;align-items:center;gap:5px}
+.aip-inspect-body{display:flex;flex-direction:column;padding:9px;gap:9px;flex:1;min-height:0}
+.aip-inspect-body>.aip-card:first-child{flex:none}
+.aip-timebar{padding:6px 12px;color:var(--muted);font-size:12px}
+.aip-interval{background:var(--canvas);border:1px solid var(--edge);border-radius:3px;display:inline-flex;align-items:center;padding:5px 9px;gap:7px;font-size:11px}
+.aip-timeline{border-collapse:collapse;table-layout:fixed;width:100%;white-space:nowrap}
+.aip-timeline :is(th,td){border:1px solid var(--line);padding:4px;min-width:102px;height:36px;text-align:center}
+.aip-timeline th{font-weight:400;color:var(--muted);font-size:11px}
+.aip-timeline thead th{background:var(--canvas);font-variant-numeric:tabular-nums}
+.aip-timeline tr th:first-child{text-align:left;background:var(--paper);position:sticky;left:0;padding-left:14px;width:17%;font-size:12px;color:var(--ink)}
+.aip-timeline tbody td{background-image:repeating-linear-gradient(90deg,transparent 0,transparent calc(25% - 1px),var(--line) 25%)}
+.aip-timeline tbody td.active{background-color:var(--tint)}
+.aip-timeline button{display:inline-flex;align-items:center;justify-content:center;padding:5px}
+.aip-timeline td.active button,.aip-timeline button:hover{color:var(--blue)}
+.aip-timeline tr:first-child svg{fill:currentColor;color:var(--muted);width:10px}
+.aip-timeline tr:nth-child(2) svg{color:#2d72d2}
+.aip-timeline tr:nth-child(3) svg{color:var(--purple)}
+.aip-inspect-main{flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.aip-inspect-main h3{border-bottom:none;min-height:40px;padding:7px 13px;font-size:12.5px}
+.aip-state-grid{display:grid;grid-template-columns:minmax(360px,44%) minmax(0,1fr);min-height:0;flex:1}
+.aip-state,.aip-event-list,.aip-logs{display:flex;flex-direction:column;min-height:0;overflow:auto}
+.aip-event-list{border-right:1px solid var(--edge)}
+.aip-event-list .aip-search,.aip-logs .aip-search{margin:0 10px 8px}
+.aip-event-list tr{cursor:pointer}
+.aip-event-list .aip-table td{font-size:12px;border:0;padding-block:10px}
+.aip-event-list .aip-table td:first-child{color:var(--muted);font-variant-numeric:tabular-nums}
+.aip-event-list td svg:first-child{fill:var(--muted)}
+.aip-event-list tr.active td{color:var(--blue)}
+.aip-state>.aip-code{flex:1;max-height:none}
+.aip-state .aip-messages{max-width:850px}
+.aip-state .aip-messages details[open] summary{margin-bottom:6px}
+.aip-state .aip-messages details[open] .aip-code{border:1px solid var(--edge);background:transparent}
+.aip-logs>.aip-row{padding:8px 12px;font-size:12px}
+.aip-logs .aip-code{max-width:290px;font-size:11px}
+.aip-trace{padding:18px;overflow:auto}
+.aip-axis{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;border-bottom:1px solid var(--edge);padding-bottom:7px;margin-bottom:13px}
+.aip-trace summary{position:relative;height:30px;background:var(--canvas);margin-bottom:5px;border-radius:3px;font-size:12px}
+.aip-trace summary span{position:relative;display:flex;align-items:center;gap:7px;padding-left:8px}
+.aip-trace .aip-span{position:absolute;top:0;bottom:0;background:#72bebc60;border-left:2px solid #129b97;border-radius:3px}
+.aip-logs details summary,.aip-state details summary{color:var(--muted);font-size:12px}
+@media(max-width:1190px){
+ .aip-manager.opened .aip-mgr-grid{grid-template-columns:minmax(0,1fr)}
+ .aip-manager.opened .aip-mgr-grid aside{grid-template-columns:1fr}
+}
+@media(max-width:820px){
+ .aip-manager.opened>main{display:none}
+ .aip-manager>.aip-preview{flex-basis:100%}
+ .aip-mgr-grid{grid-template-columns:1fr;padding:9px}
+ .aip-mast h1{font-size:16px}
+ .aip-mgr-grid h3{flex-wrap:wrap}
+ .aip-inspector{overflow:auto}
+ .aip-inspect-body{display:block;flex:none}
+ .aip-inspect-main{margin-top:9px}
+ .aip-state-grid{display:block}
+ .aip-event-list{max-height:270px;border-bottom:1px solid var(--edge)}
+ .aip-inspect-head{flex-wrap:wrap;gap:5px}
+ .aip-inspect-head>div{flex:1}
+ .aip-inspect-head>.aip-btn{width:100%}
+ .aip-meta{gap:7px}
+ .aip-state .aip-messages{flex:none}
+ .aip-timeline{table-layout:auto;min-width:560px}
+ .aip-inspector .aip-interval{display:none}
+ .aip-timebar{gap:4px;padding:6px}
+}

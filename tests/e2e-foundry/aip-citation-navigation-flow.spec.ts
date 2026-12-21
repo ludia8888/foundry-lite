@@ -144,6 +144,7 @@ test("AIP citation opens only by signed token and renders server-verified PDF co
   );
 
   await page.goto("/aip");
+  await page.getByRole("tab", { name: "실제 업무", exact: true }).click();
   await page.getByRole("button", { name: "실행", exact: true }).click();
   const evidenceLink = page.getByRole("link", { name: "원본 근거 열기" });
   await expect(evidenceLink).toBeVisible();

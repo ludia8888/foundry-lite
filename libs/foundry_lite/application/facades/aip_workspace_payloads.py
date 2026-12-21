@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import cast
 
 from foundry_lite.application.ports.tool_executor import ConfirmationPolicy, ToolEffect
+from foundry_lite.application.services.aip.agent_runtime_contracts import client_session_id
 from foundry_lite.application.services.aip.logic_runtime import LogicBlock
 from foundry_lite.application.services.aip.runtime_services import (
     AgentRuntimeRequest,
@@ -39,7 +40,7 @@ def builder_runtime_request_from_payload(payload: Mapping[str, object]) -> Build
     return BuilderRuntimeRequest(
         logic_run_id=logic_run_id,
         ai_run_id=_optional_text(payload, "aiRunId"),
-        session_id=_optional_text(payload, "sessionId"),
+        session_id=client_session_id(_optional_text(payload, "sessionId")),
         draft=draft,
         input_json=_mapping(payload, "inputJson"),
         user_message=_text_default(payload, "userMessage", ""),
@@ -68,7 +69,7 @@ def agent_runtime_request_from_payload(payload: Mapping[str, object]) -> AgentRu
         state_json=_mapping(payload, "stateJson"),
         output_schema=_optional_mapping(payload, "outputSchema"),
         ai_run_id=_optional_text(payload, "aiRunId"),
-        session_id=_optional_text(payload, "sessionId"),
+        session_id=client_session_id(_optional_text(payload, "sessionId")),
         ontology_version_id=_text_default(payload, "ontologyVersionId", "active-ontology"),
         environment=_text_default(payload, "environment", "prod"),
         data_classification=_text_default(payload, "dataClassification", "internal"),

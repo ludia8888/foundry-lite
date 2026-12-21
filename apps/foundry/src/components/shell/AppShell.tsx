@@ -1,3 +1,4 @@
+import { isStudio } from "@/lib/aip-paths";
 import { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 
@@ -73,6 +74,7 @@ function WorkspaceShell() {
   );
   const { pathname, search } = useLocation();
   const isImmersiveBuilder =
+    isStudio(pathname) ||
     pathname === "/pipelines" ||
     pathname.startsWith("/pipelines/") ||
     pathname === "/document-intelligence" ||

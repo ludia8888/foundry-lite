@@ -11,6 +11,7 @@ import {
   FolderClosed,
   type LucideIcon,
 } from "lucide-react";
+import { studioPath } from "@/lib/aip-paths";
 import { SCREENS } from "@/lib/screens";
 import type { RecentVisit } from "./recent-visits";
 
@@ -26,6 +27,8 @@ export const categories: Record<
 export const tabs = Object.keys(categories) as QuicksearchCategory[];
 export const kindNames: Record<string, string> = {
   application: "플랫폼 앱",
+  aip_draft: "AIP 초안",
+  aip_publication: "AIP 에이전트",
   object_type: "객체 유형",
   object: "객체",
   dataset: "데이터셋",
@@ -78,6 +81,8 @@ function applicationPath(path?: string | null) {
 /** Build a route from typed coordinates. Arbitrary registered paths are never navigation targets. */
 export function routeFor(hit: QuicksearchHit) {
   if (hit.isTrashed) return projectUrl(hit);
+  const workspace = studioPath(hit.kind, hit.ref, hit.operationsPath);
+  if (workspace) return workspace;
   const ref = encodeURIComponent(hit.ref);
   if (hit.kind === "dataset") return "/datasets?ref=" + ref;
   if (hit.kind === "object_type" || hit.kind === "object") {

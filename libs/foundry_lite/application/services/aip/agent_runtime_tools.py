@@ -21,6 +21,13 @@ from foundry_lite.application.services.aip.action_proposal import (
     ActionProposalRequest,
     ActionProposalResult,
 )
+from foundry_lite.application.services.aip.agent_runtime_tool_contracts import (
+    AgentRuntimeActionProposalRequest,
+    AgentRuntimeToolRequest,
+)
+from foundry_lite.application.services.aip.agent_runtime_tool_contracts import (
+    AgentRuntimeFdeToolRequest as AgentRuntimeFdeToolRequest,
+)
 from foundry_lite.application.services.aip.context_compiler import CompiledContext, ToolDefinition
 from foundry_lite.application.services.aip.fde_ontology_tools import FdeOntologyToolError
 from foundry_lite.application.services.aip.fde_tool_result import FdePlatformToolError, FdePlatformToolRequest
@@ -121,69 +128,6 @@ def execute_action_proposal_tool_call(
     return _action_proposal_execution(ctx, request, tool_call, spec, arguments, proposal, occurred_at)
 
 
-class AgentRuntimeToolRequest(Protocol):
-    @property
-    def model_alias(self) -> str: ...
-
-    @property
-    def environment(self) -> str: ...
-
-    @property
-    def output_schema(self) -> Mapping[str, object] | None: ...
-
-    @property
-    def max_output_tokens(self) -> int: ...
-
-    @property
-    def agent_run_id(self) -> str: ...
-
-    @property
-    def data_classification(self) -> str: ...
-
-    @property
-    def region_requirement(self) -> str | None: ...
-
-    @property
-    def max_tool_calls(self) -> int: ...
-
-    @property
-    def max_tool_output_bytes(self) -> int: ...
-
-    @property
-    def tool_manifest(self) -> tuple[ToolSpec, ...]: ...
-
-    @property
-    def agent_allowed_tools(self) -> tuple[str, ...]: ...
-
-    @property
-    def allowed_classifications(self) -> tuple[str, ...] | None: ...
-
-
-class AgentRuntimeActionProposalRequest(AgentRuntimeToolRequest, Protocol):
-    @property
-    def agent_allowed_actions(self) -> tuple[str, ...]: ...
-
-    @property
-    def policy_version(self) -> str: ...
-
-
-class AgentRuntimeFdeToolRequest(AgentRuntimeToolRequest, Protocol):
-    @property
-    def branch_id(self) -> str | None: ...
-
-    @property
-    def fde_scope_ref(self) -> str | None: ...
-
-    @property
-    def tool_catalog(self) -> tuple[ToolSpec, ...]: ...
-
-    @property
-    def approved_tool_ids(self) -> tuple[str, ...]: ...
-
-    @property
-    def state_json(self) -> Mapping[str, object]: ...
-
-
 def tool_definitions(tools: tuple[ToolSpec, ...]) -> tuple[ToolDefinition, ...]:
     return tuple(
         ToolDefinition(
@@ -233,6 +177,10 @@ def followup_model_request(
     permitted = request.agent_allowed_tools if active_tool_ids is None else active_tool_ids
     return ModelRequest(
         model_alias=request.model_alias,
+        expected_model_id=request.expected_model_id,
+        expected_model_revision=request.expected_model_revision,
+        temperature=request.temperature,
+        timeout_seconds=request.timeout_seconds,
         messages=tool_execution.followup_messages,
         environment=request.environment,
         tools=_model_tool_names(manifest, permitted),

@@ -117,6 +117,7 @@ from foundry_lite.application.ports import (
     ContextProvider,
     RuntimeRepository,
 )
+from foundry_lite.application.ports.aip_studio_repository import AipStudioRepository
 from foundry_lite.application.ports.backup_artifact_store import BackupArtifactStore
 from foundry_lite.application.ports.code_repository import CodeRepository
 from foundry_lite.application.ports.connector_adapter import ConnectorAdapter
@@ -173,6 +174,7 @@ class CoreDependencies(ActionDependencyAccessors, DataDependencyAccessors, Gover
     code_repository: CodeRepository
     ontology_discovery_repository: OntologyDiscoveryRepository
     exploration_repository: ExplorationRepository
+    aip_studio_repository: AipStudioRepository
     workshop_repository: WorkshopRepository
     workspace_navigation_repository: WorkspaceNavigationRepository
     sql_worksheet_repository: SqlWorksheetRepository

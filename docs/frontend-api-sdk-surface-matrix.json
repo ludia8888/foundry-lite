@@ -622,6 +622,118 @@
       "proofClass": "sdk-request-contract"
     },
     {
+      "id": "aip.models.list",
+      "route": "GET /api/aip/models",
+      "productArea": "aip-studio",
+      "sdkSurface": "aip.models.list",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Resolved aliases, limits, data handling constraints and test flags, excluding connection secrets.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "aip.studio.list",
+      "route": "GET /api/aip/studio/files",
+      "productArea": "aip-studio",
+      "sdkSurface": "aip.studio.list",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Visible drafts and publications filtered by Compass role, tenant and trash state.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "aip.studio.get",
+      "route": "GET /api/aip/studio/files/{ref}",
+      "productArea": "aip-studio",
+      "sdkSurface": "aip.studio.get",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Read a pinned version with history and restrict access to the source instructions.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "aip.studio.save",
+      "route": "POST /api/aip/studio/files/{ref}/versions",
+      "requiresIdempotencyKey": true,
+      "productArea": "aip-studio",
+      "sdkSurface": "aip.studio.save",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Save an immutable draft after checking the active editor, model pin, revision and request key. Enforce Idempotency-Key and reject conflicting replays.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "aip.studio.publish",
+      "route": "POST /api/aip/studio/files/{ref}/publish",
+      "requiresIdempotencyKey": true,
+      "productArea": "aip-studio",
+      "sdkSurface": "aip.studio.publish",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Publish a validated snapshot as a versioned file, with independent authorization at both locations. Enforce Idempotency-Key and reject conflicting replays.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "aip.studio.sessions",
+      "route": "GET /api/aip/studio/files/{ref}/sessions",
+      "productArea": "aip-studio",
+      "sdkSurface": "aip.studio.sessions",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "List only the caller's sessions for the accessible resource and matching authorization scope.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "aip.studio.start",
+      "route": "POST /api/aip/studio/files/{ref}/sessions",
+      "requiresIdempotencyKey": true,
+      "productArea": "aip-studio",
+      "sdkSurface": "aip.studio.start",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Bind typed inputs and selected evidence. Optional deferred first turns can be observed and cancelled. Enforce Idempotency-Key and reject conflicting replays.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "aip.studio.session",
+      "route": "GET /api/aip/studio/sessions/{session_id}",
+      "productArea": "aip-studio",
+      "sdkSurface": "aip.studio.session",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Recheck context and authority before projecting the encrypted conversation up to a selected event.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
+      "id": "aip.studio.update",
+      "route": "POST /api/aip/studio/sessions/{session_id}/events",
+      "requiresIdempotencyKey": true,
+      "productArea": "aip-studio",
+      "sdkSurface": "aip.studio.update",
+      "rawRequestPolicy": "named-sdk-only",
+      "operatorEvidence": "Check journal revision and command replay, run the model, rate answers or submit a verified proposal for human review. Enforce Idempotency-Key and reject conflicting replays.",
+      "proofTests": [
+        "test_sdk_request_contract_covers_all_frontend_surface_routes"
+      ],
+      "proofClass": "sdk-request-contract"
+    },
+    {
       "id": "aip.builder.validate",
       "route": "POST /api/aip/builder/validate",
       "productArea": "aip-builder",

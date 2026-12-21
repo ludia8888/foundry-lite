@@ -1,5 +1,6 @@
 """Repositories for the interactive authoring and exploration workspaces."""
 
+from foundry_lite.application.ports.aip_studio_repository import AipStudioRepository
 from foundry_lite.application.ports.code_repository import CodeRepository
 from foundry_lite.application.ports.exploration_repository import ExplorationRepository
 from foundry_lite.application.ports.ontology_discovery_repository import OntologyDiscoveryRepository
@@ -12,6 +13,7 @@ __all__ = [
     "ExplorationRepository",
     "OntologyDiscoveryRepository",
     "SqlWorksheetRepository",
+    "AipStudioRepository",
     "WorkshopRepository",
     "WorkspaceNavigationRepository",
 ]

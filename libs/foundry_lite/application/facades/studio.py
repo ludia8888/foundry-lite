@@ -1,0 +1,38 @@
+"""Public AIP authoring and session APIs."""
+
+from __future__ import annotations
+
+from foundry_lite.application.services.aip.studio_documents import Draft, Publication
+from foundry_lite.application.services.aip.studio_events import SessionCommand, StartSession
+from foundry_lite.application.services.aip.studio_service import StudioService
+from foundry_lite.application.services.aip.studio_session_service import StudioSessionService
+from foundry_lite.application.services.aip.studio_validation import Payload
+from foundry_lite.domain.context import RequestContext
+
+
+class AipStudio:
+    def __init__(self, studio: StudioService, sessions: StudioSessionService) -> None:
+        self._studio = studio
+        self._sessions = sessions
+
+    def list_documents(self, *, ctx: RequestContext) -> Payload:
+        return self._studio.list_documents(ctx)
+
+    def get_document(
+        self, ref: str, *, ctx: RequestContext, version: int | None = None, before: int | None = None
+    ) -> Payload:
+        return self._studio.get_document(ctx, ref, version=version, before=before)
+
+    def change_document(self, command: Draft | Publication, *, idempotency_key: str, ctx: RequestContext) -> Payload:
+        return self._studio.change_document(ctx, command, idempotency_key=idempotency_key)
+
+    def list_sessions(self, ref: str, *, ctx: RequestContext) -> Payload:
+        return self._sessions.list_sessions(ctx, ref)
+
+    def get_session(self, session_id: str, *, ctx: RequestContext, through: int | None = None) -> Payload:
+        return self._sessions.get_session(ctx, session_id, through=through)
+
+    def change_session(
+        self, command: StartSession | SessionCommand, *, ctx: RequestContext, idempotency_key: str
+    ) -> Payload:
+        return self._sessions.change_session(ctx, command, idempotency_key=idempotency_key)

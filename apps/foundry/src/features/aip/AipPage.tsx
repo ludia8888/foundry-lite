@@ -1,3 +1,4 @@
+import { AipLinks } from "./studio/AipLinks";
 import { useState } from "react";
 
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -34,6 +35,7 @@ export default function AipPage() {
         }
       />
 
+      <AipLinks />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList
           variant="line"

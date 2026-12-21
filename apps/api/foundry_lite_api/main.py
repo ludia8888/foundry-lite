@@ -41,6 +41,7 @@ from foundry_lite_api.request_context import (  # noqa: F401
 from foundry_lite_api.routers import (
     actions,
     aip,
+    aip_studio,
     auth,
     builder_mcp,
     code_repositories,
@@ -426,6 +427,7 @@ for resource_router in (
     ontology.router,
     ontology_discovery.router,
     aip.router,
+    aip_studio.router,
     media.router,
     objects.router,
     auth.router,

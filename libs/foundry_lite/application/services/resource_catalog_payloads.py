@@ -138,6 +138,8 @@ def resource_request(
         raise ValidationFailed("use the lineage files endpoint")
     if "object_exploration" in reserved:
         raise ValidationFailed("use the saved explorations endpoint")
+    if reserved & {"aip_studio", "aip_draft", "aip_publication"} or "studioKind" in metadata:
+        raise ValidationFailed("use AIP Studio to create or publish AIP files")
     if "sql_worksheet" in reserved:
         raise ValidationFailed("use the SQL worksheets endpoint")
     if "referenceTarget" in metadata:

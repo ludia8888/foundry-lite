@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
 
 from foundry_lite.application.ports import ActionTypeRow, ObjectRecordRow, TransactionContext
 from foundry_lite.application.ports.ai_run_repository import AiLedgerRow
@@ -57,11 +58,17 @@ class ActionProposalService(CoreService):
     # an import cycle through the activation service's logic validation.
     ontology_service: ActionOntologyLookup
 
-    def propose(self, ctx: RequestContext, request: ActionProposalRequest) -> ActionProposalResult:
+    def propose(
+        self,
+        ctx: RequestContext,
+        request: ActionProposalRequest,
+        *,
+        review_transaction: TransactionContext | None = None,
+    ) -> ActionProposalResult:
         _validate_request(request)
         self._require_policy(ctx, request)
         execution_plan = self._execution_plan(ctx, request)
-        with self.engine.begin() as transaction:
+        with self.engine.begin() if review_transaction is None else nullcontext(review_transaction) as transaction:
             ledger = self.ai_run_repository.ledger_for_run(
                 transaction=transaction, tenant_id=ctx.tenant_id, ai_run_id=request.originating_ai_run_id
             )
@@ -84,14 +91,8 @@ class ActionProposalService(CoreService):
                 object_versions=action_plan_object_versions(execution_plan),
             )
         proposal = _action_proposal_payload(request, evidence_refs, fingerprint, execution_plan)
-        review = self._create_review(ctx, request, evidence_refs, fingerprint, proposal)
-        return ActionProposalResult(
-            proposal_id=str(proposal["proposalId"]),
-            proposal_fingerprint=fingerprint,
-            review_id=str(review["id"]),
-            review_payload=review,
-            action_proposal=proposal,
-        )
+        review = self._create_review(ctx, request, evidence_refs, fingerprint, proposal, transaction=review_transaction)
+        return _proposal_result(review, proposal, fingerprint)
 
     def propose_external_mcp(
         self,
@@ -175,6 +176,7 @@ class ActionProposalService(CoreService):
         fingerprint: str,
         proposal: Mapping[str, object],
         idempotency_key: str | None = None,
+        transaction: TransactionContext | None = None,
     ) -> Mapping[str, object]:
         if proposal.get("source") == "ontology_mcp":
             return self._create_external_mcp_review(ctx, request, evidence_refs, fingerprint, proposal, idempotency_key)
@@ -189,6 +191,7 @@ class ActionProposalService(CoreService):
             assignee_user_id=request.assignee_user_id,
             action_proposal=proposal,
             proposal_fields=_review_proposal_fields(request, fingerprint),
+            transaction=transaction,
         )
 
     def _create_external_mcp_review(
@@ -479,3 +482,13 @@ def _hash_json(value: Mapping[str, object]) -> str:
 
 def _json_block(value: Mapping[str, object]) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
+def _proposal_result(review: JsonObject, proposal: JsonObject, fingerprint: str) -> ActionProposalResult:
+    return ActionProposalResult(
+        proposal_id=str(proposal["proposalId"]),
+        proposal_fingerprint=fingerprint,
+        review_id=str(review["id"]),
+        review_payload=review,
+        action_proposal=proposal,
+    )

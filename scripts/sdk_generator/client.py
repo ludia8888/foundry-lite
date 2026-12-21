@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 
+from scripts.sdk_generator import aip_studio
 from scripts.sdk_generator.surface import ActionClientSurface, ObjectClientSurface, SdkClientSurface
 from scripts.sdk_generator.typescript_osdk import _ts_osdk_runtime_lines
 
@@ -670,6 +671,7 @@ def _client_type_lines(surface: SdkClientSurface) -> list[str]:
             "    list(): Promise<MaterializationSpecList>;",
             "  };",
             "  aip: {",
+            *aip_studio.DECLARATIONS,
             "    models: { list(): Promise<{ models: AipModelChoice[] }> };",
             "    builder: {",
             "      validate(payload: AipBuilderValidateRequest): Promise<AipBuilderValidationResult>;",
@@ -4149,6 +4151,7 @@ def _client_runtime_lines(surface: SdkClientSurface) -> list[str]:
         "      list: () => request<MaterializationSpecList>(`/api/materializations`),",
         "    },",
         "    aip: {",
+        *aip_studio.IMPLEMENTATION,
         "      models: { list: () => request<{ models: AipModelChoice[] }>(`/api/aip/models`) },",
         "      builder: {",
         "        validate: (payload: AipBuilderValidateRequest) =>",

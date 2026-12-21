@@ -21,7 +21,12 @@
     "aip/llm-provider-compatible-apis": "https://www.palantir.com/docs/foundry/aip/llm-provider-compatible-apis/",
     "aip/supported-llms": "https://www.palantir.com/docs/foundry/aip/supported-llms/",
     "aip/aip-security": "https://www.palantir.com/docs/foundry/aip/aip-security/",
-    "aip/agent-stack": "https://www.palantir.com/docs/foundry/aip/agent-stack/"
+    "aip/agent-stack": "https://www.palantir.com/docs/foundry/aip/agent-stack/",
+    "agent-builder/overview": "https://www.palantir.com/docs/foundry/agent-builder/overview/",
+    "agent-builder/core-concepts": "https://www.palantir.com/docs/foundry/agent-builder/core-concepts/",
+    "agent-builder/getting-started": "https://www.palantir.com/docs/foundry/agent-builder/getting-started/",
+    "agent-manager/overview": "https://www.palantir.com/docs/foundry/agent-manager/overview/",
+    "agent-manager/session-debugging": "https://www.palantir.com/docs/foundry/agent-manager/session-debugging/"
   },
   "capabilities": [
     {
@@ -56,6 +61,91 @@
         "No live provider account or provider-compatible public proxy is established by these tests.",
         "The local adapter returns one completed text event and does not stream incremental provider tokens."
       ]
+    },
+    {
+      "id": "agent-authoring",
+      "status": "partial",
+      "sources": [
+        "agent-builder/overview",
+        "agent-builder/core-concepts",
+        "agent-builder/getting-started",
+        "aip/agent-stack"
+      ],
+      "behavior": "Create an agent in a project folder, configure typed inputs, precomputed variables, prompts, model and tools, inspect a preview and publish a version in a separate file.",
+      "implementation": [
+        "apps/foundry/src/features/aip/studio/Builder.tsx",
+        "apps/foundry/src/features/aip/studio/PromptEditor.tsx",
+        "apps/foundry/src/features/aip/studio/AgentFields.tsx",
+        "apps/foundry/src/features/aip/studio/ModelPicker.tsx",
+        "apps/foundry/src/features/aip/studio/VariableFields.tsx",
+        "apps/foundry/src/features/aip/studio/FileDialog.tsx",
+        "libs/foundry_lite/application/services/aip/studio_service.py",
+        "libs/foundry_lite/application/services/aip/studio_agent_definition.py",
+        "libs/foundry_lite/application/services/aip/studio_context.py",
+        "libs/foundry_lite/application/services/aip/studio_access.py",
+        "libs/foundry_lite/application/services/aip/studio_documents.py",
+        "apps/api/foundry_lite_api/routers/aip_studio.py",
+        "scripts/sdk_generator/aip_studio.py",
+        "libs/foundry_lite/infrastructure/repositories/aip_studio_repository.py",
+        "migrations/versions/a81d02b36e97_aip_studio.py"
+      ],
+      "evidence": [
+        "tests/integration/test_aip_studio.py",
+        "tests/e2e-foundry/aip-studio-flow.spec.ts",
+        "tests/contracts/test_aip_studio_repository_contract.py",
+        "tests/integration/test_migrations.py",
+        "tests/sdk/request_contract.mjs"
+      ],
+      "observed": "Browser tests establish a new file, use slash insertion, project an Order, persist and reload, inspect a preview source, publish and reject a stale edit in another tab. SQLite and PostgreSQL storage contracts cover private sessions and revisions.",
+      "gaps": [
+        "Scalar inputs and scalar or flat record outputs. Object variables support explicit lookup, equality filter, one-hop traversal per step, count and sum over bounded results. A session pins up to 20 distinct objects.",
+        "Markdown source and preview with references. No collaborative branch merge or remote managed model catalog. No arbitrary custom tool code, function-backed variables or writes in preview.",
+        "Files are versioned with local Compass permissions. The publication target defaults to the user's home project. This is not a deployment."
+      ],
+      "route": "/workspace/agent-builder/",
+      "visualComparison": "Compared the public editor, prompt insert menu, model selector, input options and Debug captures against local Chromium at 1440×850 and the 390×844 tabbed layout. Local typography, icons, identifiers and controls differ."
+    },
+    {
+      "id": "agent-sessions",
+      "status": "partial",
+      "sources": [
+        "agent-manager/overview",
+        "agent-manager/session-debugging",
+        "aip/agent-stack",
+        "aip/aip-security"
+      ],
+      "behavior": "Select an agent version, start a session, send follow-ups and inspect a timeline, prior state, model calls and searchable events.",
+      "implementation": [
+        "apps/foundry/src/features/aip/studio/Manager.tsx",
+        "apps/foundry/src/features/aip/studio/SessionInspector.tsx",
+        "apps/foundry/src/features/aip/studio/Trace.tsx",
+        "apps/foundry/src/features/aip/studio/Conversation.tsx",
+        "apps/foundry/src/features/aip/studio/Messages.tsx",
+        "libs/foundry_lite/application/services/aip/studio_session_service.py",
+        "libs/foundry_lite/application/services/aip/studio_run.py",
+        "libs/foundry_lite/application/services/aip/studio_events.py",
+        "libs/foundry_lite/application/services/aip/studio_journal.py",
+        "libs/foundry_lite/application/services/aip/studio_tools.py",
+        "libs/foundry_lite/application/services/aip/studio_review.py",
+        "libs/foundry_lite/application/services/aip/tool_broker.py",
+        "libs/foundry_lite/application/services/aip/action_proposal.py"
+      ],
+      "evidence": [
+        "tests/integration/test_aip_studio.py",
+        "tests/e2e-foundry/aip-studio-flow.spec.ts",
+        "tests/unit/test_agent_runtime.py",
+        "tests/unit/test_tool_broker.py",
+        "tests/unit/test_action_proposal_service.py"
+      ],
+      "observed": "A local versioned agent used an actual Qwen3 model and a selected Order. The first answer inferred an unsupported currency. After revising the prompt, the model retained the source amount and status with currency unspecified and cited the exact object. CITATION IDs indicate selected material, not a correctness guarantee. Controlled adapters verify delayed cancellation, duplicate submission, invalid output, retries and a proposal sent once to review. Browser tests use a deterministic test adapter.",
+      "gaps": [
+        "Owner-private sessions require the original authorization scope and current resource access. Cross-user session collaboration and production identity policy equivalence are unverified.",
+        "The timeline orders stored events, and trace bars cover recorded runs. Logs are filtered journal and run events. No raw provider logs, prompt-caching telemetry or unobserved compute spans.",
+        "At most 128 journal events with up to six recent exchanges in model history, one brokered read or proposed action per turn. Server-side cancellation suppresses late replies and does not guarantee interruption of a provider call.",
+        "Action proposals require a pinned target in the initial context, explicit human submission and the existing review flow. A model does not perform a direct edit."
+      ],
+      "route": "/workspace/agent-manager/",
+      "visualComparison": "Compared the public Manager metadata pane, session table and debugging screenshots including Trace and Logs to local Chromium. The local source preview is the saved configuration, with fields hidden for readers lacking source access."
     }
   ]
 }

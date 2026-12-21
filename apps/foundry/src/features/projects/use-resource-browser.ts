@@ -1,3 +1,4 @@
+import { studioPath } from "@/lib/aip-paths";
 import type {
   CatalogEditRequest,
   ProjectFolder,
@@ -100,6 +101,8 @@ export function projectHref(
   return "/projects?" + params;
 }
 export function openTarget(row: ResourceRow) {
+  if (row.sourceSurface === "aip_studio" && row.sourceRef)
+    return studioPath(row.kind, row.sourceRef, row.operationsPath);
   if (row.sourceSurface === "project_reference")
     return "/projects?reference=" + encodeURIComponent(row.rid);
   const ref = encodeURIComponent(row.sourceRef ?? row.rid);

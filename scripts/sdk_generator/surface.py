@@ -242,6 +242,10 @@ def client_surface(ontology: OntologyDef) -> SdkClientSurface:
         ),
         materializations=("run", "list"),
         aip=(
+            OperationClientSurface("models", ("list",)),
+            OperationClientSurface(
+                "studio", ("list", "get", "save", "publish", "sessions", "start", "session", "update")
+            ),
             OperationClientSurface("builder", ("validate", "run")),
             OperationClientSurface("agent", ("run",)),
             OperationClientSurface("fde", ("catalog", "run", "approveMcpConfirmation")),

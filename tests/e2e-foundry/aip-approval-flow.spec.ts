@@ -63,6 +63,7 @@ async function currentOrder(page: Page): Promise<OrderObject> {
 }
 
 function actionProposalGraph(order: OrderObject, reason: string, claimText: string) {
+  const requestedAt = Date.now();
   const objectId = order.objectId;
   const expectedObjectVersion = order.objectVersion;
   return {
@@ -117,7 +118,7 @@ function actionProposalGraph(order: OrderObject, reason: string, claimText: stri
             object_id: objectId,
             property_names: ["orderId", "status", "priority", "customerId"],
           },
-          occurredAt: "2026-07-07T00:00:00Z",
+          occurredAt: new Date(requestedAt).toISOString(),
         },
         dependsOn: ["input"],
       },
@@ -131,7 +132,7 @@ function actionProposalGraph(order: OrderObject, reason: string, claimText: stri
           expectedObjectVersion,
           parameters: { reason },
           evidenceContextIds: ["ctx-order-ops"],
-          expiresAt: "2026-08-01T00:10:00Z",
+          expiresAt: new Date(requestedAt + 30 * 60 * 1000).toISOString(),
           claimText,
         },
         dependsOn: ["retrieve"],
@@ -187,7 +188,7 @@ test("AIP action proposal can be approved and executed from the Foundry UI", asy
   await sidebar.getByRole("button", { name: "AIP Assist" }).click();
   await expect(page).toHaveURL(/\/aip$/);
   await expect(page.locator("body")).not.toContainText("AIP Assist — 백엔드 미지원");
-  await page.getByRole("tab", { name: "빌더" }).click();
+  await page.getByRole("tab", { name: "자동화 만들기", exact: true }).click();
   await page.locator("textarea").fill(JSON.stringify(graph, null, 2));
 
   await page.getByRole("button", { name: "검증" }).click();

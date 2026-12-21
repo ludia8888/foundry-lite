@@ -41,6 +41,7 @@ from foundry_lite.application.facades import (
     WorkspaceNavigation,
     build_governed_release_workspace,
 )
+from foundry_lite.application.facades.studio import AipStudio
 from foundry_lite.application.foundry_lifecycle import FoundryRuntimeLifecycle
 from foundry_lite.application.model_catalog_bootstrap import ensure_model_catalog
 from foundry_lite.application.osdk import (
@@ -202,6 +203,7 @@ class FoundryLite:
     def _attach_facades(self, services: CoreServices) -> None:
         self._attach_data_facades(services)
         self._attach_aip_facades(services)
+        self.studio = AipStudio(services.aip_studio, services.studio_sessions)
         self._attach_operations_facades(services)
         self.demo = SupplyChainDemo(services.demo, reset_fresh=lambda: self.reset(confirm_dev=True))
 
